@@ -5,6 +5,7 @@ import json
 import math
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 SRC_DIRECTORY = Path(__file__).resolve().parents[1]
@@ -12,9 +13,11 @@ if str(SRC_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(SRC_DIRECTORY))
 
 from Pipeline.Meanline.solve_meanline import Inputs, plot_velocity_triangles
-from Helpers.stage_solver import StageDesign
-from Helpers.turbine_solver import TurbineDesign, print_turbine_report, solve_turbine
+from Helpers.stage_solver import StageDesign, compare_vortex_laws, vortex_law_name
+from Helpers.turbine_solver import TurbineDesign, TurbineSolution, print_turbine_report, solve_turbine
+from Helpers.turbine_reporting import plot_spanwise_velocity_triangles
 from Runner.turbine_reports import RUNS_DIRECTORY, write_turbine_reports
+from Pipeline.RadialEquilibrium.radial_equilibrium_solver import EXPONENTIAL, FIRST_POWER, FREE_VORTEX
 
 SELECTED_DESIGN = TurbineDesign(stages=(
     StageDesign(inputs=Inputs(
@@ -39,7 +42,14 @@ STAGE_INPUT_KEYS = frozenset((
     "rotor_exit_metal_angle_deg",
     "stator_kinetic_loss_fraction",
     "rotor_kinetic_loss_fraction",
+    "vortex_law",
 ))
+
+VORTEX_LAWS = {
+    "free_vortex": FREE_VORTEX,
+    "exponential": EXPONENTIAL,
+    "first_power": FIRST_POWER,
+}
 
 
 def _read_number(configuration: dict[str, object], key: str, default: float) -> float:
@@ -75,7 +85,15 @@ def _stage_design(configuration: dict[str, object], stage_number: int) -> StageD
             configuration, "rotor_kinetic_loss_fraction", defaults.loss_kinetic_rotor
         ),
     )
-    return StageDesign(inputs=inputs)
+    vortex_law_value = configuration.get("vortex_law")
+    vortex_exponent: float | None = None
+    if vortex_law_value is not None:
+        if not isinstance(vortex_law_value, str) or vortex_law_value not in VORTEX_LAWS:
+            raise ValueError(
+                f"vortex_law must be one of {sorted(VORTEX_LAWS)}, got {vortex_law_value!r}"
+            )
+        vortex_exponent = VORTEX_LAWS[vortex_law_value]
+    return StageDesign(inputs=inputs, vortex_exponent=vortex_exponent)
 
 
 def load_turbine_design(config_path: Path | None) -> TurbineDesign:
@@ -121,6 +139,32 @@ def default_output_directory(stage_count: int) -> Path:
     return RUNS_DIRECTORY / folder_name
 
 
+def prompt_for_vortex_laws(solution: TurbineSolution) -> TurbineDesign:
+    selected_stages = []
+    for stage_index, stage in enumerate(solution.stages, start=1):
+        comparison = compare_vortex_laws(stage)
+        suggested = comparison.selected.option.name if comparison.selected is not None else None
+        if stage.design.vortex_exponent is not None:
+            selected_stages.append(stage.design)
+            continue
+        print(f"\nStage {stage_index} vortex-law comparison")
+        for candidate in comparison.candidates:
+            print(f"  {candidate.option.name}: {candidate.status}")
+        default_text = suggested if suggested is not None else "free_vortex"
+        while True:
+            choice = input(
+                f"Select vortex law for stage {stage_index} "
+                f"[free_vortex/exponential/first_power] (suggested: {default_text}): "
+            ).strip().lower()
+            if choice == "":
+                choice = default_text
+            if choice in VORTEX_LAWS:
+                selected_stages.append(replace(stage.design, vortex_exponent=VORTEX_LAWS[choice]))
+                break
+            print("Invalid choice; enter free_vortex, exponential, or first_power.")
+    return replace(solution.design, stages=tuple(selected_stages))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a full one- or two-stage turbine design.")
     parser.add_argument("--config", type=Path, help="JSON file selecting stage count and stage inputs.")
@@ -134,6 +178,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     design = load_turbine_design(arguments.config)
     output_directory = arguments.output_directory or default_output_directory(len(design.stages))
     solution = solve_turbine(design)
+    unresolved_selection = any(
+        hasattr(stage, "design") and stage.design.vortex_exponent is None
+        for stage in solution.stages
+    )
+    if unresolved_selection and sys.stdin.isatty():
+        design = prompt_for_vortex_laws(solution)
+        solution = solve_turbine(design)
+    elif unresolved_selection:
+        print(
+            "A vortex law must be selected explicitly for each stage "
+            "through an interactive terminal or each stage's 'vortex_law' configuration."
+        )
+        return 2
     csv_path, json_path = write_turbine_reports(solution, output_directory)
     print_turbine_report(solution)
     print(f"Run outputs: {csv_path} and {json_path}")
@@ -147,6 +204,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             stage.final.meanline,
             stage_label=f"Stage {stage_index} of {stage_count}",
         )
+        plot_spanwise_velocity_triangles(stage, stage_count)
     return 0
 
 

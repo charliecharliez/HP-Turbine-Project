@@ -4,15 +4,18 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from typing import Literal
 
 from Pipeline.Airfoil.airfoil import (ROTOR_DESIGN, STATOR_DESIGN, BladeRow, BladeRowDesign, print_blade_row, rotor_row,
-                             stator_row)
+                             stagger_chart_covers, stator_row)
 from Constraints.boundary_conditions import boundary_conditions
-from Pipeline.Losses.losses_solver import (RowLoss, StageEfficiency, print_breakdown, rotor_losses, stage_efficiency,
-                                  stator_losses, TransonicAssessment, assess_transonic, print_transonic_assessment)
+from Pipeline.Losses.losses_solver import (RowLoss, StageEfficiency, print_breakdown, print_stage_loss_breakdown,
+                                  rotor_losses, stage_efficiency, stage_loss_breakdown, stator_losses,
+                                  TransonicAssessment, assess_transonic, print_transonic_assessment)
 from Pipeline.Meanline.solve_meanline import Inputs, MeanlineResult, StageInlet, solve_meanline
-from Pipeline.RadialEquilibrium.radial_equilibrium_solver import (FREE_VORTEX, SpanwiseFlow, print_spanwise_table,
-                                                         solve_radial_equilibrium)
+from Pipeline.RadialEquilibrium.radial_equilibrium_solver import (EXPONENTIAL, FIRST_POWER, FREE_VORTEX, SpanwiseFlow,
+                                                         SpanwiseConsistency, assess_spanwise_consistency,
+                                                         print_spanwise_table, solve_radial_equilibrium)
 from Helpers.design_space import ExitFlowLimits
 
 LOSS_TOLERANCE = 1e-6  # largest change of either kinetic loss coefficient between passes
@@ -32,7 +35,7 @@ class StageDesign:
     stage_index: int = 1
     inputs: Inputs = field(default_factory=Inputs)
     inlet: StageInlet = field(default_factory=StageInlet)
-    vortex_exponent: float = FREE_VORTEX
+    vortex_exponent: float | None = None
     stator: BladeRowDesign = STATOR_DESIGN
     rotor: BladeRowDesign = ROTOR_DESIGN
     exit_flow_limits: ExitFlowLimits = field(default_factory=ExitFlowLimits)
@@ -56,6 +59,7 @@ class StageEvaluation:
     stator_loss: RowLoss
     rotor_loss: RowLoss
     transonic_assessment: TransonicAssessment
+    spanwise_consistency: SpanwiseConsistency
 
     @property
     def loss_change(self) -> float:
@@ -128,12 +132,164 @@ class StageSolution:
         return self.converged and all(constraint.satisfied for constraint in self.constraints)
 
 
+@dataclass(frozen=True)
+class VortexLawOption:
+    name: str
+    exponent: float
+
+
+@dataclass(frozen=True)
+class VortexLawCandidate:
+    option: VortexLawOption
+    status: Literal["feasible", "infeasible", "failed"]
+    hub_degree_of_reaction: float | None = None
+    minimum_degree_of_reaction: float | None = None
+    maximum_degree_of_reaction: float | None = None
+    maximum_absolute_mach: float | None = None
+    maximum_relative_mach: float | None = None
+    minimum_specific_work_j_kg: float | None = None
+    maximum_specific_work_j_kg: float | None = None
+    constraints: tuple[Constraint, ...] = ()
+    chart_covered: bool = False
+    error: str = ""
+
+    @property
+    def work_spread_j_kg(self) -> float:
+        if self.minimum_specific_work_j_kg is None or self.maximum_specific_work_j_kg is None:
+            return math.inf
+        return self.maximum_specific_work_j_kg - self.minimum_specific_work_j_kg
+
+    @property
+    def maximum_mach(self) -> float:
+        if self.maximum_absolute_mach is None or self.maximum_relative_mach is None:
+            return math.inf
+        return max(self.maximum_absolute_mach, self.maximum_relative_mach)
+
+
+@dataclass(frozen=True)
+class VortexLawComparison:
+    candidates: tuple[VortexLawCandidate, ...]
+    selected: VortexLawCandidate | None
+    selection_policy: str
+    limitations: tuple[str, ...]
+
+
+VORTEX_LAW_OPTIONS: tuple[VortexLawOption, ...] = (
+    VortexLawOption("free_vortex", FREE_VORTEX),
+    VortexLawOption("exponential", EXPONENTIAL),
+    VortexLawOption("first_power", FIRST_POWER),
+)
+
+
+def vortex_law_name(exponent: float | None) -> str | None:
+    if exponent is None:
+        return None
+    for option in VORTEX_LAW_OPTIONS:
+        if math.isclose(exponent, option.exponent, rel_tol=0.0, abs_tol=1e-12):
+            return option.name
+    raise ValueError(f"unsupported vortex exponent: {exponent}")
+
+
+def _candidate_rank(candidate: VortexLawCandidate) -> tuple[float, float, float, float]:
+    if candidate.status != "feasible":
+        return (math.inf, math.inf, math.inf, math.inf)
+    if candidate.minimum_degree_of_reaction is None:
+        return (math.inf, math.inf, math.inf, math.inf)
+    exponent_preference = {FREE_VORTEX: 0.0, EXPONENTIAL: 1.0, FIRST_POWER: 2.0}
+    return (
+        candidate.maximum_mach,
+        candidate.work_spread_j_kg,
+        candidate.maximum_degree_of_reaction - candidate.minimum_degree_of_reaction
+        if candidate.maximum_degree_of_reaction is not None else math.inf,
+        exponent_preference[candidate.option.exponent],
+    )
+
+
+def compare_vortex_laws(stage: StageSolution) -> VortexLawComparison:
+    candidates: list[VortexLawCandidate] = []
+    final = stage.final
+    meanline = final.meanline
+    chart_warning_count = len(final.stator_loss.chart_warnings + final.rotor_loss.chart_warnings)
+
+    for option in VORTEX_LAW_OPTIONS:
+        try:
+            flow = solve_radial_equilibrium(meanline, option.exponent)
+            spans = (flow.hub, flow.midspan, flow.tip)
+            reactions = tuple(span.degree_of_reaction for span in spans)
+            hub_reaction = reactions[0]
+            work_values = tuple(span.specific_work for span in spans)
+            absolute_machs = tuple(
+                max(span.stator_exit.mach, span.rotor_exit.mach)
+                for span in spans
+            )
+            relative_machs = tuple(
+                max(span.stator_exit.relative_mach, span.rotor_exit.relative_mach)
+                for span in spans
+            )
+            constraints = stage_constraints(
+                meanline,
+                final.inputs.N_shaft,
+                hub_reaction,
+                chart_warning_count,
+                stage.design.exit_flow_limits,
+            )
+            chart_covered = all(
+                stagger_chart_covers(meanline.alpha_1, span.stator_exit.absolute_angle)
+                and stagger_chart_covers(span.stator_exit.relative_angle, span.rotor_exit.relative_angle)
+                for span in spans
+            )
+            constraints_satisfied = all(constraint.satisfied for constraint in constraints)
+            status: Literal["feasible", "infeasible", "failed"] = (
+                "feasible" if constraints_satisfied and chart_covered else "infeasible"
+            )
+            candidates.append(
+                VortexLawCandidate(
+                    option=option,
+                    status=status,
+                    hub_degree_of_reaction=hub_reaction,
+                    minimum_degree_of_reaction=min(reactions),
+                    maximum_degree_of_reaction=max(reactions),
+                    maximum_absolute_mach=max(absolute_machs),
+                    maximum_relative_mach=max(relative_machs),
+                    minimum_specific_work_j_kg=min(work_values),
+                    maximum_specific_work_j_kg=max(work_values),
+                    constraints=constraints,
+                    chart_covered=chart_covered,
+                )
+            )
+        except (ValueError, ArithmeticError):
+            candidates.append(
+                VortexLawCandidate(
+                    option=option,
+                    status="failed",
+                    error="Spanwise solution could not produce a valid real axial-flow profile",
+                )
+            )
+
+    feasible_candidates = tuple(candidate for candidate in candidates if candidate.status == "feasible")
+    selected = min(feasible_candidates, key=_candidate_rank) if feasible_candidates else None
+    return VortexLawComparison(
+        candidates=tuple(candidates),
+        selected=selected,
+        selection_policy=(
+            "Prefer a feasible law with the lowest maximum absolute/relative hub-to-tip Mach, "
+            "then the smallest spanwise work spread, reaction spread, and free-vortex tie preference."
+        ),
+        limitations=(
+            "Radial-equilibrium comparison only; no CFD or experimental validation.",
+            "Continuity is calibrated with meanline density.",
+            "Cooling and metal-temperature feasibility are not assessed.",
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Loop
 # ---------------------------------------------------------------------------
 def evaluate_stage(inputs: Inputs, design: StageDesign) -> StageEvaluation:
     meanline = solve_meanline(inputs, design.inlet)
-    spanwise_flow = solve_radial_equilibrium(meanline, design.vortex_exponent)
+    vortex_exponent = FREE_VORTEX if design.vortex_exponent is None else design.vortex_exponent
+    spanwise_flow = solve_radial_equilibrium(meanline, vortex_exponent)
     stator = stator_row(spanwise_flow, design.stator)
     rotor = rotor_row(spanwise_flow, design.rotor)
     return StageEvaluation(
@@ -151,6 +307,7 @@ def evaluate_stage(inputs: Inputs, design: StageDesign) -> StageEvaluation:
             rotor.airfoil_params(),
             design.stage_index,
         ),
+        spanwise_consistency=assess_spanwise_consistency(spanwise_flow, meanline),
     )
 
 
@@ -262,8 +419,33 @@ def print_stage_report(solution: StageSolution) -> None:
 
     print()
     print_breakdown([solution.final.stator_loss, solution.final.rotor_loss])
+    print_stage_loss_breakdown(stage_loss_breakdown(
+        solution.final.stator_loss,
+        solution.final.rotor_loss,
+    ))
     print()
     print_spanwise_table(solution.final.spanwise_flow)
+    print("\nSpanwise consistency")
+    consistency = solution.final.spanwise_consistency
+    print(f"  Converged: {consistency.converged}")
+    print("  Radial consistency does not determine stage feasibility.")
+    print(f"  Finite states: {consistency.finite_state_values}")
+    print(
+        "  Mass-flow residual [kg/s]: "
+        f"station 2 {consistency.mass_flow_residual_kg_s[2]:.3e}, "
+        f"station 3 {consistency.mass_flow_residual_kg_s[3]:.3e}"
+    )
+    print(
+        "  Mean pressure anchor residual [bar]: "
+        f"station 2 {consistency.mean_pressure_anchor_residual_bar[2]:.3e}, "
+        f"station 3 {consistency.mean_pressure_anchor_residual_bar[3]:.3e}"
+    )
+    print(
+        "  Mean swirl anchor residual [m/s]: "
+        f"station 2 {consistency.mean_swirl_anchor_residual_m_s[2]:.3e}, "
+        f"station 3 {consistency.mean_swirl_anchor_residual_m_s[3]:.3e}"
+    )
+    print(f"  Rotor work residual [J/kg]: {consistency.rotor_work_residual_j_kg:.3e}")
     print()
     print_transonic_assessment(solution.final.transonic_assessment)
     print()
@@ -271,6 +453,8 @@ def print_stage_report(solution: StageSolution) -> None:
     print()
     print_blade_row(solution.final.rotor)
 
+    print()
+    print_vortex_law_comparison(compare_vortex_laws(solution))
     print()
     print_constraints(solution.constraints)
     print(f"Stage is {'feasible' if solution.feasible else 'NOT feasible'} (cooling and metal temperature not checked)")
@@ -282,3 +466,29 @@ def print_constraints(constraints: Sequence[Constraint]) -> None:
         comparison = "<=" if constraint.is_upper_limit else ">="
         status = "ok" if constraint.satisfied else "VIOLATED"
         print(f"{constraint.name:<36}{constraint.value:>12.4g}{comparison:>4}{constraint.limit:>10.4g}  {status}")
+
+
+def print_vortex_law_comparison(comparison: VortexLawComparison) -> None:
+    print("\nVortex-law comparison")
+    suggested = comparison.selected.option.name if comparison.selected is not None else "none"
+    print(f"  Suggested law: {suggested}")
+    print(
+        f"{'Law':<16}{'Exponent':>10}{'Status':>12}{'Hub reaction':>14}"
+        f"{'Max M abs':>12}{'Max M rel':>12}{'Work spread [J/kg]':>22}{'KO chart':>10}"
+    )
+    for candidate in comparison.candidates:
+        hub_reaction = "-" if candidate.hub_degree_of_reaction is None else f"{candidate.hub_degree_of_reaction:.3f}"
+        maximum_absolute_mach = "-" if candidate.maximum_absolute_mach is None else f"{candidate.maximum_absolute_mach:.3f}"
+        maximum_relative_mach = "-" if candidate.maximum_relative_mach is None else f"{candidate.maximum_relative_mach:.3f}"
+        work_spread = "-" if not math.isfinite(candidate.work_spread_j_kg) else f"{candidate.work_spread_j_kg:.1f}"
+        chart_covered = "yes" if candidate.chart_covered else "no"
+        print(
+            f"{candidate.option.name:<16}{candidate.option.exponent:>10.1f}{candidate.status:>12}"
+            f"{hub_reaction:>14}{maximum_absolute_mach:>12}{maximum_relative_mach:>12}"
+            f"{work_spread:>22}{chart_covered:>10}"
+        )
+    if comparison.selected is None:
+        print("Selected law: none; no candidate satisfies the implemented constraints.")
+    else:
+        print(f"Selected law: {comparison.selected.option.name}")
+    print(comparison.selection_policy)

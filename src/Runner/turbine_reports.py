@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -12,16 +13,28 @@ from Helpers.turbine_reporting import (
     StationReport,
     VelocityReport,
     build_stage_reports,
+    build_spanwise_triangle_reports,
+    spanwise_triangle_snapshot,
 )
-from Helpers.stage_solver import Constraint, StageSolution
+from Helpers.stage_solver import (
+    Constraint,
+    StageSolution,
+    VortexLawCandidate,
+    VortexLawComparison,
+    compare_vortex_laws,
+    vortex_law_name,
+)
 from Helpers.turbine_solver import TurbineSolution
 from Pipeline.Airfoil.airfoil import BladeRow
 from Pipeline.Losses.losses_solver import (
     MachAssessment,
     RowLoss,
+    StageLossBreakdown,
     SpanLossProxy,
     SpanTransonicAssessment,
     TransonicAssessment,
+    classify_mach,
+    stage_loss_breakdown,
 )
 
 RUNS_DIRECTORY = Path(__file__).resolve().parents[2] / "runs"
@@ -49,6 +62,59 @@ CSV_FIELDS = (
     "relative_speed_m_s",
     "relative_flow_angle_deg",
     "relative_mach",
+    "vortex_law_suggested",
+    "vortex_law_selected",
+    "span_hub_absolute_mach",
+    "span_midspan_absolute_mach",
+    "span_tip_absolute_mach",
+    "span_hub_relative_mach",
+    "span_midspan_relative_mach",
+    "span_tip_relative_mach",
+    "span_hub_static_temperature_k",
+    "span_midspan_static_temperature_k",
+    "span_tip_static_temperature_k",
+    "span_hub_radius_m",
+    "span_midspan_radius_m",
+    "span_tip_radius_m",
+    "span_hub_blade_speed_m_s",
+    "span_midspan_blade_speed_m_s",
+    "span_tip_blade_speed_m_s",
+    "span_hub_absolute_axial_velocity_m_s",
+    "span_midspan_absolute_axial_velocity_m_s",
+    "span_tip_absolute_axial_velocity_m_s",
+    "span_hub_absolute_tangential_velocity_m_s",
+    "span_midspan_absolute_tangential_velocity_m_s",
+    "span_tip_absolute_tangential_velocity_m_s",
+    "span_hub_absolute_speed_m_s",
+    "span_midspan_absolute_speed_m_s",
+    "span_tip_absolute_speed_m_s",
+    "span_hub_absolute_flow_angle_deg",
+    "span_midspan_absolute_flow_angle_deg",
+    "span_tip_absolute_flow_angle_deg",
+    "span_hub_relative_axial_velocity_m_s",
+    "span_midspan_relative_axial_velocity_m_s",
+    "span_tip_relative_axial_velocity_m_s",
+    "span_hub_relative_tangential_velocity_m_s",
+    "span_midspan_relative_tangential_velocity_m_s",
+    "span_tip_relative_tangential_velocity_m_s",
+    "span_hub_relative_speed_m_s",
+    "span_midspan_relative_speed_m_s",
+    "span_tip_relative_speed_m_s",
+    "span_hub_relative_flow_angle_deg",
+    "span_midspan_relative_flow_angle_deg",
+    "span_tip_relative_flow_angle_deg",
+    "span_hub_work_j_kg",
+    "span_midspan_work_j_kg",
+    "span_tip_work_j_kg",
+    "span_hub_degree_of_reaction",
+    "span_midspan_degree_of_reaction",
+    "span_tip_degree_of_reaction",
+    "span_hub_reaction_satisfied",
+    "span_consistency_converged",
+    "span_finite_state_values",
+    "span_station_2_mass_flow_residual_kg_s",
+    "span_station_3_mass_flow_residual_kg_s",
+    "span_rotor_work_residual_j_kg",
 )
 
 
@@ -98,6 +164,15 @@ def _constraint_snapshot(constraint: Constraint, scope: str) -> JsonObject:
     }
 
 
+def _hub_reaction_constraint(stage: StageSolution) -> Constraint:
+    matches = tuple(
+        constraint for constraint in stage.constraints if constraint.name == "Hub degree of reaction"
+    )
+    if len(matches) != 1:
+        raise ValueError("Expected exactly one hub degree of reaction constraint")
+    return matches[0]
+
+
 def _row_snapshot(row: BladeRow) -> JsonObject:
     return {
         "blade_count": row.blade_count,
@@ -127,6 +202,21 @@ def _row_loss_snapshot(loss: RowLoss) -> JsonObject:
         "supersonic_correction": loss.supersonic_correction,
         "chart_warnings": list(loss.chart_warnings),
         "coolant_mixing_status": "deferred",
+    }
+
+
+def _stage_loss_breakdown_snapshot(breakdown: StageLossBreakdown) -> JsonObject:
+    return {
+        "stator_pressure_loss_total": breakdown.stator_pressure_loss_total,
+        "rotor_pressure_loss_total": breakdown.rotor_pressure_loss_total,
+        "pressure_loss_total": breakdown.pressure_loss_total,
+        "component_totals": {
+            name: value
+            for name, value in breakdown.component_totals
+        },
+        "accounting_residual": breakdown.accounting_residual,
+        "kinetic_loss_sum": breakdown.kinetic_loss_sum,
+        "tip_efficiency_debit": breakdown.tip_efficiency_debit,
     }
 
 
@@ -177,6 +267,110 @@ def _transonic_assessment_snapshot(assessment: TransonicAssessment) -> JsonObjec
     }
 
 
+def _finite_or_none(value: float | None) -> float | None:
+    return value if value is not None and math.isfinite(value) else None
+
+
+def _vortex_candidate_snapshot(candidate: VortexLawCandidate) -> JsonObject:
+    return {
+        "name": candidate.option.name,
+        "exponent": candidate.option.exponent,
+        "status": candidate.status,
+        "hub_degree_of_reaction": _finite_or_none(candidate.hub_degree_of_reaction),
+        "minimum_degree_of_reaction": _finite_or_none(candidate.minimum_degree_of_reaction),
+        "maximum_degree_of_reaction": _finite_or_none(candidate.maximum_degree_of_reaction),
+        "maximum_absolute_mach": _finite_or_none(candidate.maximum_absolute_mach),
+        "maximum_relative_mach": _finite_or_none(candidate.maximum_relative_mach),
+        "minimum_specific_work_j_kg": _finite_or_none(candidate.minimum_specific_work_j_kg),
+        "maximum_specific_work_j_kg": _finite_or_none(candidate.maximum_specific_work_j_kg),
+        "work_spread_j_kg": _finite_or_none(candidate.work_spread_j_kg),
+        "chart_covered": candidate.chart_covered,
+        "constraints": [
+            _constraint_snapshot(constraint, "vortex_law")
+            for constraint in candidate.constraints
+        ],
+        "error": candidate.error,
+    }
+
+
+def _vortex_law_comparison_snapshot(
+    comparison: VortexLawComparison,
+    selected_exponent: float | None,
+) -> JsonObject:
+    return {
+        "candidates": [
+            _vortex_candidate_snapshot(candidate)
+            for candidate in comparison.candidates
+        ],
+        "suggested_law": (
+            comparison.selected.option.name
+            if comparison.selected is not None
+            else None
+        ),
+        "selected_law": vortex_law_name(selected_exponent),
+        "selection_policy": comparison.selection_policy,
+        "limitations": list(comparison.limitations),
+    }
+
+
+def _span_profile_snapshot(stage: StageSolution) -> JsonObject:
+    profiles: dict[str, JsonValue] = {}
+    triangle_reports = build_spanwise_triangle_reports(stage)
+    for name, position in (
+        ("hub", stage.final.spanwise_flow.hub),
+        ("midspan", stage.final.spanwise_flow.midspan),
+        ("tip", stage.final.spanwise_flow.tip),
+    ):
+        stator_triangle = next(
+            report
+            for report in triangle_reports
+            if report.span_name == name and report.station_index == 2
+        )
+        rotor_triangle = next(
+            report
+            for report in triangle_reports
+            if report.span_name == name and report.station_index == 3
+        )
+        profiles[name] = {
+            "span_fraction": position.span_fraction,
+            "specific_work_j_kg": position.specific_work,
+            "degree_of_reaction": position.degree_of_reaction,
+            "stator_exit": {
+                "radius_m": position.stator_exit.radius,
+                "absolute_mach": position.stator_exit.mach,
+                "absolute_mach_regime": classify_mach(position.stator_exit.mach),
+                "relative_mach": position.stator_exit.relative_mach,
+                "relative_mach_regime": classify_mach(position.stator_exit.relative_mach),
+                "static_temperature_k": position.stator_exit.static_temperature,
+                "velocity_triangle": spanwise_triangle_snapshot(stator_triangle),
+            },
+            "rotor_exit": {
+                "radius_m": position.rotor_exit.radius,
+                "absolute_mach": position.rotor_exit.mach,
+                "absolute_mach_regime": classify_mach(position.rotor_exit.mach),
+                "relative_mach": position.rotor_exit.relative_mach,
+                "relative_mach_regime": classify_mach(position.rotor_exit.relative_mach),
+                "static_temperature_k": position.rotor_exit.static_temperature,
+                "velocity_triangle": spanwise_triangle_snapshot(rotor_triangle),
+            },
+        }
+    hub_constraint = _hub_reaction_constraint(stage)
+    return {
+        "selected_law": vortex_law_name(stage.design.vortex_exponent),
+        "positions": profiles,
+        "hub_reaction_check": _constraint_snapshot(hub_constraint, f"stage_{stage.design.stage_index}"),
+        "consistency": {
+            "converged": stage.final.spanwise_consistency.converged,
+            "affects_feasibility": False,
+            "finite_state_values": stage.final.spanwise_consistency.finite_state_values,
+            "mass_flow_residual_kg_s": stage.final.spanwise_consistency.mass_flow_residual_kg_s,
+            "mean_pressure_anchor_residual_bar": stage.final.spanwise_consistency.mean_pressure_anchor_residual_bar,
+            "mean_swirl_anchor_residual_m_s": stage.final.spanwise_consistency.mean_swirl_anchor_residual_m_s,
+            "rotor_work_residual_j_kg": stage.final.spanwise_consistency.rotor_work_residual_j_kg,
+        },
+    }
+
+
 def _stage_comparison_snapshot(
     stage: StageSolution,
     stage_index: int,
@@ -213,7 +407,15 @@ def _stage_comparison_snapshot(
         "rotor_row": _row_snapshot(final.rotor),
         "stator_loss": _row_loss_snapshot(final.stator_loss),
         "rotor_loss": _row_loss_snapshot(final.rotor_loss),
+        "stage_loss_breakdown": _stage_loss_breakdown_snapshot(
+            stage_loss_breakdown(final.stator_loss, final.rotor_loss)
+        ),
         "transonic_assessment": _transonic_assessment_snapshot(final.transonic_assessment),
+        "vortex_law_comparison": _vortex_law_comparison_snapshot(
+            compare_vortex_laws(stage),
+            stage.design.vortex_exponent,
+        ),
+        "spanwise_profile": _span_profile_snapshot(stage),
         "constraints": constraints,
     }
 
@@ -301,10 +503,31 @@ def turbine_report_snapshot(solution: TurbineSolution) -> JsonObject:
     return _snapshot_for_solution(solution, build_stage_reports(solution.stages))
 
 
-def _station_csv_row(station: StationReport) -> dict[str, str | int | float]:
+def _station_csv_row(
+    station: StationReport,
+    stage_solution: StageSolution,
+) -> dict[str, str | int | float]:
     annulus = station.annulus
     absolute = station.absolute_velocity
     relative = station.relative_velocity
+    comparison = compare_vortex_laws(stage_solution)
+    suggested_law = comparison.selected.option.name if comparison.selected is not None else ""
+    selected_law = vortex_law_name(stage_solution.design.vortex_exponent) or ""
+    flow = stage_solution.final.spanwise_flow
+    hub, midspan, tip = flow.hub, flow.midspan, flow.tip
+    if station.station_index == 2:
+        hub_state, mid_state, tip_state = hub.stator_exit, midspan.stator_exit, tip.stator_exit
+    elif station.station_index == 3:
+        hub_state, mid_state, tip_state = hub.rotor_exit, midspan.rotor_exit, tip.rotor_exit
+    else:
+        raise ValueError(f"Unsupported spanwise station: {station.station_index}")
+    triangle_reports = {
+        report.span_name: report
+        for report in build_spanwise_triangle_reports(stage_solution)
+        if report.station_index == station.station_index
+    }
+    hub_reaction_satisfied = _hub_reaction_constraint(stage_solution).satisfied
+    consistency = stage_solution.final.spanwise_consistency
     return {
         "stage_index": station.stage_index,
         "station_index": station.station_index,
@@ -329,6 +552,59 @@ def _station_csv_row(station: StationReport) -> dict[str, str | int | float]:
         "relative_speed_m_s": relative.speed_m_s,
         "relative_flow_angle_deg": relative.flow_angle_deg,
         "relative_mach": relative.mach,
+        "vortex_law_suggested": suggested_law,
+        "vortex_law_selected": selected_law,
+        "span_hub_absolute_mach": hub_state.mach,
+        "span_midspan_absolute_mach": mid_state.mach,
+        "span_tip_absolute_mach": tip_state.mach,
+        "span_hub_relative_mach": hub_state.relative_mach,
+        "span_midspan_relative_mach": mid_state.relative_mach,
+        "span_tip_relative_mach": tip_state.relative_mach,
+        "span_hub_static_temperature_k": hub_state.static_temperature,
+        "span_midspan_static_temperature_k": mid_state.static_temperature,
+        "span_tip_static_temperature_k": tip_state.static_temperature,
+        "span_hub_radius_m": triangle_reports["hub"].radius_m,
+        "span_midspan_radius_m": triangle_reports["midspan"].radius_m,
+        "span_tip_radius_m": triangle_reports["tip"].radius_m,
+        "span_hub_blade_speed_m_s": triangle_reports["hub"].blade_speed_m_s,
+        "span_midspan_blade_speed_m_s": triangle_reports["midspan"].blade_speed_m_s,
+        "span_tip_blade_speed_m_s": triangle_reports["tip"].blade_speed_m_s,
+        "span_hub_absolute_axial_velocity_m_s": triangle_reports["hub"].absolute_axial_velocity_m_s,
+        "span_midspan_absolute_axial_velocity_m_s": triangle_reports["midspan"].absolute_axial_velocity_m_s,
+        "span_tip_absolute_axial_velocity_m_s": triangle_reports["tip"].absolute_axial_velocity_m_s,
+        "span_hub_absolute_tangential_velocity_m_s": triangle_reports["hub"].absolute_tangential_velocity_m_s,
+        "span_midspan_absolute_tangential_velocity_m_s": triangle_reports["midspan"].absolute_tangential_velocity_m_s,
+        "span_tip_absolute_tangential_velocity_m_s": triangle_reports["tip"].absolute_tangential_velocity_m_s,
+        "span_hub_absolute_speed_m_s": triangle_reports["hub"].absolute_speed_m_s,
+        "span_midspan_absolute_speed_m_s": triangle_reports["midspan"].absolute_speed_m_s,
+        "span_tip_absolute_speed_m_s": triangle_reports["tip"].absolute_speed_m_s,
+        "span_hub_absolute_flow_angle_deg": triangle_reports["hub"].absolute_flow_angle_deg,
+        "span_midspan_absolute_flow_angle_deg": triangle_reports["midspan"].absolute_flow_angle_deg,
+        "span_tip_absolute_flow_angle_deg": triangle_reports["tip"].absolute_flow_angle_deg,
+        "span_hub_relative_axial_velocity_m_s": triangle_reports["hub"].relative_axial_velocity_m_s,
+        "span_midspan_relative_axial_velocity_m_s": triangle_reports["midspan"].relative_axial_velocity_m_s,
+        "span_tip_relative_axial_velocity_m_s": triangle_reports["tip"].relative_axial_velocity_m_s,
+        "span_hub_relative_tangential_velocity_m_s": triangle_reports["hub"].relative_tangential_velocity_m_s,
+        "span_midspan_relative_tangential_velocity_m_s": triangle_reports["midspan"].relative_tangential_velocity_m_s,
+        "span_tip_relative_tangential_velocity_m_s": triangle_reports["tip"].relative_tangential_velocity_m_s,
+        "span_hub_relative_speed_m_s": triangle_reports["hub"].relative_speed_m_s,
+        "span_midspan_relative_speed_m_s": triangle_reports["midspan"].relative_speed_m_s,
+        "span_tip_relative_speed_m_s": triangle_reports["tip"].relative_speed_m_s,
+        "span_hub_relative_flow_angle_deg": triangle_reports["hub"].relative_flow_angle_deg,
+        "span_midspan_relative_flow_angle_deg": triangle_reports["midspan"].relative_flow_angle_deg,
+        "span_tip_relative_flow_angle_deg": triangle_reports["tip"].relative_flow_angle_deg,
+        "span_hub_work_j_kg": hub.specific_work,
+        "span_midspan_work_j_kg": midspan.specific_work,
+        "span_tip_work_j_kg": tip.specific_work,
+        "span_hub_degree_of_reaction": hub.degree_of_reaction,
+        "span_midspan_degree_of_reaction": midspan.degree_of_reaction,
+        "span_tip_degree_of_reaction": tip.degree_of_reaction,
+        "span_hub_reaction_satisfied": hub_reaction_satisfied,
+        "span_consistency_converged": consistency.converged,
+        "span_finite_state_values": consistency.finite_state_values,
+        "span_station_2_mass_flow_residual_kg_s": consistency.mass_flow_residual_kg_s[2],
+        "span_station_3_mass_flow_residual_kg_s": consistency.mass_flow_residual_kg_s[3],
+        "span_rotor_work_residual_j_kg": consistency.rotor_work_residual_j_kg,
     }
 
 
@@ -348,8 +624,8 @@ def write_turbine_reports(
         writer = csv.DictWriter(csv_file, fieldnames=CSV_FIELDS, extrasaction="raise")
         writer.writeheader()
         writer.writerows(
-            _station_csv_row(station)
-            for stage in stage_reports
+            _station_csv_row(station, stage_solution)
+            for stage_solution, stage in zip(solution.stages, stage_reports)
             for station in stage.stations
         )
     return csv_path, json_path

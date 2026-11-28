@@ -22,6 +22,7 @@ from Pipeline.Losses.losses_solver import (
     reynolds_correction,
     row_loss,
     secondary_loss,
+    stage_loss_breakdown,
     stagnation_pressure_ratio,
     supersonic_profile_factor,
     tip_efficiency_debit,
@@ -256,6 +257,60 @@ class FoundationRepairTests(unittest.TestCase):
         self.assertGreater(rotor_loss.supersonic, 0.0)
         self.assertGreater(rotor_loss.tip_efficiency_debit, 0.0)
         self.assertAlmostEqual(rotor_loss.accounting_residual, 0.0, places=12)
+
+    def test_row_and_stage_loss_records_reject_invalid_values_and_close_totals(self) -> None:
+        geometry = RowGeometry(
+            pitch_chord=0.8,
+            chord=0.4,
+            axial_chord=0.3,
+            height=0.2,
+            max_thickness_chord=0.2,
+            trailing_edge_throat=0.08,
+            inlet_metal_angle=20.0,
+            hub_tip_ratio_inlet=0.7,
+            hub_radius_exit=0.3,
+            tip_radius_exit=0.4,
+            tip_clearance=0.002,
+        )
+        stator_flow = RowFlow(
+            kind="stator",
+            inlet_angle=20.0,
+            exit_angle=40.0,
+            inlet_mach=0.7,
+            exit_mach=0.9,
+            inlet_static_pressure=4.0,
+            exit_static_pressure=3.0,
+            reynolds=5e5,
+            gamma=1.4,
+        )
+        rotor_flow = replace(
+            stator_flow,
+            kind="rotor",
+            inlet_angle=-20.0,
+            exit_angle=-40.0,
+            exit_mach=1.1,
+        )
+        stator_loss = row_loss(geometry, stator_flow)
+        rotor_loss = row_loss(geometry, rotor_flow)
+
+        with self.assertRaisesRegex(ValueError, "finite and nonnegative"):
+            replace(stator_loss, total=-0.1)
+        with self.assertRaisesRegex(ValueError, "finite and positive"):
+            replace(rotor_loss, reynolds_correction=0.0)
+
+        breakdown = stage_loss_breakdown(stator_loss, rotor_loss)
+        self.assertAlmostEqual(
+            breakdown.pressure_loss_total,
+            stator_loss.total + rotor_loss.total,
+            places=12,
+        )
+        self.assertAlmostEqual(breakdown.accounting_residual, 0.0, places=12)
+        self.assertAlmostEqual(
+            breakdown.kinetic_loss_sum,
+            stator_loss.kinetic_loss + rotor_loss.kinetic_loss,
+            places=12,
+        )
+        self.assertEqual(breakdown.tip_efficiency_debit, rotor_loss.tip_efficiency_debit)
 
     def test_tip_efficiency_debit_matches_unshrouded_rotor_correlation(self) -> None:
         geometry = RowGeometry(

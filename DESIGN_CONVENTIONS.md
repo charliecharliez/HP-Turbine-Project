@@ -72,3 +72,45 @@ transonic, and Mach above 1.0 as supersonic. The preliminary span-loss proxy
 uses midspan geometry with radial-equilibrium span states and is not fed back
 into the meanline. It is empirical Kacker-Okapuu evidence, not a resolved
 trailing-edge shock geometry.
+
+## Vortex-law comparison
+
+The radial-equilibrium solver supports free-vortex (`n = -1`), exponential
+(`n = 0`), and first-power (`n = 1`) swirl laws. All three are anchored to the
+same meanline swirl and pressure at their mean radii and retain the existing
+meanline-density continuity calibration.
+
+F01 candidate selection prefers a feasible law with the lowest maximum
+absolute/relative hub-to-tip Mach, then the smallest hub-to-tip work spread,
+reaction spread, and free-vortex tie preference. `selected_law` is null when no
+law satisfies the implemented stage constraints. This comparison establishes
+which meanline/radial-equilibrium profiles are internally consistent; it does
+not validate shock structure, cooling feasibility, or experimental behavior.
+
+For the representative selected stage (`0.27` degree of reaction, `12790` rpm,
+`0.3732/0.3733 m` radii, `70` degree stator exit, `-70` degree rotor exit),
+free-vortex, exponential, and first-power laws are all feasible under the
+implemented constraints. Exponential swirl is selected because it has the
+lowest maximum spanwise absolute/relative Mach (`1.272763`) and remains
+radially consistent. Free vortex has zero modeled work spread but a slightly
+higher maximum Mach; first power has a slightly higher maximum Mach and larger
+work spread. These are meanline/radial comparisons, not final blade-loss or CFD
+validation.
+
+## Spanwise assessment
+
+F03 reports reaction and rotor specific work at hub, midspan, and tip, and
+gas static temperature and absolute/rotor-relative Mach at stations 2 and 3.
+The existing hub-reaction feasibility criterion is reaction greater than or
+equal to zero; this is a project code criterion, not a threshold specified in
+the project instructions. Mach regimes are descriptive, and no new limits
+are imposed on Mach, work, or gas temperature. Radial-consistency failures are
+reported separately and do not change stage or turbine feasibility. The 1250 K
+limit applies to metal, not gas, and cooling is not yet assessed. Results at
+three span positions do not establish the absence of intermediate-span extrema.
+
+F04 builds absolute and relative triangles from the same hub, midspan, and tip
+radial states reported by F03. Station 2 is stator exit/rotor inlet and station
+3 is rotor exit. The numerical table and JSON/CSV fields use signed tangential
+components, positive in the shaft-rotation direction, and the plots use `C`,
+`W`, and `U` with these same values.

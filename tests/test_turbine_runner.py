@@ -46,6 +46,35 @@ class TurbineRunnerTests(unittest.TestCase):
             (0.35, 0.45),
         )
 
+    def test_config_accepts_and_rejects_per_stage_vortex_laws(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            config_path = Path(temporary_directory) / "valid.json"
+            config_path.write_text(
+                json.dumps({
+                    "stage_count": 2,
+                    "stages": [
+                        {"vortex_law": "exponential"},
+                        {"vortex_law": "first_power"},
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            design = load_turbine_design(config_path)
+
+        self.assertEqual(tuple(stage.vortex_exponent for stage in design.stages), (0.0, 1.0))
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            invalid_path = Path(temporary_directory) / "invalid.json"
+            invalid_path.write_text(
+                json.dumps({
+                    "stage_count": 1,
+                    "stages": [{"vortex_law": "invalid_law"}],
+                }),
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_turbine_design(invalid_path)
+
     def test_config_requires_one_or_two_matching_stage_entries(self) -> None:
         configurations = (
             {"stage_count": True, "stages": [{}]},
@@ -98,6 +127,8 @@ class TurbineRunnerTests(unittest.TestCase):
                 "Runner.main.write_turbine_reports", return_value=(Path("report.csv"), Path("report.json"))
             ) as write_reports, patch("Runner.main.print_turbine_report"), patch(
                 "Runner.main.plot_velocity_triangles"
+            ), patch(
+                "Runner.main.plot_spanwise_velocity_triangles"
             ):
                 exit_code = main(["--config", str(config_path)])
 

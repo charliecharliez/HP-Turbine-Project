@@ -226,6 +226,39 @@ class RowLoss:
     compressibility_increment: float = 0.0
     reynolds_increment: float = 0.0
 
+    def __post_init__(self) -> None:
+        if self.kind not in ("stator", "rotor"):
+            raise ValueError(f"unsupported row kind: {self.kind}")
+        for name in (
+            "profile",
+            "hub_shock",
+            "secondary",
+            "trailing_edge",
+            "supersonic",
+            "total",
+            "tip_efficiency_debit",
+            "profile_base",
+        ):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative, got {value}")
+        for name in ("compressibility_increment", "reynolds_increment"):
+            value = getattr(self, name)
+            if not math.isfinite(value):
+                raise ValueError(f"{name} must be finite, got {value}")
+        if not math.isfinite(self.kinetic_loss) or not 0 <= self.kinetic_loss < 1:
+            raise ValueError(f"kinetic_loss must be in [0, 1), got {self.kinetic_loss}")
+        if not math.isfinite(self.mach_correction) or self.mach_correction < 0:
+            raise ValueError(
+                f"mach_correction must be finite and nonnegative, got {self.mach_correction}"
+            )
+        for name in ("reynolds_correction", "supersonic_correction"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be finite and positive, got {value}")
+        if self.kind == "stator" and self.tip_efficiency_debit != 0:
+            raise ValueError("stator tip_efficiency_debit must be zero")
+
     @property
     def incremental_pressure_components(self) -> tuple[tuple[str, float], ...]:
         profile_base = self.profile_base if self.profile_base else self.profile
@@ -246,6 +279,49 @@ class RowLoss:
     @property
     def accounting_residual(self) -> float:
         return self.incremental_pressure_total - self.total
+
+
+@dataclass(frozen=True)
+class StageLossBreakdown:
+    stator_pressure_loss_total: float
+    rotor_pressure_loss_total: float
+    pressure_loss_total: float
+    accounting_residual: float
+    kinetic_loss_sum: float
+    tip_efficiency_debit: float
+    component_totals: tuple[tuple[str, float], ...]
+
+
+def stage_loss_breakdown(stator: RowLoss, rotor: RowLoss) -> StageLossBreakdown:
+    component_names = tuple(name for name, _ in stator.incremental_pressure_components)
+    component_totals = tuple(
+        (
+            name,
+            math.fsum(
+                value
+                for components in (
+                    stator.incremental_pressure_components,
+                    rotor.incremental_pressure_components,
+                )
+                for component_name, value in components
+                if component_name == name
+            ),
+        )
+        for name in component_names
+    )
+    pressure_loss_total = math.fsum((stator.total, rotor.total))
+    incremental_pressure_total = math.fsum(
+        (stator.incremental_pressure_total, rotor.incremental_pressure_total)
+    )
+    return StageLossBreakdown(
+        stator_pressure_loss_total=stator.total,
+        rotor_pressure_loss_total=rotor.total,
+        pressure_loss_total=pressure_loss_total,
+        accounting_residual=incremental_pressure_total - pressure_loss_total,
+        kinetic_loss_sum=math.fsum((stator.kinetic_loss, rotor.kinetic_loss)),
+        tip_efficiency_debit=rotor.tip_efficiency_debit,
+        component_totals=component_totals,
+    )
 
 
 @dataclass(frozen=True)
@@ -424,7 +500,7 @@ def secondary_loss(geometry: RowGeometry, inlet_angle: float, exit_angle: float,
     angle_factor = math.cos(exit_) / math.cos(math.radians(inlet_metal_angle))
     ainley_mathieson_loss = 0.0334 * aspect_ratio_factor * angle_factor * loading
     compressibility_factor = 1 - (geometry.axial_chord / geometry.height) ** 2 * (1 - mach_correction)
-    return 1.2 * ainley_mathieson_loss * compressibility_factor
+    return max(0.0, 1.2 * ainley_mathieson_loss * compressibility_factor)
 
 
 def trailing_edge_loss(trailing_edge_throat: float, inlet_metal_angle: float, exit_angle: float,
@@ -856,3 +932,15 @@ def print_breakdown(row_losses: Sequence[RowLoss], names: Sequence[str] | None =
     for name, loss in zip(names, row_losses):
         for warning in loss.chart_warnings:
             print(f"WARNING ({name}): {warning}")
+
+
+def print_stage_loss_breakdown(breakdown: StageLossBreakdown) -> None:
+    print("\nStage loss reconciliation")
+    print(f"{'Stator pressure-loss total':>28} {breakdown.stator_pressure_loss_total:12.6f}")
+    print(f"{'Rotor pressure-loss total':>28} {breakdown.rotor_pressure_loss_total:12.6f}")
+    print(f"{'Stage pressure-loss total':>28} {breakdown.pressure_loss_total:12.6f}")
+    print(f"{'Stage component sum':>28} "
+          f"{math.fsum(value for _, value in breakdown.component_totals):12.6f}")
+    print(f"{'Stage accounting residual':>28} {breakdown.accounting_residual:12.6e}")
+    print(f"{'Stator + rotor kinetic loss':>28} {breakdown.kinetic_loss_sum:12.6f}")
+    print(f"{'Rotor tip-efficiency debit':>28} {breakdown.tip_efficiency_debit:12.6f}")

@@ -443,6 +443,9 @@ class StageLoopTests(unittest.TestCase):
         self.assertIn("Euler-energy residual [J/kg]", report.getvalue())
         self.assertIn("Stator loss-coefficient residual", report.getvalue())
         self.assertIn("Rotor loss-coefficient residual", report.getvalue())
+        self.assertIn("Stage loss reconciliation", report.getvalue())
+        self.assertIn("Stage accounting residual", report.getvalue())
+        self.assertIn("Rotor tip-efficiency debit", report.getvalue())
 
     def test_current_default_design_violates_the_blade_speed_limit(self) -> None:
         solution = solve_stage(StageDesign())

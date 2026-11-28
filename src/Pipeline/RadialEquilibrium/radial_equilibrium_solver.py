@@ -349,6 +349,25 @@ class SpanwiseFlow:
         return self.at_span(1.0)
 
 
+@dataclass(frozen=True)
+class SpanwiseConsistency:
+    mass_flow_residual_kg_s: dict[int, float]
+    mean_pressure_anchor_residual_bar: dict[int, float]
+    mean_swirl_anchor_residual_m_s: dict[int, float]
+    finite_state_values: bool
+    rotor_work_residual_j_kg: float
+
+    @property
+    def converged(self) -> bool:
+        return (
+            self.finite_state_values
+            and all(abs(residual) < 3e-2 for residual in self.mass_flow_residual_kg_s.values())
+            and all(abs(residual) < 1e-8 for residual in self.mean_pressure_anchor_residual_bar.values())
+            and all(abs(residual) < 1e-8 for residual in self.mean_swirl_anchor_residual_m_s.values())
+            and abs(self.rotor_work_residual_j_kg) < 2.0
+        )
+
+
 # ---------------------------------------------------------------------------
 # Meanline solution -> spanwise flow
 # ---------------------------------------------------------------------------
@@ -392,6 +411,56 @@ def solve_radial_equilibrium(meanline: MeanlineResult, vortex_exponent: float = 
         inlet_air_state=meanline.inlet_air_state,
         stator_exit_air_state=meanline.stator_exit_air_state,
         rotor_exit_air_state=meanline.rotor_exit_air_state,
+    )
+
+
+def assess_spanwise_consistency(flow: SpanwiseFlow, meanline: MeanlineResult) -> SpanwiseConsistency:
+    mass_flow_residuals: dict[int, float] = {}
+    pressure_residuals: dict[int, float] = {}
+    swirl_residuals: dict[int, float] = {}
+    finite_state_values = True
+
+    for station in (2, 3):
+        annulus = flow.annulus[station]
+        radii = annulus.radial_grid()
+        states = tuple(flow.station_state(float(radius), station) for radius in radii)
+        integrated_flow = 2 * math.pi * np.trapezoid(
+            tuple(state.radius * state.density * state.axial_velocity for state in states),
+            radii,
+        )
+        mass_flow_residuals[station] = float(integrated_flow - meanline.m_dot)
+
+        mean_state = flow.station_state(annulus.mean_radius, station)
+        if station == 2:
+            pressure_residuals[station] = mean_state.static_pressure - meanline.P_s2
+            expected_swirl = meanline.v_2 * math.sin(math.radians(meanline.alpha_2))
+        else:
+            pressure_residuals[station] = mean_state.static_pressure - meanline.P_s3
+            expected_swirl = meanline.v_3 * math.sin(math.radians(meanline.alpha_3))
+        swirl_residuals[station] = mean_state.tangential_velocity - expected_swirl
+
+        for state in states:
+            if not all(math.isfinite(value) for value in (
+                state.axial_velocity,
+                state.tangential_velocity,
+                state.static_temperature,
+                state.static_pressure,
+                state.density,
+                state.mach,
+                state.relative_mach,
+            )) or state.density <= 0:
+                finite_state_values = False
+
+    rotor_work_residual = (
+        flow.mass_averaged_specific_work()
+        - meanline.work_euler
+    )
+    return SpanwiseConsistency(
+        mass_flow_residual_kg_s=mass_flow_residuals,
+        mean_pressure_anchor_residual_bar=pressure_residuals,
+        mean_swirl_anchor_residual_m_s=swirl_residuals,
+        finite_state_values=finite_state_values,
+        rotor_work_residual_j_kg=float(rotor_work_residual),
     )
 
 

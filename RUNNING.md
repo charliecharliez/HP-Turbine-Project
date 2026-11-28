@@ -73,4 +73,14 @@ The default output directories are `runs/one-stage/` and `runs/two-stage/`, so t
 
 Each schema-version-2 `turbine_report.json` records overall power, work, efficiencies, stage loading, expansion/work shares, row geometry, convergence, and per-stage/rig constraint results along with station-level geometry and velocity triangles. `turbine_report.csv` has one row per stage-qualified station. Infeasible results are still written and return a nonzero process status. Compare designs using the same inlet conditions and review each run's feasibility before comparing performance. More stages add stator and rotor rows and may affect mass and flow-path length, but the model does not calculate total mass or axial length. The program does not choose between the runs; cooling and metal-temperature feasibility are not assessed.
 
+For each stage, the console and JSON include hub/midspan/tip reaction, rotor
+specific work, gas static temperatures and absolute/rotor-relative Mach at
+stations 2 and 3. JSON also includes Mach classifications and the existing
+hub-reaction check. Radial consistency is reported separately from feasibility;
+Mach classifications are descriptive and gas temperature is not metal temperature.
+CSV span Mach and static-temperature columns correspond to the row's station;
+previously the Mach columns always contained rotor-exit values, including on
+station-2 rows. Reaction and work describe the span position across the rotor and
+are repeated on both rows. Added JSON/CSV fields retain schema version 2.
+
 Run the verification suite with `python -m unittest discover -s tests -v`. The project dependencies are listed in [requirements.txt](./requirements.txt).

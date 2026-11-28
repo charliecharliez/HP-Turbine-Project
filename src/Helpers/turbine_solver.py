@@ -11,7 +11,11 @@ from Constraints.boundary_conditions import boundary_conditions
 from Pipeline.Meanline.gas_props import AirState, GAS
 from Pipeline.Meanline.solve_meanline import MeanlineResult, StageInlet
 from Helpers.stage_solver import Constraint, StageDesign, StageSolution, print_constraints, print_stage_report, solve_stage
-from Helpers.turbine_reporting import build_stage_reports, print_stage_station_report
+from Helpers.turbine_reporting import (
+    build_stage_reports,
+    print_spanwise_triangle_table,
+    print_stage_station_report,
+)
 
 StageResult = TypeVar("StageResult")
 SHARE_TOLERANCE = 1e-9
@@ -204,6 +208,7 @@ def print_turbine_report(solution: TurbineSolution) -> None:
     for number, stage in enumerate(solution.stages, start=1):
         print(f"{'=' * 30} Stage {number} of {stage_count} {'=' * 30}")
         print_stage_report(stage)
+        print_spanwise_triangle_table(stage, stage_count)
         print_stage_station_report(stage_reports[number - 1])
         print()
 

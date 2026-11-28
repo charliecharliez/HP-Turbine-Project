@@ -17,8 +17,10 @@ from Pipeline.RadialEquilibrium.radial_equilibrium_solver import (
     FREE_VORTEX,
     VortexLaw,
     axial_velocity_constant,
+    assess_spanwise_consistency,
     solve_radial_equilibrium,
 )
+from Helpers.stage_solver import compare_vortex_laws, solve_stage
 from Helpers.velocity_triangle import VelocityTriangle
 
 
@@ -161,6 +163,45 @@ class EngineeringInvariantTests(unittest.TestCase):
                 with self.subTest(exponent=exponent, station=station):
                     self.assertAlmostEqual(state.tangential_velocity, expected_swirl, places=7)
                     self.assertAlmostEqual(state.static_pressure, mean_pressure, places=10)
+
+    def test_selected_spanwise_flow_consistency_has_finite_residuals(self) -> None:
+        meanline = solve_meanline()
+
+        for exponent in (FREE_VORTEX, EXPONENTIAL, FIRST_POWER):
+            flow = solve_radial_equilibrium(meanline, exponent)
+            consistency = assess_spanwise_consistency(flow, meanline)
+
+            with self.subTest(exponent=exponent):
+                self.assertTrue(consistency.finite_state_values)
+                for station_residual in consistency.mass_flow_residual_kg_s.values():
+                    self.assertLess(abs(station_residual) / meanline.m_dot, 1e-3)
+                self.assertLess(abs(consistency.rotor_work_residual_j_kg) / meanline.work_euler, 1e-5)
+
+    def test_vortex_law_comparison_is_deterministic_and_records_all_laws(self) -> None:
+        stage = solve_stage()
+        comparison = compare_vortex_laws(stage)
+        repeated = compare_vortex_laws(stage)
+
+        self.assertEqual(
+            tuple(candidate.option.name for candidate in comparison.candidates),
+            ("free_vortex", "exponential", "first_power"),
+        )
+        self.assertEqual(
+            tuple(candidate.status for candidate in comparison.candidates),
+            tuple(candidate.status for candidate in repeated.candidates),
+        )
+        self.assertEqual(
+            tuple(candidate.option.exponent for candidate in comparison.candidates),
+            (FREE_VORTEX, EXPONENTIAL, FIRST_POWER),
+        )
+        for candidate in comparison.candidates:
+            if candidate.status == "failed":
+                self.assertTrue(candidate.error)
+            elif candidate.status == "feasible":
+                self.assertTrue(candidate.chart_covered)
+                self.assertTrue(all(constraint.satisfied for constraint in candidate.constraints))
+        if comparison.selected is not None:
+            self.assertEqual(comparison.selected.status, "feasible")
 
 
 if __name__ == "__main__":
