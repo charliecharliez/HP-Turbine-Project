@@ -344,7 +344,7 @@ METAL_ANGLE_TOLERANCE = 1e-6  # deg
 class ProfileShape:
     """Bezier profile parameterization, with lengths in axial chords."""
 
-    le_radius: float = 0.05
+    le_radius: float = 0.15
     te_diam: float = 0.03
     suction: AirfoilSide = AirfoilSide(alpha=25.0, epsilon=8.0, alpha_chord_ratio=0.10, epsilon_chord_ratio=0.80,
                                        interior_points=(OffsetPoint(0.35, 0.35),))
