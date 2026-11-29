@@ -22,6 +22,33 @@ The first-stage turbine inlet total state is `01`, corresponding to `(1, 1)`. Fo
 - `alpha = atan2(C_theta, C_x)` is the signed absolute flow angle. `beta = atan2(W_theta, C_x)` is the signed rotor-relative flow angle. Both are in degrees from the positive axial direction; positive angles point in the direction of rotation.
 - Keep absolute and rotor-relative total quantities distinct. Use a frame label when a state contains velocity, Mach number, or total properties that depend on the frame.
 
+## Blade-row metal-angle assumptions
+
+- The current design assumes zero inlet incidence: inlet metal angle equals the local inlet flow angle. Incidence is reported as inlet metal angle minus signed inlet flow angle.
+- Exit metal angle is solved to match the local exit flow angle through the measured throat. Deviation is reported as signed exit metal angle minus signed exit flow angle.
+- Stagger is obtained from the Kacker-Okapuu chart using the section's signed inlet and exit metal angles. Report these definitions for stator and rotor sections at hub, midspan, and tip.
+- These assumptions and internal consistency checks do not constitute independent aerodynamic validation.
+
+## G03 throat and trailing-edge geometry
+
+- Report measured throat width `o`, throat/pitch ratio `o/s`, trailing-edge thickness `t_TE`, and trailing-edge/throat ratio `t_TE/o` at hub, midspan, and tip for each stator and rotor section.
+- Subsonic throat closure uses `o/s = cos(alpha)` and supersonic closure uses `o/s = cos(alpha)/(A/A*)`; this closure must match the signed exit flow angle through the existing section tolerance.
+- The profile's existing `te_diam` parameter supplies trailing-edge thickness. G03 leaves manufacturing limits open and reports Kacker-Okapuu Fig. 14 applicability warnings when `t_TE/o` is outside 0-0.4.
+
+## G04 profile coordinates
+
+- Each stator and rotor hub/midspan/tip section reports its Bezier profile parameters and ordered outline coordinates in the JSON report.
+- Coordinates use the leading edge as origin, axial as `x`, tangential as `y` (positive with shaft rotation), and axial chords as the length unit. The section's `axial_chord_m` supplies the physical scale.
+- The report records camberline angles, leading- and trailing-edge dimensions, both side parameter sets, and coordinate sampling (100 points per side and 30 trailing-edge arc samples).
+
+## G05 geometry validation and export
+
+- Check each sampled outline for closure, finite coordinates, nonzero area, self-intersection, edge joins and rounded-edge tangency. Sharp edges are exempt from the corresponding tangency check.
+- Check section pitch against `2*pi*radius/blade_count` and evaluate separation from the outline translated by one pitch in the positive tangential direction. Touching and overlap fail; no manufacturing clearance is assumed.
+- Position and sampled clearance use a tolerance of `1e-8` axial chords; the relative pitch tolerance is `1e-9` and the rounded-edge tangent mismatch tolerance is `1e-5`. The area tolerance is `1e-16` squared axial chords.
+- Export only passing midspan sections as two-column `x/c,y/c` CSVs, with coordinates in axial chords and physical scale retained in the JSON report. Save plots for all three spans of each row, including a pitch-translated neighbor.
+- Polygon checks apply to sampled coordinates, not the exact continuous curves or unsampled span. They do not establish aerodynamic, manufacturing, CFD, or three-dimensional validity.
+
 ## Units
 
 Shared models and cross-module interfaces use SI units:

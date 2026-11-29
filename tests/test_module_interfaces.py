@@ -13,7 +13,13 @@ import numpy as np
 SRC_DIRECTORY = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
-from Pipeline.Airfoil.airfoil import rotor_row, stator_row
+from Pipeline.Airfoil.airfoil import (
+    BladeRowDesign,
+    ProfileShape,
+    kacker_okapuu_stagger,
+    rotor_row,
+    stator_row,
+)
 from Constraints.boundary_conditions import boundary_conditions
 from Helpers.design_optimizer import (
     CandidateStatus,
@@ -214,6 +220,44 @@ class MeanlineTests(unittest.TestCase):
 
 
 class InterfaceTests(unittest.TestCase):
+    def test_g01_custom_row_inputs_are_resolved_and_reconciled(self) -> None:
+        spanwise = solve_radial_equilibrium(solve_meanline())
+        stator = stator_row(
+            spanwise,
+            BladeRowDesign(aspect_ratio=1.25, zweifel=0.85),
+        )
+        rotor = rotor_row(
+            spanwise,
+            BladeRowDesign(aspect_ratio=1.45, zweifel=1.10),
+        )
+
+        for row, aspect_ratio, zweifel in (
+            (stator, 1.25, 0.85),
+            (rotor, 1.45, 1.10),
+        ):
+            with self.subTest(row=row.kind):
+                self.assertEqual(row.target_aspect_ratio, aspect_ratio)
+                self.assertEqual(row.target_zweifel, zweifel)
+                self.assertGreater(row.blade_count, 0)
+                self.assertGreater(row.target_midspan_pitch, 0)
+                self.assertGreater(row.target_midspan_pitch_chord, 0)
+                self.assertGreaterEqual(row.midpoint_pitch_rounding_error, 0)
+                self.assertAlmostEqual(
+                    row.midspan.pitch,
+                    2 * math.pi * row.midspan.flow.radius / row.blade_count,
+                    places=12,
+                )
+
+    def test_g01_rejects_invalid_aspect_ratio_and_zweifel(self) -> None:
+        for aspect_ratio in (0.0, -1.0, math.inf, math.nan):
+            with self.subTest(aspect_ratio=aspect_ratio):
+                with self.assertRaises(ValueError):
+                    BladeRowDesign(aspect_ratio=aspect_ratio, zweifel=0.8)
+        for zweifel in (0.79, 1.21, math.inf, math.nan):
+            with self.subTest(zweifel=zweifel):
+                with self.assertRaises(ValueError):
+                    BladeRowDesign(aspect_ratio=1.0, zweifel=zweifel)
+
     def test_transonic_threshold_and_span_assessment_are_explicit(self) -> None:
         self.assertEqual(classify_mach(0.899), "subsonic")
         self.assertEqual(classify_mach(0.900), "transonic")
@@ -351,6 +395,62 @@ class InterfaceTests(unittest.TestCase):
                 with self.subTest(row=row.kind, span=name):
                     self.assertAlmostEqual(section.throat_exit_angle, abs(section.flow.exit_angle), places=5)
 
+    def test_g03_throat_and_trailing_edge_geometry_is_consistent(self) -> None:
+        flow = solve_radial_equilibrium(solve_meanline())
+
+        for row in (stator_row(flow), rotor_row(flow)):
+            for name, section in row.sections.items():
+                with self.subTest(row=row.kind, span=name):
+                    self.assertGreater(section.throat, 0)
+                    self.assertGreater(section.pitch, 0)
+                    self.assertGreater(section.axial_chord, 0)
+                    self.assertGreaterEqual(section.trailing_edge_thickness, 0)
+                    self.assertAlmostEqual(
+                        section.trailing_edge_thickness,
+                        section.airfoil.te_diam * section.axial_chord,
+                    )
+                    self.assertAlmostEqual(
+                        section.trailing_edge_throat,
+                        section.trailing_edge_thickness / section.throat,
+                    )
+                    if not 0 <= section.trailing_edge_throat <= 0.4:
+                        self.assertTrue(section.geometry_warnings)
+                    else:
+                        self.assertEqual(section.geometry_warnings, ())
+
+    def test_g03_out_of_range_trailing_edge_ratio_is_only_a_warning(self) -> None:
+        flow = solve_radial_equilibrium(solve_meanline())
+        shape = ProfileShape(te_diam=0.20)
+        row = stator_row(flow, BladeRowDesign(aspect_ratio=1.0, shape=shape))
+        out_of_range = [
+            section for section in row.sections.values()
+            if section.trailing_edge_throat > 0.4
+        ]
+        self.assertTrue(out_of_range)
+        for section in out_of_range:
+            self.assertTrue(section.geometry_warnings)
+
+    def test_blade_sections_use_zero_incidence_and_signed_metal_angle_differences(self) -> None:
+        flow = solve_radial_equilibrium(solve_meanline())
+
+        for row in (stator_row(flow), rotor_row(flow)):
+            for name, section in row.sections.items():
+                camberline = section.airfoil.camberline
+                with self.subTest(row=row.kind, span=name):
+                    self.assertAlmostEqual(camberline.inlet_metal_angle, section.flow.inlet_angle)
+                    self.assertAlmostEqual(section.incidence, 0.0)
+                    self.assertAlmostEqual(
+                        section.deviation,
+                        camberline.exit_metal_angle - section.flow.exit_angle,
+                    )
+                    self.assertAlmostEqual(
+                        section.stagger,
+                        kacker_okapuu_stagger(
+                            camberline.inlet_metal_angle,
+                            camberline.exit_metal_angle,
+                        ),
+                    )
+
     def test_losses_run_on_a_downstream_stage(self) -> None:
         meanline = solve_meanline(DOWNSTREAM_INPUTS, DOWNSTREAM_INLET)
         flow = solve_radial_equilibrium(meanline)
@@ -378,6 +478,21 @@ class StageLoopTests(unittest.TestCase):
 
         self.assertTrue(solution.converged)
         self.assertTrue(final.balances_converged)
+        self.assertTrue(final.geometry_loss_closure.converged)
+        self.assertAlmostEqual(
+            final.stator_loss_inputs.geometry.pitch_chord,
+            final.stator.midspan.pitch_chord,
+        )
+        self.assertAlmostEqual(
+            final.rotor_loss_inputs.geometry.pitch_chord,
+            final.rotor.midspan.pitch_chord,
+        )
+        for row_closure in (
+            final.geometry_loss_closure.stator,
+            final.geometry_loss_closure.rotor,
+        ):
+            self.assertTrue(row_closure.passed)
+            self.assertTrue(all(check.passed for check in row_closure.checks))
         self.assertLess(abs(final.mass_flow_residual), MASS_FLOW_TOLERANCE)
         self.assertTrue(
             math.isclose(
@@ -409,6 +524,26 @@ class StageLoopTests(unittest.TestCase):
                 )
                 self.assertFalse(invalid_solution.converged)
                 self.assertFalse(invalid_solution.feasible)
+
+    def test_geometry_loss_mismatch_prevents_converged_status(self) -> None:
+        solution = solve_stage(StageDesign())
+        final = solution.final
+        closure = final.geometry_loss_closure
+        first_check = closure.stator.checks[0]
+        mismatched_check = replace(first_check, residual=first_check.tolerance * 10)
+        mismatched_stator = replace(
+            closure.stator,
+            checks=(mismatched_check, *closure.stator.checks[1:]),
+        )
+        mismatched_closure = replace(closure, stator=mismatched_stator)
+        mismatched_final = replace(final, geometry_loss_closure=mismatched_closure)
+        mismatched_solution = replace(
+            solution,
+            evaluations=solution.evaluations[:-1] + (mismatched_final,),
+        )
+
+        self.assertFalse(mismatched_solution.converged)
+        self.assertFalse(mismatched_solution.feasible)
 
     def test_max_pass_exhaustion_is_explicitly_non_converged(self) -> None:
         design = StageDesign()
@@ -443,6 +578,8 @@ class StageLoopTests(unittest.TestCase):
         self.assertIn("Euler-energy residual [J/kg]", report.getvalue())
         self.assertIn("Stator loss-coefficient residual", report.getvalue())
         self.assertIn("Rotor loss-coefficient residual", report.getvalue())
+        self.assertIn("Geometry-to-loss closure", report.getvalue())
+        self.assertIn("periodic_pitch_consistency", report.getvalue())
         self.assertIn("Stage loss reconciliation", report.getvalue())
         self.assertIn("Stage accounting residual", report.getvalue())
         self.assertIn("Rotor tip-efficiency debit", report.getvalue())

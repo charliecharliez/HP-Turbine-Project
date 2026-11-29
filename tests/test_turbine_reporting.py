@@ -177,8 +177,139 @@ class TurbineReportingTests(unittest.TestCase):
             self.assertEqual(csv_path.name, "turbine_report.csv")
             self.assertEqual(json_path.name, "turbine_report.json")
             payload = json.loads(json_path.read_text(encoding="utf-8"))
-            self.assertEqual(payload["schema_version"], 2)
+            self.assertEqual(payload["schema_version"], 3)
             self.assertEqual(len(payload["stages"]), 2)
+            for stage_index, stage in enumerate(self.solution.stages):
+                reported_stage = payload["stages"][stage_index]
+                closure = reported_stage["geometry_loss_closure"]
+                self.assertTrue(closure["converged"])
+                for row_name in ("stator", "rotor"):
+                    reported_row_closure = closure[row_name]
+                    self.assertTrue(reported_row_closure["passed"])
+                    self.assertGreater(reported_row_closure["blade_count"], 0)
+                    self.assertTrue(all(
+                        check["passed"]
+                        for check in reported_row_closure["checks"]
+                    ))
+                for row_name, row in (
+                    ("stator_row", stage.final.stator),
+                    ("rotor_row", stage.final.rotor),
+                ):
+                    reported_row = reported_stage[row_name]
+                    geometry_output = reported_row["geometry_output"]
+                    self.assertTrue((output_directory / geometry_output["plot_png"]).is_file())
+                    midspan_validation = reported_row["sections"]["midspan"]["geometry_validation"]
+                    self.assertEqual(
+                        geometry_output["midspan_export_status"],
+                        "written" if midspan_validation["passed"] else "blocked",
+                    )
+                    if midspan_validation["passed"]:
+                        geometry_path = output_directory / geometry_output["midspan_csv"]
+                        with geometry_path.open(encoding="utf-8", newline="") as geometry_file:
+                            geometry_reader = csv.reader(geometry_file)
+                            self.assertEqual(next(geometry_reader), ["x/c", "y/c"])
+                            exported = [[float(value) for value in point] for point in geometry_reader]
+                        self.assertEqual(
+                            exported,
+                            reported_row["sections"]["midspan"]["profile"]["coordinates_axial_chords"],
+                        )
+                    else:
+                        self.assertIsNone(geometry_output["midspan_csv"])
+                    self.assertEqual(
+                        reported_row["angle_assumptions"]["inlet_incidence_deg"],
+                        0.0,
+                    )
+                    self.assertEqual(
+                        tuple(reported_row["sections"]),
+                        ("hub", "midspan", "tip"),
+                    )
+                    for span_name, section in row.sections.items():
+                        reported_section = reported_row["sections"][span_name]
+                        self.assertIn("periodic_clearance", {
+                            check["name"] for check in reported_section["geometry_validation"]["checks"]
+                        })
+                        reported_profile = reported_section["profile"]
+                        profile_parameters = reported_profile["parameters"]
+                        self.assertEqual(
+                            reported_section["inlet_flow_angle_deg"],
+                            section.flow.inlet_angle,
+                        )
+                        self.assertEqual(
+                            reported_section["inlet_metal_angle_deg"],
+                            section.airfoil.camberline.inlet_metal_angle,
+                        )
+                        self.assertAlmostEqual(
+                            reported_section["incidence_metal_minus_flow_deg"],
+                            0.0,
+                        )
+                        self.assertAlmostEqual(
+                            reported_section["deviation_metal_minus_flow_deg"],
+                            section.airfoil.camberline.exit_metal_angle - section.flow.exit_angle,
+                        )
+                        self.assertEqual(reported_section["axial_chord_m"], section.axial_chord)
+                        self.assertEqual(reported_section["pitch_m"], section.pitch)
+                        self.assertEqual(
+                            reported_profile["coordinate_frame"],
+                            {
+                                "origin": "leading_edge",
+                                "x_axis": "axial",
+                                "y_axis": "tangential_positive_with_shaft_rotation",
+                                "length_unit": "axial_chords",
+                            },
+                        )
+                        self.assertEqual(
+                            profile_parameters["camberline"],
+                            {
+                                "axial_chord": section.airfoil.camberline.axial_chord,
+                                "stagger_deg": section.airfoil.camberline.stagger,
+                                "inlet_metal_angle_deg": section.airfoil.camberline.inlet_metal_angle,
+                                "exit_metal_angle_deg": section.airfoil.camberline.exit_metal_angle,
+                            },
+                        )
+                        self.assertEqual(
+                            profile_parameters["leading_edge_radius_axial_chords"],
+                            section.airfoil.le_radius,
+                        )
+                        self.assertEqual(
+                            profile_parameters["trailing_edge_diameter_axial_chords"],
+                            section.airfoil.te_diam,
+                        )
+                        for side_name, side in (
+                            ("suction_side", section.airfoil.suction),
+                            ("pressure_side", section.airfoil.pressure),
+                        ):
+                            reported_side = profile_parameters[side_name]
+                            self.assertEqual(reported_side["alpha_deg"], side.alpha)
+                            self.assertEqual(reported_side["epsilon_deg"], side.epsilon)
+                            self.assertEqual(
+                                reported_side["alpha_chord_ratio"],
+                                side.alpha_chord_ratio,
+                            )
+                            self.assertEqual(
+                                reported_side["epsilon_chord_ratio"],
+                                side.epsilon_chord_ratio,
+                            )
+                            self.assertEqual(
+                                reported_side["interior_points"],
+                                [
+                                    {
+                                        "chord_ratio": point.chord_ratio,
+                                        "offset_axial_chords": point.offset,
+                                    }
+                                    for point in side.interior_points
+                                ],
+                            )
+                        self.assertEqual(
+                            reported_profile["sampling"],
+                            {"points_per_side": 100, "trailing_edge_arc_samples": 30},
+                        )
+                        self.assertEqual(
+                            reported_profile["coordinates_axial_chords"],
+                            section.airfoil.coordinates(
+                                n_points_per_side=100,
+                                n_trailing_edge_arc_samples=30,
+                            ).tolist(),
+                        )
             self.assertEqual(
                 payload["velocity_sign_convention"]["axial_positive"],
                 "downstream",
@@ -327,7 +458,7 @@ class TurbineReportingTests(unittest.TestCase):
                 refreshed_rows = list(csv.DictReader(csv_file))
             self.assertEqual(len(refreshed_payload["stages"]), 2)
             self.assertEqual(len(refreshed_rows), 4)
-            self.assertEqual(refreshed_payload["schema_version"], 2)
+            self.assertEqual(refreshed_payload["schema_version"], 3)
             self.assertEqual(refreshed_payload["stage_count"], 2)
             self.assertAlmostEqual(
                 refreshed_payload["performance"]["power_w"],
@@ -400,6 +531,15 @@ class TurbineReportingTests(unittest.TestCase):
             payload["stages"][0]["spanwise_profile"]["hub_reaction_check"]["value"],
             solution.stages[0].final.spanwise_flow.hub.degree_of_reaction,
         )
+        for row_name in ("stator_row", "rotor_row"):
+            row = payload["stages"][0][row_name]
+            for section_name in ("hub", "midspan", "tip"):
+                section = row["sections"][section_name]
+                self.assertIn("throat_m", section)
+                self.assertIn("throat_pitch", section)
+                self.assertIn("trailing_edge_thickness_m", section)
+                self.assertIn("trailing_edge_throat", section)
+                self.assertIn("geometry_warnings", section)
         for row in rows:
             self.assertIn("span_hub_absolute_speed_m_s", row)
             self.assertIn("span_midspan_relative_flow_angle_deg", row)

@@ -204,10 +204,14 @@ class Airfoil:
         angles = start_angle + np.linspace(0.0, sweep, n_points)
         return circle.center + circle.radius * np.column_stack((np.cos(angles), np.sin(angles)))
 
-    def coordinates(self, n_points_per_side: int = 100) -> np.ndarray:
+    def coordinates(
+        self,
+        n_points_per_side: int = 100,
+        n_trailing_edge_arc_samples: int = 30,
+    ) -> np.ndarray:
         """Closed loop: LE along the suction side, round the trailing-edge arc, back along the pressure side."""
         suction_side = self.suction_side(n_points_per_side)
-        trailing_edge_arc = self.trailing_edge_arc()[1:-1]
+        trailing_edge_arc = self.trailing_edge_arc(n_trailing_edge_arc_samples)[1:-1]
         pressure_side_reversed = self.pressure_side(n_points_per_side)[::-1]
         return np.vstack((suction_side, trailing_edge_arc, pressure_side_reversed))
 
@@ -354,6 +358,16 @@ class BladeRowDesign:
     zweifel: float = 0.8  # target at midspan, before rounding the blade count
     shape: ProfileShape = field(default_factory=ProfileShape)
 
+    def __post_init__(self) -> None:
+        if isinstance(self.aspect_ratio, bool) or not isinstance(self.aspect_ratio, (int, float)):
+            raise ValueError(f"aspect_ratio must be a finite positive number, got {self.aspect_ratio!r}")
+        if not math.isfinite(float(self.aspect_ratio)) or float(self.aspect_ratio) <= 0:
+            raise ValueError(f"aspect_ratio must be a finite positive number, got {self.aspect_ratio}")
+        if isinstance(self.zweifel, bool) or not isinstance(self.zweifel, (int, float)):
+            raise ValueError(f"zweifel must be a finite number from 0.8 to 1.2, got {self.zweifel!r}")
+        if not math.isfinite(float(self.zweifel)) or not 0.8 <= float(self.zweifel) <= 1.2:
+            raise ValueError(f"zweifel must be between 0.8 and 1.2, got {self.zweifel}")
+
 
 STATOR_DESIGN = BladeRowDesign(aspect_ratio=1.0)
 ROTOR_DESIGN = BladeRowDesign(aspect_ratio=1.2)
@@ -383,6 +397,19 @@ class BladeSection:
     throat: float
     throat_exit_angle: float  # deg, unsigned exit flow angle the throat sets
 
+    def __post_init__(self) -> None:
+        for name in ("axial_chord", "pitch", "throat"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be finite and positive, got {value}")
+        if not math.isfinite(self.throat_exit_angle):
+            raise ValueError(f"throat_exit_angle must be finite, got {self.throat_exit_angle}")
+        if abs(self.throat_exit_angle - abs(self.flow.exit_angle)) > METAL_ANGLE_TOLERANCE:
+            raise ValueError(
+                "throat exit angle must match the exit flow angle within "
+                f"{METAL_ANGLE_TOLERANCE:g} deg"
+            )
+
     @property
     def stagger(self) -> float:  # deg
         return self.airfoil.camberline.stagger
@@ -400,8 +427,26 @@ class BladeSection:
         return self.throat / self.pitch
 
     @property
+    def incidence(self) -> float:
+        return self.airfoil.camberline.inlet_metal_angle - self.flow.inlet_angle
+
+    @property
     def trailing_edge_throat(self) -> float:
         return self.airfoil.te_diam * self.axial_chord / self.throat
+
+    @property
+    def trailing_edge_thickness(self) -> float:
+        return self.airfoil.te_diam * self.axial_chord
+
+    @property
+    def geometry_warnings(self) -> tuple[str, ...]:
+        ratio = self.trailing_edge_throat
+        if not 0 <= ratio <= 0.4:
+            return (
+                "Fig. 14: t_TE/o "
+                f"{ratio:.6g} outside Kacker-Okapuu applicability range 0-0.4",
+            )
+        return ()
 
     @property
     def max_thickness_chord(self) -> float:
@@ -412,8 +457,8 @@ class BladeSection:
         return zweifel_coefficient(self.flow.inlet_angle, self.flow.exit_angle, self.pitch / self.axial_chord)
 
     @property
-    def deviation(self) -> float:  # deg, exit metal angle magnitude minus the exit flow angle magnitude
-        return abs(self.airfoil.camberline.exit_metal_angle) - abs(self.flow.exit_angle)
+    def deviation(self) -> float:  # deg, signed exit metal angle minus signed exit flow angle
+        return self.airfoil.camberline.exit_metal_angle - self.flow.exit_angle
 
 
 @dataclass(frozen=True)
@@ -424,6 +469,11 @@ class BladeRow:
     hub: BladeSection
     midspan: BladeSection
     tip: BladeSection
+    target_aspect_ratio: float
+    target_zweifel: float
+    target_midspan_pitch: float
+    target_midspan_pitch_chord: float
+    midpoint_pitch_rounding_error: float
 
     @property
     def sections(self) -> dict[str, BladeSection]:
@@ -438,6 +488,8 @@ class BladeRow:
             zweifel=section.zweifel,
             max_thickness_chord=section.max_thickness_chord,
             trailing_edge_throat=section.trailing_edge_throat,
+            trailing_edge_thickness_m=section.trailing_edge_thickness,
+            throat_m=section.throat,
             inlet_metal_angle=section.airfoil.camberline.inlet_metal_angle,
         )
 
@@ -595,7 +647,22 @@ def blade_row(kind: RowKind, section_flows: list[SectionFlow], height: float, de
 
     hub, mid, tip = (blade_section(section, axial_chord, 2 * math.pi * section.radius / blade_count,
                                    design.shape) for section in section_flows)
-    return BladeRow(kind, blade_count, height, hub, mid, tip)
+    actual_midspan_pitch = 2 * math.pi * midspan.radius / blade_count
+    rounding_error = abs(actual_midspan_pitch - zweifel_pitch) / zweifel_pitch
+    target_pitch_chord = zweifel_pitch / chord
+    return BladeRow(
+        kind,
+        blade_count,
+        height,
+        hub,
+        mid,
+        tip,
+        design.aspect_ratio,
+        design.zweifel,
+        zweifel_pitch,
+        target_pitch_chord,
+        rounding_error,
+    )
 
 
 def stator_row(flow: SpanwiseFlow, design: BladeRowDesign = STATOR_DESIGN) -> BladeRow:
@@ -611,7 +678,9 @@ def rotor_row(flow: SpanwiseFlow, design: BladeRowDesign = ROTOR_DESIGN) -> Blad
 # =================================================================== reporting
 BLADE_TABLE_ROWS: tuple[tuple[str, Callable[[BladeSection], float], str], ...] = (
     ("Radius [mm]", lambda section: section.flow.radius * 1e3, ".2f"),
+    ("Inlet flow [deg]", lambda section: section.flow.inlet_angle, ".2f"),
     ("Inlet metal [deg]", lambda section: section.airfoil.camberline.inlet_metal_angle, ".2f"),
+    ("Incidence [deg]", lambda section: section.incidence, ".2f"),
     ("Exit flow [deg]", lambda section: section.flow.exit_angle, ".2f"),
     ("Exit metal [deg]", lambda section: section.airfoil.camberline.exit_metal_angle, ".2f"),
     ("Stagger [deg]", lambda section: section.stagger, ".2f"),
@@ -626,16 +695,30 @@ BLADE_TABLE_ROWS: tuple[tuple[str, Callable[[BladeSection], float], str], ...] =
     ("t_max/c", lambda section: section.max_thickness_chord, ".4f"),
     ("Exit Mach (row)", lambda section: section.flow.exit_mach, ".3f"),
     ("Throat exit [deg]", lambda section: section.throat_exit_angle, ".2f"),
-    ("Deviation [deg]", lambda section: section.deviation, ".2f"),
+    ("Deviation metal-flow [deg]", lambda section: section.deviation, ".2f"),
 )
 
 
 def print_blade_row(row: BladeRow) -> None:
     sections = row.sections
     print(f"{row.kind}: {row.blade_count} blades, height {row.height * 1e3:.2f} mm")
+    print(
+        f"  G01 targets: aspect ratio h/c {row.target_aspect_ratio:.3f}, "
+        f"Zweifel {row.target_zweifel:.3f}"
+    )
+    print(
+        f"  G01 pitch: target {row.target_midspan_pitch * 1e3:.3f} mm "
+        f"(s/c {row.target_midspan_pitch_chord:.3f}), "
+        f"actual {row.midspan.pitch * 1e3:.3f} mm "
+        f"(s/c {row.midspan.pitch_chord:.3f}), "
+        f"rounding error {row.midpoint_pitch_rounding_error:.3%}"
+    )
     print(f"{'Quantity':<20}" + "".join(f"{name:>12}" for name in sections))
     print("-" * (20 + 12 * len(sections)))
     for label, value_of, number_format in BLADE_TABLE_ROWS:
         print(f"{label:<20}" + "".join(f"{value_of(section):>12{number_format}}" for section in sections.values()))
+    for name, section in sections.items():
+        for warning in section.geometry_warnings:
+            print(f"  G03 {name}: {warning}")
 
 

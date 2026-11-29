@@ -51,13 +51,14 @@ For a comparison, select the stage count at the start of each run in a JSON conf
       "stator_exit_angle_deg": 70,
       "rotor_exit_metal_angle_deg": -70,
       "stator_kinetic_loss_fraction": 0.08,
-      "rotor_kinetic_loss_fraction": 0.10
+      "rotor_kinetic_loss_fraction": 0.10,
+      "vortex_law": "free_vortex"
     }
   ]
 }
 ```
 
-Save this as `config/single-stage.json` (create the `config/` directory if needed). Create `config/two-stage.json` with `"stage_count": 2`, two stage-input objects, and an `expansion_shares` array such as `[0.5, 0.5]`. These are starting inputs; check each report's `feasible` field before comparing performance. Run both:
+Save this as `config/single-stage.json` (create the `config/` directory if needed). Create `config/two-stage.json` with `"stage_count": 2`, two stage-input objects, and an `expansion_shares` array such as `[0.5, 0.5]`. Each stage needs an explicit `vortex_law` for noninteractive runs; supported values are `free_vortex`, `exponential`, and `first_power`. These are starting inputs; check each report's `feasible` field before comparing performance. Run both:
 
 ```powershell
 python src/Runner/main.py --config config/single-stage.json
@@ -71,7 +72,11 @@ selected mode and stage count are retained in the optimizer run record.
 
 The default output directories are `runs/one-stage/` and `runs/two-stage/`, so the two designs can be inspected together without overwriting each other's files. Rerunning the same stage count replaces that folder's current reports. Pass `--output-directory` to choose another folder.
 
-Each schema-version-2 `turbine_report.json` records overall power, work, efficiencies, stage loading, expansion/work shares, row geometry, convergence, and per-stage/rig constraint results along with station-level geometry and velocity triangles. `turbine_report.csv` has one row per stage-qualified station. Infeasible results are still written and return a nonzero process status. Compare designs using the same inlet conditions and review each run's feasibility before comparing performance. More stages add stator and rotor rows and may affect mass and flow-path length, but the model does not calculate total mass or axial length. The program does not choose between the runs; cooling and metal-temperature feasibility are not assessed.
+Each schema-version-3 `turbine_report.json` records overall power, work, efficiencies, stage loading, expansion/work shares, row geometry, convergence, and per-stage/rig constraint results along with station-level geometry and velocity triangles. `turbine_report.csv` has one row per stage-qualified station. Infeasible results are still written and return a nonzero process status. Compare designs using the same inlet conditions and review each run's feasibility before comparing performance. More stages add stator and rotor rows and may affect mass and flow-path length, but the model does not calculate total mass or axial length. The program does not choose between the runs; cooling and metal-temperature feasibility are not assessed.
+
+The full runner writes `stage_<n>_<stator|rotor>_geometry.png` for every row, showing hub, midspan, and tip sections and their periodic neighbors. It also displays the plots when an interactive Matplotlib backend is available. For headless runs, set `MPLBACKEND=Agg`; PNGs and reports are still saved.
+
+Each passing midspan section is exported to `stage_<n>_<stator|rotor>_midspan.csv`, with two columns `x/c,y/c` in axial-chord units. Multiply either coordinate by the section's `axial_chord_m` in the JSON report to recover meters. The JSON includes sampling, coordinate frame, pitch, blade count, per-section checks, export status and filenames; the console lists failures. A failing midspan section is not exported, its previous G05 CSV is removed on rerun, and the runner returns a nonzero status. Geometry checks do not change the solver's feasibility flag or certify CFD readiness.
 
 For each stage, the console and JSON include hub/midspan/tip reaction, rotor
 specific work, gas static temperatures and absolute/rotor-relative Mach at
@@ -81,6 +86,6 @@ Mach classifications are descriptive and gas temperature is not metal temperatur
 CSV span Mach and static-temperature columns correspond to the row's station;
 previously the Mach columns always contained rotor-exit values, including on
 station-2 rows. Reaction and work describe the span position across the rotor and
-are repeated on both rows. Added JSON/CSV fields retain schema version 2.
+are repeated on both rows. Added JSON/CSV fields retain schema version 3.
 
 Run the verification suite with `python -m unittest discover -s tests -v`. The project dependencies are listed in [requirements.txt](./requirements.txt).

@@ -18,6 +18,8 @@ from Helpers.turbine_reporting import (
 )
 from Helpers.stage_solver import (
     Constraint,
+    GeometryLossClosure,
+    RowGeometryLossClosure,
     StageSolution,
     VortexLawCandidate,
     VortexLawComparison,
@@ -25,7 +27,9 @@ from Helpers.stage_solver import (
     vortex_law_name,
 )
 from Helpers.turbine_solver import TurbineSolution
-from Pipeline.Airfoil.airfoil import BladeRow
+from Pipeline.Airfoil.airfoil import AirfoilSide, BladeRow, BladeSection
+from Pipeline.Airfoil.geometry_validation import PROFILE_POINTS_PER_SIDE, TRAILING_EDGE_ARC_POINTS, SectionGeometry
+from Runner.geometry_outputs import RowGeometry, evaluate_row_geometry, write_geometry_outputs
 from Pipeline.Losses.losses_solver import (
     MachAssessment,
     RowLoss,
@@ -173,12 +177,120 @@ def _hub_reaction_constraint(stage: StageSolution) -> Constraint:
     return matches[0]
 
 
-def _row_snapshot(row: BladeRow) -> JsonObject:
+def _row_snapshot(row: BladeRow, geometry: RowGeometry) -> JsonObject:
     return {
         "blade_count": row.blade_count,
         "height_m": row.height,
         "midspan_chord_m": row.midspan.chord,
         "midspan_axial_chord_m": row.midspan.axial_chord,
+        "target_midspan_aspect_ratio": row.target_aspect_ratio,
+        "target_zweifel": row.target_zweifel,
+        "target_midspan_pitch_m": row.target_midspan_pitch,
+        "target_midspan_pitch_chord": row.target_midspan_pitch_chord,
+        "actual_midspan_pitch_m": row.midspan.pitch,
+        "actual_midspan_pitch_chord": row.midspan.pitch_chord,
+        "midspan_pitch_rounding_error": row.midpoint_pitch_rounding_error,
+        "angle_assumptions": {
+            "inlet_incidence_deg": 0.0,
+            "exit_metal_angle_basis": "matched to exit flow through throat geometry",
+            "stagger_basis": "Kacker-Okapuu chart",
+        },
+        "geometry_output": {
+            "midspan_csv": geometry.csv_filename,
+            "plot_png": geometry.plot_filename,
+            "midspan_export_status": (
+                "written" if geometry.csv_filename is not None
+                else "blocked" if not geometry.sections["midspan"].passed
+                else "not_written"
+            ),
+            "limitations": [
+                "Checks apply to sampled 2D sections and do not establish continuous-curve or spanwise validity.",
+                "Geometry checks do not establish aerodynamic or manufacturing feasibility.",
+            ],
+        },
+        "sections": {
+            name: _blade_section_snapshot(section, geometry.sections[name])
+            for name, section in row.sections.items()
+        },
+    }
+
+
+def _blade_section_snapshot(section: BladeSection, geometry: SectionGeometry) -> JsonObject:
+    camberline = section.airfoil.camberline
+    return {
+        "span_fraction": section.flow.span_fraction,
+        "radius_m": section.flow.radius,
+        "axial_chord_m": section.axial_chord,
+        "pitch_m": section.pitch,
+        "inlet_flow_angle_deg": section.flow.inlet_angle,
+        "inlet_metal_angle_deg": camberline.inlet_metal_angle,
+        "incidence_metal_minus_flow_deg": section.incidence,
+        "exit_flow_angle_deg": section.flow.exit_angle,
+        "exit_metal_angle_deg": camberline.exit_metal_angle,
+        "deviation_metal_minus_flow_deg": section.deviation,
+        "stagger_deg": section.stagger,
+        "throat_m": section.throat,
+        "throat_pitch": section.throat_pitch,
+        "trailing_edge_thickness_m": section.trailing_edge_thickness,
+        "trailing_edge_throat": section.trailing_edge_throat,
+        "geometry_warnings": list(section.geometry_warnings),
+        "geometry_validation": {
+            "passed": geometry.passed,
+            "checks": [
+                {
+                    "name": check.name,
+                    "passed": check.passed,
+                    "value": check.value,
+                    "tolerance": check.tolerance,
+                    "detail": check.detail,
+                }
+                for check in geometry.checks
+            ],
+        },
+        "profile": {
+            "coordinate_frame": {
+                "origin": "leading_edge",
+                "x_axis": "axial",
+                "y_axis": "tangential_positive_with_shaft_rotation",
+                "length_unit": "axial_chords",
+            },
+            "parameters": {
+                "camberline": {
+                    "axial_chord": camberline.axial_chord,
+                    "stagger_deg": camberline.stagger,
+                    "inlet_metal_angle_deg": camberline.inlet_metal_angle,
+                    "exit_metal_angle_deg": camberline.exit_metal_angle,
+                },
+                "leading_edge_radius_axial_chords": section.airfoil.le_radius,
+                "trailing_edge_diameter_axial_chords": section.airfoil.te_diam,
+                "suction_side": _airfoil_side_snapshot(section.airfoil.suction),
+                "pressure_side": _airfoil_side_snapshot(section.airfoil.pressure),
+            },
+            "sampling": {
+                "points_per_side": PROFILE_POINTS_PER_SIDE,
+                "trailing_edge_arc_samples": TRAILING_EDGE_ARC_POINTS,
+            },
+            "coordinates_axial_chords": [
+                [_finite_or_none(float(value)) for value in point]
+                for point in geometry.coordinates
+            ],
+        },
+    }
+
+
+def _airfoil_side_snapshot(side: AirfoilSide) -> JsonObject:
+    return {
+        "alpha_deg": side.alpha,
+        "epsilon_deg": side.epsilon,
+        "alpha_chord_ratio": side.alpha_chord_ratio,
+        "epsilon_chord_ratio": side.epsilon_chord_ratio,
+        "interior_points": [
+            {
+                "chord_ratio": point.chord_ratio,
+                "offset_axial_chords": point.offset,
+            }
+            for point in side.interior_points
+        ],
     }
 
 
@@ -202,6 +314,40 @@ def _row_loss_snapshot(loss: RowLoss) -> JsonObject:
         "supersonic_correction": loss.supersonic_correction,
         "chart_warnings": list(loss.chart_warnings),
         "coolant_mixing_status": "deferred",
+    }
+
+
+def _row_geometry_closure_snapshot(row_closure: RowGeometryLossClosure) -> JsonObject:
+    return {
+        "row_kind": row_closure.row_kind,
+        "blade_count": row_closure.blade_count,
+        "target_midspan_pitch_m": row_closure.target_midspan_pitch_m,
+        "actual_midspan_pitch_m": row_closure.actual_midspan_pitch_m,
+        "midpoint_pitch_rounding_error": row_closure.midpoint_pitch_rounding_error,
+        "passed": row_closure.passed,
+        "checks": [
+            {
+                "name": check.name,
+                "loss_value": check.loss_value,
+                "generated_value": check.generated_value,
+                "residual": check.residual,
+                "tolerance": check.tolerance,
+                "passed": check.passed,
+            }
+            for check in row_closure.checks
+        ],
+    }
+
+
+def _geometry_loss_closure_snapshot(closure: GeometryLossClosure) -> JsonObject:
+    return {
+        "converged": closure.converged,
+        "stator": _row_geometry_closure_snapshot(closure.stator),
+        "rotor": _row_geometry_closure_snapshot(closure.rotor),
+        "limitations": [
+            "Midspan-only loss geometry closure.",
+            "Continuous curves, hub and tip loss packages, manufacturing and CFD remain outside G06.",
+        ],
     }
 
 
@@ -375,6 +521,7 @@ def _stage_comparison_snapshot(
     stage: StageSolution,
     stage_index: int,
     solution: TurbineSolution,
+    geometry_records: dict[tuple[int, str], RowGeometry] | None = None,
 ) -> JsonObject:
     final = stage.final
     meanline = final.meanline
@@ -403,8 +550,15 @@ def _stage_comparison_snapshot(
         "iteration_count": len(stage.evaluations),
         "converged": stage.converged,
         "feasible": stage.feasible,
-        "stator_row": _row_snapshot(final.stator),
-        "rotor_row": _row_snapshot(final.rotor),
+        "geometry_loss_closure": _geometry_loss_closure_snapshot(final.geometry_loss_closure),
+        "stator_row": _row_snapshot(
+            final.stator, geometry_records[(stage_index, "stator")]
+            if geometry_records is not None else evaluate_row_geometry(final.stator)
+        ),
+        "rotor_row": _row_snapshot(
+            final.rotor, geometry_records[(stage_index, "rotor")]
+            if geometry_records is not None else evaluate_row_geometry(final.rotor)
+        ),
         "stator_loss": _row_loss_snapshot(final.stator_loss),
         "rotor_loss": _row_loss_snapshot(final.rotor_loss),
         "stage_loss_breakdown": _stage_loss_breakdown_snapshot(
@@ -420,9 +574,12 @@ def _stage_comparison_snapshot(
     }
 
 
-def _comparison_snapshot(solution: TurbineSolution) -> JsonObject:
+def _comparison_snapshot(
+    solution: TurbineSolution,
+    geometry_records: dict[tuple[int, str], RowGeometry] | None = None,
+) -> JsonObject:
     stages: list[JsonValue] = [
-        _stage_comparison_snapshot(stage, index, solution)
+        _stage_comparison_snapshot(stage, index, solution, geometry_records)
         for index, stage in enumerate(solution.stages, start=1)
     ]
     constraints: list[JsonValue] = [
@@ -471,8 +628,9 @@ def _comparison_snapshot(solution: TurbineSolution) -> JsonObject:
 def _snapshot_for_solution(
     solution: TurbineSolution,
     stage_reports: Sequence[StageReport],
+    geometry_records: dict[tuple[int, str], RowGeometry] | None = None,
 ) -> JsonObject:
-    comparison = _comparison_snapshot(solution)
+    comparison = _comparison_snapshot(solution, geometry_records)
     comparison_stages = comparison.pop("stages")
     if not isinstance(comparison_stages, list):
         raise ValueError("stage comparison records must be a JSON array")
@@ -487,7 +645,7 @@ def _snapshot_for_solution(
             "stations": [_station_snapshot(station) for station in report.stations],
         })
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "velocity_sign_convention": {
             "axial_positive": "downstream",
             "tangential_positive": "shaft_rotation",
@@ -616,7 +774,8 @@ def write_turbine_reports(
     csv_path = output_directory / "turbine_report.csv"
     json_path = output_directory / "turbine_report.json"
     stage_reports = build_stage_reports(solution.stages)
-    snapshot = _snapshot_for_solution(solution, stage_reports)
+    geometry_records = write_geometry_outputs(solution, output_directory)
+    snapshot = _snapshot_for_solution(solution, stage_reports, geometry_records)
     serialized_json = json.dumps(snapshot, allow_nan=False, indent=2, sort_keys=True)
     json_path.write_text(f"{serialized_json}\n", encoding="utf-8")
 

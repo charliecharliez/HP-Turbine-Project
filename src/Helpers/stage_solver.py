@@ -9,8 +9,9 @@ from typing import Literal
 from Pipeline.Airfoil.airfoil import (ROTOR_DESIGN, STATOR_DESIGN, BladeRow, BladeRowDesign, print_blade_row, rotor_row,
                              stagger_chart_covers, stator_row)
 from Constraints.boundary_conditions import boundary_conditions
-from Pipeline.Losses.losses_solver import (RowLoss, StageEfficiency, print_breakdown, print_stage_loss_breakdown,
-                                  rotor_losses, stage_efficiency, stage_loss_breakdown, stator_losses,
+from Pipeline.Losses.losses_solver import (RowGeometry, RowLoss, RowLossInputs, StageEfficiency,
+                                  print_breakdown, print_stage_loss_breakdown, rotor_row_inputs,
+                                  stator_row_inputs, row_loss, stage_efficiency, stage_loss_breakdown,
                                   TransonicAssessment, assess_transonic, print_transonic_assessment)
 from Pipeline.Meanline.solve_meanline import Inputs, MeanlineResult, StageInlet, solve_meanline
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import (EXPONENTIAL, FIRST_POWER, FREE_VORTEX, SpanwiseFlow,
@@ -47,6 +48,46 @@ class StageDesign:
             raise ValueError("exit_flow_limits must be an ExitFlowLimits instance")
 
 
+GEOMETRY_LOSS_CLOSURE_TOLERANCE = 1e-9
+
+
+@dataclass(frozen=True)
+class GeometryLossCheck:
+    name: str
+    loss_value: float
+    generated_value: float
+    residual: float
+    tolerance: float
+
+    @property
+    def passed(self) -> bool:
+        return math.isfinite(self.residual) and self.residual <= self.tolerance
+
+
+@dataclass(frozen=True)
+class RowGeometryLossClosure:
+    row_kind: Literal["stator", "rotor"]
+    blade_count: int
+    target_midspan_pitch_m: float
+    actual_midspan_pitch_m: float
+    midpoint_pitch_rounding_error: float
+    checks: tuple[GeometryLossCheck, ...]
+
+    @property
+    def passed(self) -> bool:
+        return all(check.passed for check in self.checks)
+
+
+@dataclass(frozen=True)
+class GeometryLossClosure:
+    stator: RowGeometryLossClosure
+    rotor: RowGeometryLossClosure
+
+    @property
+    def converged(self) -> bool:
+        return self.stator.passed and self.rotor.passed
+
+
 @dataclass(frozen=True)
 class StageEvaluation:
     """One pass through every module at fixed loss coefficients."""
@@ -56,10 +97,13 @@ class StageEvaluation:
     spanwise_flow: SpanwiseFlow
     stator: BladeRow
     rotor: BladeRow
+    stator_loss_inputs: RowLossInputs
+    rotor_loss_inputs: RowLossInputs
     stator_loss: RowLoss
     rotor_loss: RowLoss
     transonic_assessment: TransonicAssessment
     spanwise_consistency: SpanwiseConsistency
+    geometry_loss_closure: GeometryLossClosure
 
     @property
     def loss_change(self) -> float:
@@ -125,7 +169,11 @@ class StageSolution:
 
     @property
     def converged(self) -> bool:
-        return self.final.loss_change < LOSS_TOLERANCE and self.final.balances_converged
+        return (
+            self.final.loss_change < LOSS_TOLERANCE
+            and self.final.balances_converged
+            and self.final.geometry_loss_closure.converged
+        )
 
     @property
     def feasible(self) -> bool:
@@ -286,20 +334,118 @@ def compare_vortex_laws(stage: StageSolution) -> VortexLawComparison:
 # ---------------------------------------------------------------------------
 # Loop
 # ---------------------------------------------------------------------------
+def loss_row_geometry(meanline: MeanlineResult, row: BladeRow) -> RowGeometry:
+    section = row.midspan
+    if row.kind == "stator":
+        hub_diameter_exit = meanline.D_hub_2
+        tip_diameter_exit = meanline.D_tip_2
+        hub_tip_ratio_inlet = meanline.D_hub_2 / meanline.D_tip_2
+    else:
+        hub_diameter_exit = meanline.D_hub_3
+        tip_diameter_exit = meanline.D_tip_3
+        hub_tip_ratio_inlet = meanline.D_hub_3 / meanline.D_tip_3
+    tip_clearance = (
+        boundary_conditions.rotor_tip_clearance_ratio * meanline.blade_height_3
+        if row.kind == "rotor" else 0.0
+    )
+    return RowGeometry(
+        pitch_chord=section.pitch_chord,
+        chord=section.chord,
+        axial_chord=section.axial_chord,
+        height=row.height,
+        max_thickness_chord=section.max_thickness_chord,
+        trailing_edge_throat=section.trailing_edge_throat,
+        inlet_metal_angle=section.airfoil.camberline.inlet_metal_angle,
+        hub_tip_ratio_inlet=hub_tip_ratio_inlet,
+        hub_radius_exit=hub_diameter_exit / 2,
+        tip_radius_exit=tip_diameter_exit / 2,
+        tip_clearance=tip_clearance,
+        throat_m=section.throat,
+        trailing_edge_thickness_m=section.trailing_edge_thickness,
+    )
+
+
+def reconcile_row_geometry(row: BladeRow, loss_inputs: RowLossInputs) -> RowGeometryLossClosure:
+    section = row.midspan
+    loss_geometry = loss_inputs.geometry
+    checks: list[GeometryLossCheck] = []
+    geometry_values = (
+        ("pitch_chord", loss_geometry.pitch_chord, section.pitch_chord),
+        ("chord_m", loss_geometry.chord, section.chord),
+        ("axial_chord_m", loss_geometry.axial_chord, section.axial_chord),
+        ("height_m", loss_geometry.height, row.height),
+        ("max_thickness_chord", loss_geometry.max_thickness_chord, section.max_thickness_chord),
+        ("trailing_edge_throat", loss_geometry.trailing_edge_throat, section.trailing_edge_throat),
+        ("throat_m", loss_geometry.throat_m, section.throat),
+        ("trailing_edge_thickness_m", loss_geometry.trailing_edge_thickness_m,
+         section.trailing_edge_thickness),
+        ("inlet_metal_angle_deg", loss_geometry.inlet_metal_angle,
+         section.airfoil.camberline.inlet_metal_angle),
+    )
+    for name, loss_value, generated_value in geometry_values:
+        residual = abs(loss_value - generated_value)
+        checks.append(GeometryLossCheck(
+            name=name,
+            loss_value=loss_value,
+            generated_value=generated_value,
+            residual=residual,
+            tolerance=GEOMETRY_LOSS_CLOSURE_TOLERANCE,
+        ))
+    expected_pitch = 2 * math.pi * section.flow.radius / row.blade_count
+    pitch_residual = abs(section.pitch - expected_pitch) / expected_pitch
+    checks.append(GeometryLossCheck(
+        name="periodic_pitch_consistency",
+        loss_value=section.pitch,
+        generated_value=expected_pitch,
+        residual=pitch_residual,
+        tolerance=1e-9,
+    ))
+    return RowGeometryLossClosure(
+        row_kind=row.kind,
+        blade_count=row.blade_count,
+        target_midspan_pitch_m=row.target_midspan_pitch,
+        actual_midspan_pitch_m=section.pitch,
+        midpoint_pitch_rounding_error=row.midpoint_pitch_rounding_error,
+        checks=tuple(checks),
+    )
+
+
+def reconcile_geometry_loss(stator: BladeRow, stator_inputs: RowLossInputs,
+                            rotor: BladeRow, rotor_inputs: RowLossInputs) -> GeometryLossClosure:
+    return GeometryLossClosure(
+        stator=reconcile_row_geometry(stator, stator_inputs),
+        rotor=reconcile_row_geometry(rotor, rotor_inputs),
+    )
+
+
 def evaluate_stage(inputs: Inputs, design: StageDesign) -> StageEvaluation:
     meanline = solve_meanline(inputs, design.inlet)
     vortex_exponent = FREE_VORTEX if design.vortex_exponent is None else design.vortex_exponent
     spanwise_flow = solve_radial_equilibrium(meanline, vortex_exponent)
     stator = stator_row(spanwise_flow, design.stator)
     rotor = rotor_row(spanwise_flow, design.rotor)
+    stator_loss_inputs = stator_row_inputs(
+        meanline,
+        stator.airfoil_params(),
+        design.stage_index,
+        geometry_override=loss_row_geometry(meanline, stator),
+    )
+    rotor_loss_inputs = rotor_row_inputs(
+        meanline,
+        rotor.airfoil_params(),
+        design.stage_index,
+        geometry_override=loss_row_geometry(meanline, rotor),
+    )
     return StageEvaluation(
         inputs=inputs,
         meanline=meanline,
         spanwise_flow=spanwise_flow,
         stator=stator,
         rotor=rotor,
-        stator_loss=stator_losses(meanline, stator.airfoil_params(), design.stage_index),
-        rotor_loss=rotor_losses(meanline, rotor.airfoil_params(), design.stage_index),
+        stator_loss_inputs=stator_loss_inputs,
+        rotor_loss_inputs=rotor_loss_inputs,
+        stator_loss=row_loss(stator_loss_inputs.geometry, stator_loss_inputs.flow),
+        rotor_loss=row_loss(rotor_loss_inputs.geometry, rotor_loss_inputs.flow),
         transonic_assessment=assess_transonic(
             meanline,
             spanwise_flow,
@@ -308,6 +454,12 @@ def evaluate_stage(inputs: Inputs, design: StageDesign) -> StageEvaluation:
             design.stage_index,
         ),
         spanwise_consistency=assess_spanwise_consistency(spanwise_flow, meanline),
+        geometry_loss_closure=reconcile_geometry_loss(
+            stator,
+            stator_loss_inputs,
+            rotor,
+            rotor_loss_inputs,
+        ),
     )
 
 
@@ -412,6 +564,22 @@ def print_stage_report(solution: StageSolution) -> None:
     rotor_loss_residual = abs(final.inputs.loss_kinetic_rotor - final.rotor_loss.kinetic_loss)
     print(f"  Stator loss-coefficient residual {stator_loss_residual:.3e}")
     print(f"  Rotor loss-coefficient residual {rotor_loss_residual:.3e}")
+    print("\nGeometry-to-loss closure")
+    closure = final.geometry_loss_closure
+    print(f"  Converged: {'yes' if closure.converged else 'no'}")
+    for row_closure in (closure.stator, closure.rotor):
+        print(
+            f"  {row_closure.row_kind}: {row_closure.blade_count} blades, "
+            f"target pitch {row_closure.target_midspan_pitch_m:.6g} m, "
+            f"actual pitch {row_closure.actual_midspan_pitch_m:.6g} m, "
+            f"rounding error {row_closure.midpoint_pitch_rounding_error:.3%}"
+        )
+        for check in row_closure.checks:
+            print(
+                f"    {check.name:<34} loss {check.loss_value:.9g}, "
+                f"generated {check.generated_value:.9g}, "
+                f"residual {check.residual:.3e}"
+            )
 
     print("\nStage")
     for label, value_of, number_format in STAGE_SUMMARY_ROWS:

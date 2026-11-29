@@ -17,7 +17,9 @@ from Helpers.stage_solver import StageDesign, compare_vortex_laws, vortex_law_na
 from Helpers.turbine_solver import TurbineDesign, TurbineSolution, print_turbine_report, solve_turbine
 from Helpers.turbine_reporting import plot_spanwise_velocity_triangles
 from Runner.turbine_reports import RUNS_DIRECTORY, write_turbine_reports
+from Runner.geometry_outputs import show_geometry_plots
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import EXPONENTIAL, FIRST_POWER, FREE_VORTEX
+from Pipeline.Airfoil.airfoil import BladeRowDesign
 
 SELECTED_DESIGN = TurbineDesign(stages=(
     StageDesign(inputs=Inputs(
@@ -43,6 +45,10 @@ STAGE_INPUT_KEYS = frozenset((
     "stator_kinetic_loss_fraction",
     "rotor_kinetic_loss_fraction",
     "vortex_law",
+    "stator_midspan_aspect_ratio",
+    "stator_zweifel",
+    "rotor_midspan_aspect_ratio",
+    "rotor_zweifel",
 ))
 
 VORTEX_LAWS = {
@@ -93,7 +99,36 @@ def _stage_design(configuration: dict[str, object], stage_number: int) -> StageD
                 f"vortex_law must be one of {sorted(VORTEX_LAWS)}, got {vortex_law_value!r}"
             )
         vortex_exponent = VORTEX_LAWS[vortex_law_value]
-    return StageDesign(inputs=inputs, vortex_exponent=vortex_exponent)
+    stator_design = BladeRowDesign(
+        aspect_ratio=_read_number(
+            configuration,
+            "stator_midspan_aspect_ratio",
+            SELECTED_DESIGN.stages[0].stator.aspect_ratio,
+        ),
+        zweifel=_read_number(
+            configuration,
+            "stator_zweifel",
+            SELECTED_DESIGN.stages[0].stator.zweifel,
+        ),
+    )
+    rotor_design = BladeRowDesign(
+        aspect_ratio=_read_number(
+            configuration,
+            "rotor_midspan_aspect_ratio",
+            SELECTED_DESIGN.stages[0].rotor.aspect_ratio,
+        ),
+        zweifel=_read_number(
+            configuration,
+            "rotor_zweifel",
+            SELECTED_DESIGN.stages[0].rotor.zweifel,
+        ),
+    )
+    return StageDesign(
+        inputs=inputs,
+        vortex_exponent=vortex_exponent,
+        stator=stator_design,
+        rotor=rotor_design,
+    )
 
 
 def load_turbine_design(config_path: Path | None) -> TurbineDesign:
@@ -137,6 +172,18 @@ def default_output_directory(stage_count: int) -> Path:
         raise ValueError(f"stage_count must be 1 or 2, got {stage_count!r}")
     folder_name = "one-stage" if stage_count == 1 else "two-stage"
     return RUNS_DIRECTORY / folder_name
+
+
+def geometry_exports_succeeded(report_path: Path) -> bool:
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    stages = report["stages"]
+    if not isinstance(stages, list) or not stages:
+        raise ValueError("Geometry report must contain at least one stage")
+    return all(
+        stage[row]["geometry_output"]["midspan_export_status"] == "written"
+        for stage in stages
+        for row in ("stator_row", "rotor_row")
+    )
 
 
 def prompt_for_vortex_laws(solution: TurbineSolution) -> TurbineDesign:
@@ -194,6 +241,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     csv_path, json_path = write_turbine_reports(solution, output_directory)
     print_turbine_report(solution)
     print(f"Run outputs: {csv_path} and {json_path}")
+    show_geometry_plots(solution)
+    if not geometry_exports_succeeded(json_path):
+        print("One or more midspan geometry exports failed validation; see the geometry report")
+        return 2
     if not solution.feasible:
         print("The selected design violates one or more checked design constraints")
         return 2

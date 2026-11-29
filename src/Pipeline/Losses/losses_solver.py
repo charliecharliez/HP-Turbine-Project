@@ -91,7 +91,15 @@ class AirfoilParams:
     zweifel: float = 0.8
     max_thickness_chord: float = 0.20  # t_max / c
     trailing_edge_throat: float = 0.08  # t_TE / o
+    trailing_edge_thickness_m: float = 0.0
+    throat_m: float = 0.0
     inlet_metal_angle: float | None = None  # deg, signed; None means zero incidence
+
+    def __post_init__(self) -> None:
+        for name in ("trailing_edge_thickness_m", "throat_m"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative, got {value}")
 
 
 STATOR_AIRFOIL = AirfoilParams(aspect_ratio=1.0, axial_chord_ratio=0.65)
@@ -113,6 +121,8 @@ class RowGeometry:
     hub_radius_exit: float
     tip_radius_exit: float
     tip_clearance: float = 0.0  # m, unshrouded
+    throat_m: float = 0.0
+    trailing_edge_thickness_m: float = 0.0
 
     def __post_init__(self) -> None:
         for name in (
@@ -134,6 +144,10 @@ class RowGeometry:
             raise ValueError(f"inlet_metal_angle must be finite, got {self.inlet_metal_angle}")
         if not math.isfinite(self.tip_clearance) or self.tip_clearance < 0:
             raise ValueError(f"tip_clearance must be finite and nonnegative, got {self.tip_clearance}")
+        for name in ("throat_m", "trailing_edge_thickness_m"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative, got {value}")
         if self.tip_radius_exit <= self.hub_radius_exit:
             raise ValueError("tip_radius_exit must exceed hub_radius_exit")
 
@@ -758,6 +772,8 @@ def row_geometry(airfoil: AirfoilParams, meanline: MeanlineResult, height: float
         height=height,
         max_thickness_chord=airfoil.max_thickness_chord,
         trailing_edge_throat=airfoil.trailing_edge_throat,
+        throat_m=airfoil.throat_m,
+        trailing_edge_thickness_m=airfoil.trailing_edge_thickness_m,
         inlet_metal_angle=inlet_metal_angle,
         hub_tip_ratio_inlet=meanline.D_hub_2 / meanline.D_tip_2,
         hub_radius_exit=hub_diameter_exit / 2,
@@ -767,14 +783,15 @@ def row_geometry(airfoil: AirfoilParams, meanline: MeanlineResult, height: float
 
 
 def stator_row_inputs(meanline: MeanlineResult, airfoil: AirfoilParams = STATOR_AIRFOIL,
-                      stage_index: int = 1) -> RowLossInputs:
+                      stage_index: int = 1,
+                      geometry_override: RowGeometry | None = None) -> RowLossInputs:
     """Build the validated midspan stator loss package in the absolute frame."""
     exit_density = (
         meanline.stator_exit_air_state.density_kg_m3
         if meanline.stator_exit_air_state is not None
         else static_density(meanline.P_s2, meanline.T_2)
     )
-    geometry = row_geometry(
+    geometry = geometry_override or row_geometry(
         airfoil,
         meanline,
         height=meanline.blade_height_2,
@@ -816,14 +833,15 @@ def stator_row_inputs(meanline: MeanlineResult, airfoil: AirfoilParams = STATOR_
 
 
 def rotor_row_inputs(meanline: MeanlineResult, airfoil: AirfoilParams = ROTOR_AIRFOIL,
-                     stage_index: int = 1) -> RowLossInputs:
+                     stage_index: int = 1,
+                     geometry_override: RowGeometry | None = None) -> RowLossInputs:
     """Build the validated midspan rotor loss package in the rotor-relative frame."""
     exit_density = (
         meanline.rotor_exit_air_state.density_kg_m3
         if meanline.rotor_exit_air_state is not None
         else static_density(meanline.P_s3, meanline.T_3)
     )
-    geometry = row_geometry(
+    geometry = geometry_override or row_geometry(
         airfoil,
         meanline,
         height=meanline.blade_height_3,
@@ -863,16 +881,18 @@ def rotor_row_inputs(meanline: MeanlineResult, airfoil: AirfoilParams = ROTOR_AI
 
 
 def stator_losses(meanline: MeanlineResult, airfoil: AirfoilParams = STATOR_AIRFOIL,
-                  stage_index: int = 1) -> RowLoss:
+                  stage_index: int = 1,
+                  geometry_override: RowGeometry | None = None) -> RowLoss:
     """Kacker-Okapuu loss of the stator, from the stage inlet state to the stator exit."""
-    row_inputs = stator_row_inputs(meanline, airfoil, stage_index)
+    row_inputs = stator_row_inputs(meanline, airfoil, stage_index, geometry_override)
     return row_loss(row_inputs.geometry, row_inputs.flow)
 
 
 def rotor_losses(meanline: MeanlineResult, airfoil: AirfoilParams = ROTOR_AIRFOIL,
-                 stage_index: int = 1) -> RowLoss:
+                 stage_index: int = 1,
+                 geometry_override: RowGeometry | None = None) -> RowLoss:
     """Kacker-Okapuu loss of the rotor, in the relative frame."""
-    row_inputs = rotor_row_inputs(meanline, airfoil, stage_index)
+    row_inputs = rotor_row_inputs(meanline, airfoil, stage_index, geometry_override)
     return row_loss(row_inputs.geometry, row_inputs.flow)
 
 
