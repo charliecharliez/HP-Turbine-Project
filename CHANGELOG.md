@@ -1,0 +1,57 @@
+# Changelog
+
+All notable changes to this project are documented here following the [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) format.
+
+The format is: **Added** (new features), **Changed** (modifications), **Fixed** (bug fixes), **Deprecated**, **Removed**, **Security**.
+
+---
+
+## [Unreleased]
+
+### Added
+- Modular turbine design solver with single-stage and two-stage support.
+- Meanline aerodynamic solver: annulus sizing, mass-flow continuity, velocity triangles.
+- Radial equilibrium solver with three vortex laws (free-vortex, exponential, first-power).
+- Kacker-Okapuu loss correlation: profile, secondary, tip-clearance, trailing-edge, transonic/shock losses.
+- Hardware constraint checking: tip speed ≤ 500 m/s, AN² ≤ 3.2e7 m²·rpm², hub reaction ≥ 0.
+- Blade geometry parameterization: Bezier profile, throat, stagger from inlet/exit metal angles.
+- Geometry validation: closure, area, self-intersection, pitch separation, edge tangency checks.
+- JSON configuration input and structured JSON/CSV output with stage-qualified station IDs.
+- CLI runner (`main.py`) for single- and two-stage batch designs.
+- Meanline-only runner (`run_meanline.py`) for centroidal-flow analysis.
+- Comprehensive Python test suite (test_design_models.py, test_turbine_runner.py, test_geometry_outputs.py, etc.).
+- Turbine reporting: text summary, full JSON results, airfoil coordinate export, velocity triangle and Mach distribution plots.
+- Coolant accounting: mass flow per row, percentage tracking, mass/energy balance.
+- Support for custom vortex law selection in batch mode.
+
+### Changed
+- **Report schema version 3:** Station IDs now use `(stage_index, local_station)` format per DESIGN_CONVENTIONS.md. Breaking change from earlier schema.
+- **Unit conventions:** All shared interfaces use SI units (Pa, K, m/s, rad/s, degrees). Legacy variable names and bar pressures retained internally for compatibility with existing meanline solver.
+
+### Fixed
+- Solver now explicitly reports feasibility status; design convergence no longer implies acceptance.
+- Geometry validation now catches self-intersecting outlines and pitch-separation errors before export.
+- Coolant accounting now preserves 30 kg/s reference denominator for percentage calculations across multi-stage designs.
+
+---
+
+## Notes for Future Releases
+
+### In Development
+- Cooling air requirement calculation: heat transfer correlation, metal temperature solver (currently placeholders).
+- Three-dimensional radial-equilibrium refinements: unsteady vortex dynamics, boundary-layer coupling.
+- Parametric optimization framework: design-space exploration, multi-objective balancing (efficiency vs. loading vs. speed).
+- CFD validation hooks: automated 2D blade-to-blade mesh generation and comparison framework.
+- Extended loss models: Reed-Afjeh transonic shock, Mach-number-dependent secondary loss, tip-vortex tracking.
+
+### Known Limitations
+- Kacker-Okapuu loss model is empirical and best-validated for Mach 0.2–1.3 and Re > 100,000; extrapolation beyond these bounds is flagged with warnings.
+- Radial-equilibrium solver samples only hub, midspan, and tip; intermediate extrema are not detected.
+- Geometry model uses simplified Bezier parameterization; complex aerodynamic features (LE separation bubbles, supersonic detachment) are not captured.
+- Solver does not account for unsteady vane-rotor interactions, secondary flows at blade-annulus interfaces, or 3D shock-vortex coupling.
+- Cooling feasibility (metal temperature meeting 1250 K limit) is not yet solved; coolant mass is provisioned but cooling effectiveness is assumed.
+- No automatic blade-count selection; must be specified in design configuration.
+
+---
+
+**For detailed engineering discussion, refer to [PROJECT_REQUIREMENTS.md](../PROJECT_REQUIREMENTS.md) and [DESIGN_CONVENTIONS.md](../DESIGN_CONVENTIONS.md).**
