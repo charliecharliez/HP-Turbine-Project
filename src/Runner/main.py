@@ -23,6 +23,8 @@ from Pipeline.Airfoil.airfoil import BladeRowDesign
 from Helpers.design_models import RunStatus
 from Runner.run_records import write_run_record
 from Runner.turbine_run_records import turbine_report_warnings, turbine_run_record
+from Runner.cfd_outputs import CFD_DIRECTORY_NAME, run_cfd_stage
+from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
 
 SELECTED_DESIGN = TurbineDesign(stages=(
     StageDesign(inputs=Inputs(
@@ -243,7 +245,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         type=Path,
         help="Directory for this run's reports; defaults to a separate folder for each stage count.",
     )
+    parser.add_argument(
+        "--cfd",
+        action="store_true",
+        help="Finish with a midspan blade-to-blade ADS CFD run of the first stage's vane and rotor.",
+    )
     arguments = parser.parse_args(argv)
+    if arguments.cfd and not ads_cfd_available():
+        print(f"ADS CFD Code Leo was not found; install it or set {ADS_BIN_ENVIRONMENT_VARIABLE}")
+        return 2
 
     design = load_turbine_design(arguments.config)
     output_directory = arguments.output_directory or default_output_directory(len(design.stages))
@@ -292,6 +302,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print_turbine_report(solution)
     print(f"Run outputs: {csv_path}, {json_path}, and {run_record_path}")
+    if arguments.cfd and geometry_passed:
+        run_cfd_stage(solution, output_directory / CFD_DIRECTORY_NAME)
+    elif arguments.cfd:
+        print("Skipping CFD: the midspan geometry failed validation")
     show_geometry_plots(solution)
     if not geometry_passed:
         print("One or more midspan geometry exports failed validation; see the geometry report")

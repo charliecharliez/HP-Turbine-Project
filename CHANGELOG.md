@@ -9,6 +9,9 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 ## [Unreleased]
 
 ### Added
+- Midspan 2D blade-to-blade CFD with ADS CFD Code Leo as the final pipeline step (`main.py --cfd`, `run_cfd.py`): vane and rotor-relative cascades built from the solved design, coarse and fine Code Wand meshes, mesh/Mach-field/isentropic-Mach/y+/convergence plots, and `cfd_report.json` comparing CFD with meanline and Kacker-Okapuu predictions.
+- Browser UI option to finish a design run with the midspan CFD, with its status, comparison table and plots in the results.
+- `tests/run_parallel.py` runs the test suite across CPU cores and lists the slowest tests.
 - Dash browser interface for configuring and running one- or two-stage turbine designs.
 - Saved UI run artifacts, status polling, run comparison, velocity-triangle plots, and airfoil geometry plots.
 - Single-stage design sweeps, efficiency/power/Pareto optimization, and an independent Bezier airfoil editor.
@@ -44,7 +47,6 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 - Cooling air requirement calculation: heat transfer correlation, metal temperature solver (currently placeholders).
 - Three-dimensional radial-equilibrium refinements: unsteady vortex dynamics, boundary-layer coupling.
 - Parametric optimization framework: design-space exploration, multi-objective balancing (efficiency vs. loading vs. speed).
-- CFD validation hooks: automated 2D blade-to-blade mesh generation and comparison framework.
 - Extended loss models: Reed-Afjeh transonic shock, Mach-number-dependent secondary loss, tip-vortex tracking.
 
 ### Known Limitations

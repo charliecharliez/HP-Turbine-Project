@@ -92,7 +92,37 @@ previously the Mach columns always contained rotor-exit values, including on
 station-2 rows. Reaction and work describe the span position across the rotor and
 are repeated on both rows. Added JSON/CSV fields retain schema version 3.
 
-Run the verification suite with `python -m unittest discover -s tests -v`. The project dependencies are listed in [requirements.txt](./requirements.txt).
+## Midspan blade-to-blade CFD (ADS CFD Code Leo)
+
+The last pipeline step runs a 2D blade-to-blade calculation of the first stage's vane and rotor at midspan, at the design conditions of the solved design. It needs ADS CFD installed; the runner looks for `LEO.exe` in `C:\Program Files\ADS\bin`, or in the folder named by the `ADS_CFD_BIN` environment variable.
+
+```powershell
+python src/Runner/main.py --config config/single-stage.json --cfd
+```
+
+`--cfd` runs after the design reports are written and only when the midspan geometry passed validation. To rerun only the CFD of a design, with other options:
+
+```powershell
+python src/Runner/run_cfd.py --config config/single-stage.json --iterations 12000 --meshes coarse fine --stages 1
+```
+
+Both write into `<output directory>/cfd/`:
+
+- `<case>/<mesh>/`: the Code Wand and Code Leo inputs (`.AGF`, `.WAND`, `.LEO`), solver logs and every ADS output file; cases are named `S<stage>Stator` and `S<stage>Rotor`.
+- `plots/<case>_{mesh,mach_field,isentropic_mach,y_plus,convergence}.png`: both meshes, the finest-mesh Mach field with the sonic line, surface isentropic Mach against the meanline inlet and isentropic exit Mach, wall y+, and RMS residual and loss histories.
+- `cfd_report.json`: the case inputs traced to the design, meanline predictions, per-mesh results (mixed-out loss Y, exit angle, exit Mach, y+, residuals, mass-flow imbalance, convergence flag), the coarse-to-fine mesh sensitivity, finest-mesh CFD minus meanline differences, and the modelling assumptions.
+
+The vane runs in the absolute frame from the stage inlet total conditions. The rotor runs as a stationary cascade with the midspan relative total pressure, relative total temperature and relative flow angle, which omits rotation effects. Both cascades keep a constant stream-tube height, so the meanline blade-height change (`meanline_height_ratio`) is not modelled. The loss coefficient is the mixed-out `Y = (P01 - P02) / (P02 - P2)` between the domain boundaries; it is compared with the Kacker-Okapuu Y without its secondary-loss part, since a 2D calculation has no endwalls. The inlet turbulence is 5 % intensity with a 0.1 mm length scale; with a 1 mm length scale the fine-mesh rotor of the reference design diverged at its trailing edge. A run whose loss history or exit values turn non-finite is flagged `diverged` in the report (its values written as null) and leaves out its Mach-field plot; the other runs keep their results. A case counts as converged when Y varies by less than 0.001 over the last quarter of the run and the inlet and exit mass flows agree within 0.5 %. Each mesh/row solve takes roughly 40 s to 2 min at the default 12000 iterations and uses one CPU core; all solves run at once by default, up to the number of cores (`--workers` lowers it).
+
+Run the verification suite with `python -m unittest discover -s tests -v`, or spread it across every CPU core:
+
+```powershell
+python tests/run_parallel.py                  # one process per test, slowest tests listed at the end
+python tests/run_parallel.py --by-class       # one process per test class, so each setUpClass runs once
+python tests/run_parallel.py cfd runner       # only tests whose id contains "cfd" or "runner"
+```
+
+`--workers N` limits the number of processes. The runner returns a nonzero status when any test fails and prints each failure's output. The project dependencies are listed in [requirements.txt](./requirements.txt).
 
 ## Local browser interface
 
@@ -102,7 +132,7 @@ Install the project dependencies, then start the Dash interface from the reposit
 python src\UI\app.py
 ```
 
-Open `http://127.0.0.1:8051` in a browser. Enter the design inputs and select **Run design**. Results include checked constraints, warnings, numerical values, spanwise velocity triangles, airfoil plots and links to available output files. The vortex law is selected explicitly for each stage; the angle labelled as the rotor-exit relative flow angle is the runner's `rotor_exit_metal_angle_deg` field.
+Open `http://127.0.0.1:8051` in a browser. Enter the design inputs and select **Run design**. Tick **Finish with midspan blade-to-blade CFD** first to run the stage 1 vane and rotor CFD after the design, as `main.py --cfd` does; set the iterations per solve and how many solves run at once. The option is disabled when ADS CFD is not installed. The run status shows the CFD outcome (`converged`, `not converged`, `diverged` naming the runs that blew up, `skipped` when the geometry failed, or `failed`) separately from the design outcome, and the results add a CFD section with the comparison table and plots. Results include checked constraints, warnings, numerical values, spanwise velocity triangles, airfoil plots and links to available output files. The vortex law is selected explicitly for each stage; the angle labelled as the rotor-exit relative flow angle is the runner's `rotor_exit_metal_angle_deg` field.
 
 The optional tools include the existing single-stage grid sweep, efficiency/power/Pareto optimization and the independent airfoil editor. Sweep fields accept comma-separated candidate values; blank fields use the current design value, and the grid evaluates every combination. Optimization uses the existing search bounds and stage 1 row settings as its baseline. Screened candidates are not necessarily full-loop verified. Cooling, metal-temperature feasibility and CFD validation remain unassessed.
 

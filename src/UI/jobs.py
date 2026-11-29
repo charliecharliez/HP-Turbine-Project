@@ -167,7 +167,55 @@ def validate_design(directory: Path, values: dict[str, Any]) -> Any:
     return load_turbine_design(path)
 
 
-def execute_design(directory: Path, values: dict[str, Any]) -> dict[str, Any]:
+def cfd_request(enabled: bool, iterations: Any, workers: Any) -> dict[str, int] | None:
+    """Validated CFD options of a design job, or None when CFD is not requested."""
+    from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
+
+    if not enabled:
+        return None
+    for name, value in (("CFD iterations", iterations), ("Simultaneous CFD solves", workers)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 1 or value != int(value):
+            raise ValueError(f"{name} must be a positive whole number")
+    if not ads_cfd_available():
+        raise ValueError(f"ADS CFD Code Leo was not found; install it or set {ADS_BIN_ENVIRONMENT_VARIABLE}")
+    return {"iterations": int(iterations), "workers": int(workers)}
+
+
+def mark_phase(directory: Path, phase: str) -> None:
+    status_path = directory / "status.json"
+    status = read_json(status_path)
+    status["phase"] = phase
+    write_json(status_path, status)
+
+
+def execute_cfd(directory: Path, solution: Any, geometry_passed: bool, options: dict[str, int]) -> dict[str, Any]:
+    """Midspan CFD of the solved design; its failure is recorded without discarding the design results."""
+    from Pipeline.CFD.leo_files import SolverSettings
+    from Runner.cfd_outputs import CFD_DIRECTORY_NAME, run_cfd_stage
+
+    if not geometry_passed:
+        return {"cfd_status": "skipped", "cfd_message": "CFD skipped: the midspan geometry failed validation."}
+    mark_phase(directory, "cfd")
+    try:
+        study = run_cfd_stage(
+            solution,
+            directory / CFD_DIRECTORY_NAME,
+            settings=SolverSettings(iterations=options["iterations"]),
+            workers=options["workers"],
+        )
+    except Exception as error:
+        traceback.print_exc()
+        return {"cfd_status": "failed", "cfd_message": f"CFD failed: {type(error).__name__}: {error}"}
+    if study.diverged_runs:
+        return {"cfd_status": "diverged",
+                "cfd_message": f"CFD diverged with no usable result: {', '.join(study.diverged_runs)}."}
+    if not study.converged:
+        return {"cfd_status": "not_converged",
+                "cfd_message": "One or more CFD cases did not settle; raise the CFD iterations."}
+    return {"cfd_status": "converged"}
+
+
+def execute_design(directory: Path, values: dict[str, Any], cfd: dict[str, int] | None = None) -> dict[str, Any]:
     from Helpers.design_models import RunStatus
     from Helpers.turbine_solver import solve_turbine
     from Runner.main import geometry_exports_succeeded
@@ -207,7 +255,10 @@ def execute_design(directory: Path, values: dict[str, Any]) -> dict[str, Any]:
         outcome = "geometry_failed"
     else:
         outcome = "completed"
-    return {"status": outcome}
+    result: dict[str, Any] = {"status": outcome}
+    if cfd is not None:
+        result.update(execute_cfd(directory, solution, geometry_passed, cfd))
+    return result
 
 
 def finite_value(value: float) -> float | None:
@@ -370,7 +421,7 @@ def worker(run_id: str) -> None:
     try:
         kind = request["kind"]
         if kind == "design":
-            result = execute_design(directory, request["design"])
+            result = execute_design(directory, request["design"], request.get("cfd"))
         elif kind == "optimization":
             result = execute_optimization(directory, request)
         elif kind == "sweep":

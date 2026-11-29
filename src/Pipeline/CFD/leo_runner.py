@@ -1,0 +1,99 @@
+"""Runs Code Wand, Code Leo and ads-vtk on one blade-to-blade case directory."""
+from __future__ import annotations
+
+import os
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from Pipeline.CFD.blade_to_blade import BladeToBladeCase
+from Pipeline.CFD.leo_files import MeshResolution, SolverSettings, write_case_files
+
+ADS_BIN_ENVIRONMENT_VARIABLE = "ADS_CFD_BIN"
+DEFAULT_ADS_BIN = Path(r"C:\Program Files\ADS\bin")
+MESHER = "WAND.exe"
+SOLVER = "LEO.exe"
+VTK_CONVERTER = "ADS-VTK.exe"
+
+
+@dataclass(frozen=True)
+class CaseRun:
+    """Files of one finished case; stem names every ADS output file in directory."""
+
+    case: BladeToBladeCase
+    mesh: MeshResolution
+    directory: Path
+    stem: str
+
+    def output(self, extension: str) -> Path:
+        return self.directory / f"{self.stem}.{extension}"
+
+    @property
+    def solution_restart(self) -> Path:
+        return self.directory / f"{self.stem}#.REST"
+
+    @property
+    def mesh_blocks(self) -> Path:
+        return self.directory / f"{self.stem}Solution.vtm"
+
+
+def ads_bin_directory() -> Path:
+    configured = os.environ.get(ADS_BIN_ENVIRONMENT_VARIABLE)
+    directory = Path(configured) if configured else DEFAULT_ADS_BIN
+    if not (directory / SOLVER).is_file():
+        raise FileNotFoundError(
+            f"Code Leo not found in {directory}; install ADS CFD or set {ADS_BIN_ENVIRONMENT_VARIABLE} "
+            "to the folder holding LEO.exe"
+        )
+    return directory
+
+
+def ads_cfd_available() -> bool:
+    try:
+        ads_bin_directory()
+    except FileNotFoundError:
+        return False
+    return True
+
+
+def _ads_environment(bin_directory: Path) -> dict[str, str]:
+    environment = dict(os.environ)
+    library_directory = bin_directory.parent / "lib"
+    environment["PATH"] = os.pathsep.join((str(bin_directory), str(library_directory), environment.get("PATH", "")))
+    return environment
+
+
+def _run_tool(arguments: list[str], directory: Path, log_name: str, environment: dict[str, str],
+              standard_input: Path | None = None) -> None:
+    log_path = directory / log_name
+    with log_path.open("w", encoding="utf-8") as log:
+        input_stream = standard_input.open("r", encoding="ascii") if standard_input is not None else None
+        try:
+            completed = subprocess.run(arguments, cwd=directory, stdin=input_stream, stdout=log,
+                                       stderr=subprocess.STDOUT, env=environment, check=False)
+        finally:
+            if input_stream is not None:
+                input_stream.close()
+    if completed.returncode != 0:
+        raise RuntimeError(f"{Path(arguments[0]).name} failed with exit code {completed.returncode}; see {log_path}")
+
+
+def run_case(case: BladeToBladeCase, mesh: MeshResolution, settings: SolverSettings, directory: Path) -> CaseRun:
+    """Mesh and solve one case in its own directory, then export the solution blocks to VTK."""
+    bin_directory = ads_bin_directory()
+    environment = _ads_environment(bin_directory)
+    stem = write_case_files(case, mesh, settings, directory)
+    run = CaseRun(case, mesh, directory, stem)
+
+    _run_tool([str(bin_directory / MESHER)], directory, "wand.log", environment,
+              standard_input=directory / f"{stem}.WAND")
+    if not run.output("REST").is_file():
+        raise RuntimeError(f"Code Wand wrote no mesh for {stem}; see {directory / 'wand.log'}")
+
+    _run_tool([str(bin_directory / SOLVER), f"{stem}.LEO"], directory, "leo.log", environment)
+    if not run.solution_restart.is_file():
+        raise RuntimeError(f"Code Leo wrote no solution for {stem}; see {directory / 'leo.log'}")
+
+    _run_tool([str(bin_directory / VTK_CONVERTER), "-i", run.solution_restart.name, "-o", f"{stem}Solution"],
+              directory, "vtk.log", environment)
+    return run

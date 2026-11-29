@@ -190,5 +190,98 @@ class ResultTests(unittest.TestCase):
             self.assertEqual(result["pareto"][0]["design"]["stages"][0]["vortex_law"], "free_vortex")
 
 
+def sample_cfd_report(plot_directory: Path) -> dict:
+    grid = {"mesh": {"name": "coarse"}, "converged": True, "loss_coefficient": 0.12,
+            "exit_flow_angle_deg": 69.1, "exit_mach": 1.2, "isentropic_exit_mach": 1.29, "maximum_y_plus": 2.1}
+    plots = {name: str(plot_directory / f"S1Stator_{name}.png")
+             for name in ("isentropic_mach", "mach_field", "convergence", "mesh", "y_plus")}
+    return {
+        "solver": "ADS CFD Code Leo", "converged": True, "settings": {"iterations": 12000},
+        "assumptions": ["Constant stream-tube height."],
+        "rows": [{
+            "case": "S1Stator", "grids": [grid], "plots": plots,
+            "inputs": {"frame": "absolute", "meanline_prediction": {
+                "kacker_okapuu_loss_coefficient_without_secondary": 0.10, "exit_flow_angle_deg": 70.0,
+                "exit_mach": 1.23, "isentropic_exit_mach": 1.3}},
+        }],
+    }
+
+
+class CfdOptionTests(unittest.TestCase):
+    def test_unrequested_cfd_needs_no_solver(self) -> None:
+        with patch("Pipeline.CFD.leo_runner.ads_cfd_available", return_value=False):
+            self.assertIsNone(jobs.cfd_request(False, None, None))
+
+    def test_requested_cfd_is_validated(self) -> None:
+        with patch("Pipeline.CFD.leo_runner.ads_cfd_available", return_value=True):
+            self.assertEqual(jobs.cfd_request(True, 8000, 2), {"iterations": 8000, "workers": 2})
+            with self.assertRaisesRegex(ValueError, "iterations"):
+                jobs.cfd_request(True, 0, 2)
+            with self.assertRaisesRegex(ValueError, "Simultaneous"):
+                jobs.cfd_request(True, 8000, 1.5)
+        with patch("Pipeline.CFD.leo_runner.ads_cfd_available", return_value=False):
+            with self.assertRaisesRegex(ValueError, "not found"):
+                jobs.cfd_request(True, 8000, 2)
+
+    def test_cfd_outcomes_keep_the_design_result(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            jobs.write_json(directory / "status.json", {"status": "running"})
+            options = {"iterations": 100, "workers": 1}
+            self.assertEqual(jobs.execute_cfd(directory, None, False, options)["cfd_status"], "skipped")
+            log = io.StringIO()
+            with patch("Runner.cfd_outputs.run_cfd_stage", side_effect=RuntimeError("LEO.exe failed")), \
+                    redirect_stderr(log):
+                failed = jobs.execute_cfd(directory, None, True, options)
+            self.assertEqual(failed["cfd_status"], "failed")
+            self.assertIn("LEO.exe failed", failed["cfd_message"])
+            self.assertEqual(jobs.read_json(directory / "status.json")["phase"], "cfd")
+            settled = SimpleNamespace(converged=True, diverged_runs=())
+            with patch("Runner.cfd_outputs.run_cfd_stage", return_value=settled) as run:
+                self.assertEqual(jobs.execute_cfd(directory, None, True, options)["cfd_status"], "converged")
+            diverged = SimpleNamespace(converged=False, diverged_runs=("S1Rotor fine",))
+            with patch("Runner.cfd_outputs.run_cfd_stage", return_value=diverged):
+                outcome = jobs.execute_cfd(directory, None, True, options)
+            self.assertEqual(outcome["cfd_status"], "diverged")
+            self.assertIn("S1Rotor fine", outcome["cfd_message"])
+            self.assertEqual(run.call_args.kwargs["settings"].iterations, 100)
+            self.assertEqual(run.call_args.kwargs["workers"], 1)
+
+    def test_worker_passes_cfd_options_to_the_design_job(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            directory = jobs.run_directory(run_id)
+            directory.mkdir()
+            options = {"iterations": 100, "workers": 2}
+            jobs.write_json(directory / "request.json",
+                            {"kind": "design", "design": sample_design(), "cfd": options})
+            jobs.write_json(directory / "status.json", {"id": run_id, "kind": "design", "status": "queued"})
+            result = {"status": "completed", "cfd_status": "not_converged", "cfd_message": "raise iterations"}
+            with patch.object(jobs, "execute_design", return_value=result) as execute:
+                jobs.worker(run_id)
+            self.assertEqual(execute.call_args.args[2], options)
+            status = jobs.read_json(directory / "status.json")
+            self.assertEqual(status["cfd_status"], "not_converged")
+            self.assertIn("CFD not converged", str(render_run(run_id)))
+
+    def test_cfd_results_and_plots_are_served(self) -> None:
+        from UI.app import cfd_results
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            plot_directory = jobs.run_directory(run_id) / "cfd" / "plots"
+            plot_directory.mkdir(parents=True)
+            (plot_directory / "S1Stator_mesh.png").write_bytes(b"png")
+            jobs.write_json(plot_directory.parent / "cfd_report.json", sample_cfd_report(plot_directory))
+            rendered = str(cfd_results(run_id, jobs.run_directory(run_id)))
+            self.assertIn("S1Stator", rendered)
+            self.assertIn(f"/ui-cfd-artifact/{run_id}/S1Stator_isentropic_mach.png", rendered)
+            client = create_app().server.test_client()
+            self.assertEqual(client.get(f"/ui-cfd-artifact/{run_id}/S1Stator_mesh.png").status_code, 200)
+            self.assertEqual(client.get(f"/ui-cfd-artifact/{run_id}/cfd_report.json").status_code, 200)
+            jobs.write_json(jobs.run_directory(run_id) / "request.json", {"kind": "design"})
+            self.assertEqual(client.get(f"/ui-cfd-artifact/{run_id}/request.json").status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()

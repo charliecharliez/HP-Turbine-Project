@@ -17,8 +17,20 @@ from plotly.subplots import make_subplots
 
 from Constraints.boundary_conditions import boundary_conditions
 from Pipeline.Airfoil.visualizer import build_app as build_airfoil_app
+from Pipeline.CFD.leo_files import SolverSettings
+from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
+from Runner.cfd_outputs import CFD_DIRECTORY_NAME, CFD_REPORT_NAME
 from Runner.main import SELECTED_DESIGN
-from UI.jobs import design_configuration, list_runs, read_json, run_directory, start_job
+from UI.jobs import cfd_request, design_configuration, list_runs, read_json, run_directory, start_job
+
+CFD_PLOTS = (
+    ("isentropic_mach", "Surface isentropic Mach number against the meanline"),
+    ("mach_field", "Mach number field, finest mesh"),
+    ("convergence", "Residual and loss-coefficient histories"),
+    ("mesh", "Coarse and fine meshes"),
+    ("y_plus", "Wall y+"),
+)
+DEFAULT_CFD_WORKERS = 4  # every solve of one stage at once: two rows on two meshes
 
 
 FIELDS = (
@@ -101,6 +113,29 @@ def boundary_panel() -> html.Div:
     ], className="notice")
 
 
+def cfd_panel() -> html.Div:
+    available = ads_cfd_available()
+    note = (
+        "Solves the stage 1 vane and rotor at midspan on a coarse and a fine mesh after the design. "
+        "Each solve takes about a minute at 12000 iterations."
+        if available else
+        f"ADS CFD Code Leo was not found; install it or set {ADS_BIN_ENVIRONMENT_VARIABLE} to enable CFD."
+    )
+    return html.Div([
+        dcc.Checklist(
+            id="run-cfd",
+            options=[{"label": " Finish with midspan blade-to-blade CFD (ADS CFD Code Leo)", "value": "cfd",
+                      "disabled": not available}],
+            value=[],
+        ),
+        html.Div([
+            number_field("cfd-iterations", "CFD iterations per solve", SolverSettings().iterations, 1000),
+            number_field("cfd-workers", "Simultaneous CFD solves", DEFAULT_CFD_WORKERS, 1),
+        ], className="field-grid"),
+        html.P(note),
+    ], className="notice")
+
+
 def make_layout(editor: Any) -> html.Div:
     return html.Div([
         html.Header([
@@ -130,6 +165,7 @@ def make_layout(editor: Any) -> html.Div:
                 ], className="field-grid"),
                 stage_fields(1),
                 stage_fields(2),
+                cfd_panel(),
                 html.Div([
                     html.Button("Run design", id="run-design", n_clicks=0, className="primary"),
                     html.Div(id="submit-message", role="status"),
@@ -257,10 +293,70 @@ def table(headers: list[str], rows: list[list[Any]]) -> html.Div:
 
 def artifact_links(run_id: str, directory: Path) -> html.Div:
     files = sorted(path for path in directory.iterdir() if path.suffix in (".json", ".csv", ".png", ".log"))
-    return html.Div([
+    links = [
         html.A(path.name, href=f"/ui-artifact/{run_id}/{path.name}", target="_blank")
         for path in files
-    ], className="artifact-links")
+    ]
+    links.extend(
+        html.A(f"{CFD_DIRECTORY_NAME}/{path.name}", href=f"/ui-cfd-artifact/{run_id}/{path.name}", target="_blank")
+        for path in cfd_artifact_files(directory)
+    )
+    return html.Div(links, className="artifact-links")
+
+
+def cfd_artifact_folders(directory: Path) -> tuple[Path, Path]:
+    cfd_directory = directory / CFD_DIRECTORY_NAME
+    return cfd_directory, cfd_directory / "plots"
+
+
+def cfd_artifact_files(directory: Path) -> list[Path]:
+    return sorted(
+        path
+        for folder in cfd_artifact_folders(directory) if folder.is_dir()
+        for path in folder.iterdir() if path.suffix in (".json", ".png")
+    )
+
+
+def cfd_results(run_id: str, directory: Path) -> list[Any]:
+    report_path = directory / CFD_DIRECTORY_NAME / CFD_REPORT_NAME
+    if not report_path.exists():
+        return []
+    report = read_json(report_path)
+    content: list[Any] = [
+        html.H3("Midspan blade-to-blade CFD"),
+        html.P(f"{report['solver']} · {report['settings']['iterations']} iterations per solve · "
+               f"all solves settled: {report['converged']}"),
+        html.P("Meanline loss is the Kacker-Okapuu Y without its secondary part; 2D CFD has no endwalls."),
+    ]
+    for row in report["rows"]:
+        prediction = row["inputs"]["meanline_prediction"]
+        rows = [
+            [grid["mesh"]["name"], grid["converged"], grid["loss_coefficient"], grid["exit_flow_angle_deg"],
+             grid["exit_mach"], grid["isentropic_exit_mach"], grid["maximum_y_plus"]]
+            for grid in row["grids"]
+        ]
+        rows.append(["meanline", "—", prediction["kacker_okapuu_loss_coefficient_without_secondary"],
+                     prediction["exit_flow_angle_deg"], prediction["exit_mach"],
+                     prediction["isentropic_exit_mach"], "—"])
+        content.extend([
+            html.H4(f"{row['case']} ({row['inputs']['frame'].replace('_', ' ')} frame)"),
+            table(["Mesh", "Settled", "Loss Y", "Exit angle (deg)", "Exit Mach", "Isentropic exit Mach",
+                   "Max y+"], rows),
+        ])
+        for name, caption in CFD_PLOTS:
+            if name not in row["plots"]:
+                content.append(html.P(f"{row['case']} {caption.lower()} is unavailable: every mesh diverged."))
+                continue
+            filename = Path(row["plots"][name]).name
+            content.append(html.Div([
+                html.H5(caption),
+                html.Img(src=f"/ui-cfd-artifact/{run_id}/{filename}", alt=f"{row['case']} {caption}"),
+            ], className="geometry"))
+    content.append(html.Details([
+        html.Summary("CFD assumptions"),
+        html.Ul([html.Li(item) for item in report["assumptions"]]),
+    ]))
+    return content
 
 
 def design_results(run_id: str, directory: Path) -> list[Any]:
@@ -353,6 +449,7 @@ def design_results(run_id: str, directory: Path) -> list[Any]:
             html.Summary("Full stage results and loss breakdown"),
             html.Pre(json.dumps(stage, indent=2)),
         ]))
+    content.extend(cfd_results(run_id, directory))
     content.extend([html.H3("Run files"), artifact_links(run_id, directory)])
     return content
 
@@ -419,13 +516,17 @@ def render_run(run_id: str | None) -> Any:
     try:
         directory = run_directory(run_id)
         status = read_json(directory / "status.json")
-        content: list[Any] = [
-            html.P(f"{status['kind'].title()} · {status['status'].replace('_', ' ').title()}",
-                   className="run-status"),
-        ]
+        summary = f"{status['kind'].title()} · {status['status'].replace('_', ' ').title()}"
+        if status.get("cfd_status"):
+            summary += f" · CFD {status['cfd_status'].replace('_', ' ')}"
+        content: list[Any] = [html.P(summary, className="run-status")]
         if status.get("error"):
             content.append(html.P(status["error"], className="error"))
-        if status["status"] in ("queued", "running"):
+        if status.get("cfd_message"):
+            content.append(html.P(status["cfd_message"], className="error"))
+        if status["status"] in ("queued", "running") and status.get("phase") == "cfd":
+            content.append(html.P("The design is solved; midspan CFD is running in a background process."))
+        elif status["status"] in ("queued", "running"):
             content.append(html.P("Calculation is running in a background process."))
         elif status["kind"] == "design":
             content.extend(design_results(run_id, directory))
@@ -478,6 +579,19 @@ def create_app() -> Dash:
             abort(404)
         return send_from_directory(directory, filename)
 
+    @app.server.get("/ui-cfd-artifact/<run_id>/<filename>")
+    def cfd_artifact(run_id: str, filename: str) -> Any:
+        try:
+            directory = run_directory(run_id)
+        except ValueError:
+            abort(404)
+        if Path(filename).name != filename:
+            abort(404)
+        for folder in cfd_artifact_folders(directory):
+            if (folder / filename).is_file():
+                return send_from_directory(folder, filename)
+        abort(404)
+
     @app.callback(
         Output("stage-2", "style"), Output("share-field", "style"),
         Input("stage-count", "value"),
@@ -502,12 +616,14 @@ def create_app() -> Dash:
         State("run-selector", "value"), State("stage-count", "value"),
         State("shaft-speed", "value"), State("first-share", "value"),
         State("optimization-mode", "value"), State("generations", "value"),
+        State("run-cfd", "value"), State("cfd-iterations", "value"), State("cfd-workers", "value"),
         *[State(f"sweep-{key}", "value") for key, _, _ in SWEEP_FIELDS], *field_states,
     )
     def manage_runs(
         tick: int, design_clicks: int, sweep_clicks: int, optimization_clicks: int,
         selected: str | None, count: int, speed: float, first_share: float,
-        mode: str, generations: int, *values: Any,
+        mode: str, generations: int, cfd_choice: list[str] | None, cfd_iterations: Any, cfd_workers: Any,
+        *values: Any,
     ) -> tuple[Any, Any, Any, Any, Any]:
         message: Any = no_update
         if ctx.triggered_id in ("run-design", "run-sweep", "run-optimization"):
@@ -526,8 +642,11 @@ def create_app() -> Dash:
                     "kind": kind, "design": design, "mode": mode, "generations": generations,
                     "sweep_values": sweep_values,
                 }
+                if kind == "design":
+                    request["cfd"] = cfd_request("cfd" in (cfd_choice or []), cfd_iterations, cfd_workers)
                 selected = start_job(request)
-                message = html.Span(f"Started {kind} run {selected[:8]}.", className="success")
+                cfd_note = " with midspan CFD" if request.get("cfd") else ""
+                message = html.Span(f"Started {kind} run {selected[:8]}{cfd_note}.", className="success")
             except (ValueError, TypeError, KeyError, OSError) as error:
                 message = html.Span(str(error), className="error")
         records = list_runs()
