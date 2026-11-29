@@ -15,8 +15,8 @@ from Helpers.turbine_solver import solve_turbine
 from Pipeline.CFD.blade_to_blade import BladeToBladeCase, MeanlinePrediction, isentropic_mach, midspan_cases
 from Pipeline.CFD.leo_files import (COARSE_MESH, FINE_MESH, MeshResolution, SolverSettings, agf_text, leo_text,
                                     wand_text, write_case_files)
-from Pipeline.CFD.leo_results import (BladeToBladeResult, read_mixed_out_stations, read_performance_history,
-                                      read_residual_history, read_surface)
+from Pipeline.CFD.leo_results import (BladeToBladeResult, read_mixed_out_stations, read_node_count,
+                                      read_performance_history, read_residual_history, read_surface)
 from Pipeline.CFD.leo_runner import CaseRun, ads_cfd_available
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import FREE_VORTEX
 from Runner.main import SELECTED_DESIGN
@@ -39,8 +39,11 @@ def example_case() -> BladeToBladeCase:
         exit_static_pressure_pa=7.5e5,
         gamma=1.3,
         molecular_weight_kg_kmol=28.965,
-        meanline_height_ratio=1.0,
-        prediction=MeanlinePrediction(70.0, 1.23, 1.3, 0.16, 0.10),
+        prediction=MeanlinePrediction(70.0, 1.23, 1.3, 0.16, 0.10, 0.09, 0.06),
+        blade_count=140,
+        mean_radius_m=0.37,
+        inlet_blade_height_m=0.02,
+        exit_blade_height_m=0.02,
     )
 
 
@@ -96,7 +99,7 @@ CONVERGENCE_TEXT = """ LEO INPUTS:
 
 class LeoInputFileTests(unittest.TestCase):
     def test_every_division_lists_one_value_per_name(self) -> None:
-        texts = (agf_text(example_case(), SolverSettings(), "S1StatorCoarse"),
+        texts = (agf_text(example_case(), SolverSettings(model="cascade"), "S1StatorCoarse"),
                  wand_text("S1StatorCoarse.AGF", COARSE_MESH), leo_text("S1StatorCoarse.REST", SolverSettings()))
         for text in texts:
             lines = text.splitlines()
@@ -106,7 +109,7 @@ class LeoInputFileTests(unittest.TestCase):
 
     def test_geometry_file_holds_metric_values_and_every_outline_point(self) -> None:
         case = example_case()
-        lines = agf_text(case, SolverSettings(), "S1StatorCoarse").splitlines()
+        lines = agf_text(case, SolverSettings(model="cascade"), "S1StatorCoarse").splitlines()
         self.assertEqual(lines[3].split()[0], "1")
         self.assertAlmostEqual(float(lines[5].split()[2]), case.exit_static_pressure_pa)
         self.assertAlmostEqual(float(lines[9].split()[0]), case.pitch_m * 1e3)
@@ -170,12 +173,23 @@ class LeoResultTests(unittest.TestCase):
             stations=read_mixed_out_stations(self.run_files.output("MIXEDAVG")),
             performance=read_performance_history(self.run_files.output("OVERALL")),
             residuals=read_residual_history(self.run_files.output("CONVERGENCE")),
+            node_count=100,
         )
         self.assertAlmostEqual(result.loss_coefficient, (1990.0 - 1790.0) / (1790.0 - 750.0))
         self.assertAlmostEqual(result.mass_flow_imbalance, (0.1440 - 0.1439) / 0.1440)
         self.assertTrue(result.converged)
         self.assertAlmostEqual(result.isentropic_exit_mach, isentropic_mach(1990.0 / 750.0, 1.31))
         self.assertFalse(result.diverged)
+        exponent = 0.31 / 1.31
+        expected_kinetic_loss = 1 - (1 - (750.0 / 1790.0) ** exponent) / (1 - (750.0 / 1990.0) ** exponent)
+        self.assertAlmostEqual(result.kinetic_loss_coefficient, expected_kinetic_loss)
+
+    def test_node_count_is_per_blade_to_blade_plane(self) -> None:
+        convergence = self.run_files.output("CONVERGENCE")
+        convergence.write_text(" TOTAL NUMBER OF NODES FOR THIS CASE             =        10254\n",
+                               encoding="latin-1")
+        self.assertEqual(read_node_count(convergence, 2), 5127)
+        self.assertEqual(read_node_count(convergence, 17), 603)
 
     def test_diverged_run_is_flagged_and_its_report_stays_valid_json(self) -> None:
         from Pipeline.CFD.cfd_study import CfdStudy, RowStudy
@@ -191,6 +205,7 @@ class LeoResultTests(unittest.TestCase):
             stations=read_mixed_out_stations(self.run_files.output("MIXEDAVG")),
             performance=read_performance_history(overall),
             residuals=read_residual_history(self.run_files.output("CONVERGENCE")),
+            node_count=100,
         )
         self.assertTrue(result.diverged)
         self.assertFalse(result.converged)
@@ -236,6 +251,10 @@ class MidspanCaseTests(unittest.TestCase):
         stator_loss = self.solution.stages[0].final.stator_loss
         self.assertAlmostEqual(self.stator.prediction.profile_loss_coefficient,
                                stator_loss.total - stator_loss.secondary)
+        self.assertAlmostEqual(self.stator.prediction.kinetic_loss_coefficient, stator_loss.kinetic_loss)
+        for case in (self.stator, self.rotor):
+            self.assertLess(case.prediction.profile_kinetic_loss_coefficient,
+                            case.prediction.kinetic_loss_coefficient)
 
     @unittest.skipUnless(ads_cfd_available(), "ADS CFD is not installed")
     def test_short_leo_run_produces_a_readable_result(self) -> None:

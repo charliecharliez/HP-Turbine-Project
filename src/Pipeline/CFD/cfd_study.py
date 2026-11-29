@@ -29,10 +29,12 @@ class MeshSensitivity:
 class MeanlineDifference:
     """Finest-mesh CFD minus the meanline prediction."""
 
+    inlet_mach: float
     exit_flow_angle_deg: float
     exit_mach: float
     isentropic_exit_mach: float
     loss_coefficient: float  # against the Kacker-Okapuu Y without secondary loss
+    kinetic_loss_coefficient: float  # against the Kacker-Okapuu xi without secondary loss
 
 
 @dataclass(frozen=True)
@@ -61,10 +63,14 @@ class RowStudy:
     def meanline_difference(self) -> MeanlineDifference:
         prediction = self.case.prediction
         return MeanlineDifference(
+            inlet_mach=self.finest.inlet.mach - self.case.inlet_mach,
             exit_flow_angle_deg=self.finest.exit.flow_angle_deg - prediction.exit_flow_angle_deg,
             exit_mach=self.finest.exit.mach - prediction.exit_mach,
             isentropic_exit_mach=self.finest.isentropic_exit_mach - prediction.isentropic_exit_mach,
             loss_coefficient=self.finest.loss_coefficient - prediction.profile_loss_coefficient,
+            kinetic_loss_coefficient=(
+                self.finest.kinetic_loss_coefficient - prediction.profile_kinetic_loss_coefficient
+            ),
         )
 
 

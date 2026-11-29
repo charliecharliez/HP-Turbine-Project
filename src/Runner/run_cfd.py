@@ -29,6 +29,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--meshes", nargs="+", choices=sorted(MESHES), default=["coarse", "fine"],
                         help="Meshes to solve on, coarsest first; two or more give the mesh check.")
     parser.add_argument("--iterations", type=int, default=SolverSettings().iterations)
+    parser.add_argument("--model", choices=("stream_tube", "cascade"), default=SolverSettings().model,
+                        help="Quasi-3D stream tube following the meanline blade height, or a constant-height 2D cascade.")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS,
                         help="Solver processes run at once; defaults to the number of CPU cores.")
     arguments = parser.parse_args(argv)
@@ -52,7 +54,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     study = run_cfd_stage(
         solution,
         output_directory,
-        settings=SolverSettings(iterations=arguments.iterations),
+        settings=SolverSettings(iterations=arguments.iterations, model=arguments.model),
         meshes=sorted({MESHES[name] for name in arguments.meshes}, key=lambda mesh: mesh.pitchwise_points),
         stage_count=arguments.stages,
         workers=arguments.workers,

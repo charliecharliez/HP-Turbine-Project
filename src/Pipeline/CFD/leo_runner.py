@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from Pipeline.CFD.blade_to_blade import BladeToBladeCase
-from Pipeline.CFD.leo_files import MeshResolution, SolverSettings, write_case_files
+from Pipeline.CFD.leo_files import CASCADE_SPAN_PLANES, MeshResolution, SolverSettings, span_planes, write_case_files
 
 ADS_BIN_ENVIRONMENT_VARIABLE = "ADS_CFD_BIN"
 DEFAULT_ADS_BIN = Path(r"C:\Program Files\ADS\bin")
@@ -24,6 +24,7 @@ class CaseRun:
     mesh: MeshResolution
     directory: Path
     stem: str
+    span_planes: int = CASCADE_SPAN_PLANES
 
     def output(self, extension: str) -> Path:
         return self.directory / f"{self.stem}.{extension}"
@@ -78,22 +79,27 @@ def _run_tool(arguments: list[str], directory: Path, log_name: str, environment:
         raise RuntimeError(f"{Path(arguments[0]).name} failed with exit code {completed.returncode}; see {log_path}")
 
 
-def run_case(case: BladeToBladeCase, mesh: MeshResolution, settings: SolverSettings, directory: Path) -> CaseRun:
-    """Mesh and solve one case in its own directory, then export the solution blocks to VTK."""
+def execute_case_files(directory: Path, stem: str, cylindrical: bool) -> None:
+    """Run Code Wand, Code Leo and ads-vtk on the stem's .WAND and .LEO files already in directory."""
     bin_directory = ads_bin_directory()
     environment = _ads_environment(bin_directory)
-    stem = write_case_files(case, mesh, settings, directory)
-    run = CaseRun(case, mesh, directory, stem)
-
     _run_tool([str(bin_directory / MESHER)], directory, "wand.log", environment,
               standard_input=directory / f"{stem}.WAND")
-    if not run.output("REST").is_file():
+    if not (directory / f"{stem}.REST").is_file():
         raise RuntimeError(f"Code Wand wrote no mesh for {stem}; see {directory / 'wand.log'}")
 
     _run_tool([str(bin_directory / SOLVER), f"{stem}.LEO"], directory, "leo.log", environment)
-    if not run.solution_restart.is_file():
+    solution_restart = directory / f"{stem}#.REST"
+    if not solution_restart.is_file():
         raise RuntimeError(f"Code Leo wrote no solution for {stem}; see {directory / 'leo.log'}")
 
-    _run_tool([str(bin_directory / VTK_CONVERTER), "-i", run.solution_restart.name, "-o", f"{stem}Solution"],
+    unwrap = ["-u"] if cylindrical else []
+    _run_tool([str(bin_directory / VTK_CONVERTER), "-i", solution_restart.name, "-o", f"{stem}Solution", *unwrap],
               directory, "vtk.log", environment)
-    return run
+
+
+def run_case(case: BladeToBladeCase, mesh: MeshResolution, settings: SolverSettings, directory: Path) -> CaseRun:
+    """Mesh and solve one case in its own directory, then export the solution blocks to VTK."""
+    stem = write_case_files(case, mesh, settings, directory)
+    execute_case_files(directory, stem, cylindrical=settings.model == "stream_tube")
+    return CaseRun(case, mesh, directory, stem, span_planes(settings))

@@ -10,6 +10,7 @@ import numpy as np
 from Helpers.stage_solver import StageSolution
 from Helpers.turbine_solver import TurbineSolution
 from Pipeline.Airfoil.airfoil import BladeSection
+from Pipeline.Losses.losses_solver import RowLoss, RowLossInputs, kinetic_loss_from_pressure_loss
 from Pipeline.Meanline.gas_props import AirState
 
 RowKind = Literal["stator", "rotor"]
@@ -27,6 +28,8 @@ class MeanlinePrediction:
     isentropic_exit_mach: float
     loss_coefficient: float  # Kacker-Okapuu Y = (P01 - P02) / (P02 - P2)
     profile_loss_coefficient: float  # Y without the secondary loss a 2D calculation cannot capture
+    kinetic_loss_coefficient: float  # xi = 1 - V^2 / V_is^2 the meanline used
+    profile_kinetic_loss_coefficient: float  # xi without the secondary loss
 
 
 @dataclass(frozen=True)
@@ -46,19 +49,28 @@ class BladeToBladeCase:
     exit_static_pressure_pa: float
     gamma: float
     molecular_weight_kg_kmol: float
-    meanline_height_ratio: float  # row exit blade height over row inlet blade height; the cascade keeps it at 1
     prediction: MeanlinePrediction
+    blade_count: int
+    mean_radius_m: float
+    inlet_blade_height_m: float  # meanline blade height at the row inlet
+    exit_blade_height_m: float  # meanline blade height at the row exit
 
     def __post_init__(self) -> None:
         if not self.name.isalnum():
             raise ValueError(f"case name must be alphanumeric for the ADS input files, got {self.name!r}")
         for name in ("pitch_m", "axial_chord_m", "inlet_total_pressure_pa", "inlet_total_temperature_k",
-                     "exit_static_pressure_pa", "meanline_height_ratio"):
+                     "exit_static_pressure_pa", "mean_radius_m", "inlet_blade_height_m", "exit_blade_height_m"):
             value = getattr(self, name)
             if not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive, got {value}")
         if self.exit_static_pressure_pa >= self.inlet_total_pressure_pa:
             raise ValueError("exit static pressure must lie below the inlet total pressure")
+        if self.blade_count < 1:
+            raise ValueError(f"blade_count must be positive, got {self.blade_count}")
+
+    @property
+    def meanline_height_ratio(self) -> float:
+        return self.exit_blade_height_m / self.inlet_blade_height_m
 
 
 def isentropic_mach(total_to_static_pressure_ratio: float, gamma: float) -> float:
@@ -76,6 +88,22 @@ def profile_outline(section: BladeSection) -> np.ndarray:  # m
 
 def molecular_weight(air_state: AirState) -> float:  # kg/kmol
     return UNIVERSAL_GAS_CONSTANT / air_state.gas_constant_j_kg_k
+
+
+def meanline_prediction(exit_flow_angle_deg: float, exit_mach: float, isentropic_exit_mach: float,
+                        loss: RowLoss, loss_inputs: RowLossInputs) -> MeanlinePrediction:
+    profile_loss = loss.total - loss.secondary
+    return MeanlinePrediction(
+        exit_flow_angle_deg=exit_flow_angle_deg,
+        exit_mach=exit_mach,
+        isentropic_exit_mach=isentropic_exit_mach,
+        loss_coefficient=loss.total,
+        profile_loss_coefficient=profile_loss,
+        kinetic_loss_coefficient=loss.kinetic_loss,
+        profile_kinetic_loss_coefficient=kinetic_loss_from_pressure_loss(
+            profile_loss, loss_inputs.flow.exit_mach, loss_inputs.flow.gamma
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -104,14 +132,17 @@ def stator_midspan_case(stage: StageSolution) -> BladeToBladeCase:
         exit_static_pressure_pa=exit_pressure_pa,
         gamma=(inlet_state.gamma + stator_exit.gamma) / 2,
         molecular_weight_kg_kmol=molecular_weight(inlet_state),
-        meanline_height_ratio=1.0,
-        prediction=MeanlinePrediction(
+        prediction=meanline_prediction(
             exit_flow_angle_deg=stator_exit.absolute_angle,
             exit_mach=stator_exit.mach,
             isentropic_exit_mach=isentropic_mach(inlet_total_pressure_pa / exit_pressure_pa, stator_exit.gamma),
-            loss_coefficient=final.stator_loss.total,
-            profile_loss_coefficient=final.stator_loss.total - final.stator_loss.secondary,
+            loss=final.stator_loss,
+            loss_inputs=final.stator_loss_inputs,
         ),
+        blade_count=final.stator.blade_count,
+        mean_radius_m=section.flow.radius,
+        inlet_blade_height_m=meanline.blade_height_2,
+        exit_blade_height_m=meanline.blade_height_2,
     )
 
 
@@ -146,15 +177,18 @@ def rotor_midspan_case(stage: StageSolution) -> BladeToBladeCase:
         exit_static_pressure_pa=exit_pressure_pa,
         gamma=(rotor_inlet.gamma + rotor_exit.gamma) / 2,
         molecular_weight_kg_kmol=molecular_weight(inlet_static),
-        meanline_height_ratio=meanline.blade_height_3 / meanline.blade_height_2,
-        prediction=MeanlinePrediction(
+        prediction=meanline_prediction(
             exit_flow_angle_deg=rotor_exit.relative_angle,
             exit_mach=rotor_exit.relative_mach,
             isentropic_exit_mach=isentropic_mach(relative_stagnation.pressure_pa / exit_pressure_pa,
                                                  rotor_exit.gamma),
-            loss_coefficient=final.rotor_loss.total,
-            profile_loss_coefficient=final.rotor_loss.total - final.rotor_loss.secondary,
+            loss=final.rotor_loss,
+            loss_inputs=final.rotor_loss_inputs,
         ),
+        blade_count=final.rotor.blade_count,
+        mean_radius_m=section.flow.radius,
+        inlet_blade_height_m=meanline.blade_height_2,
+        exit_blade_height_m=meanline.blade_height_3,
     )
 
 

@@ -13,6 +13,8 @@ from Pipeline.CFD.leo_results import BladeToBladeResult, SolutionBlock, read_sol
 MM_PER_M = 1e3
 PERIODIC_COPIES = (-1, 0, 1)  # pitches drawn around the solved passage
 SIDE_STYLES = {"suction": "-", "pressure": "--"}
+EDGE_WINDOW_AXIAL_CHORDS = 0.06  # half-width of the edge close-ups
+SCHLIEREN_PERCENTILES = (5.0, 99.5)  # colour range of log10 |grad density|
 
 
 def _draw_profile(axes: Axes, row: RowStudy, pitch_offset: float) -> None:
@@ -42,12 +44,67 @@ def plot_mesh(row: RowStudy, path: Path) -> Path:
     return path
 
 
+def plot_mesh_detail(row: RowStudy, path: Path) -> Path:
+    """Leading- and trailing-edge close-ups of every mesh, showing the near-wall cells."""
+    figure = Figure(figsize=(10, 5 * len(row.grids)), layout="constrained")
+    axes_grid = figure.subplots(len(row.grids), 2, squeeze=False)
+    profile = row.case.profile_m * MM_PER_M
+    edges = {"leading edge": profile[np.argmin(profile[:, 0])], "trailing edge": profile[np.argmax(profile[:, 0])]}
+    window = EDGE_WINDOW_AXIAL_CHORDS * row.case.axial_chord_m * MM_PER_M
+    for axes_row, grid in zip(axes_grid, row.grids):
+        blocks = read_solution_blocks(grid.run.mesh_blocks)
+        for axes, (edge_name, centre) in zip(axes_row, edges.items()):
+            _draw_mesh(axes, blocks)
+            _draw_profile(axes, row, 0.0)
+            axes.set_xlim(centre[0] - window, centre[0] + window)
+            axes.set_ylim(centre[1] - window, centre[1] + window)
+            axes.set_title(f"{row.case.name} {grid.run.mesh.name} mesh, {edge_name}")
+            axes.set_xlabel("x [mm]")
+            axes.set_ylabel("y [mm]")
+            axes.set_aspect("equal")
+    figure.savefig(path, dpi=200)
+    return path
+
+
+def _finest_solved_grid(row: RowStudy) -> BladeToBladeResult | None:
+    solved_grids = [grid for grid in row.grids if not grid.diverged]
+    return solved_grids[-1] if solved_grids else None
+
+
+def plot_schlieren(row: RowStudy, path: Path) -> Path | None:
+    """Numerical schlieren, |grad rho| on a log scale, of the finest mesh that did not diverge."""
+    grid = _finest_solved_grid(row)
+    if grid is None:
+        return None
+    blocks = read_solution_blocks(grid.run.mesh_blocks)
+    gradients = [np.log10(np.maximum(block.density_gradient, 1e-12)) for block in blocks]
+    finite_values = np.concatenate([values[np.isfinite(values)] for values in gradients])
+    lowest, highest = np.percentile(finite_values, SCHLIEREN_PERCENTILES)
+    figure = Figure(figsize=(8, 7), layout="constrained")
+    axes = figure.subplots()
+    image = None
+    for copy in PERIODIC_COPIES:
+        pitch_offset = copy * row.case.pitch_m * MM_PER_M
+        for block, values in zip(blocks, gradients):
+            image = axes.pcolormesh(block.x_m * MM_PER_M, block.y_m * MM_PER_M + pitch_offset,
+                                    np.clip(values, lowest, highest), cmap="gray_r", shading="gouraud",
+                                    vmin=lowest, vmax=highest)
+        _draw_profile(axes, row, pitch_offset)
+    if image is not None:
+        figure.colorbar(image, ax=axes, label="log10 |grad density|")
+    axes.set_title(f"{row.case.name} numerical schlieren, {grid.run.mesh.name} mesh")
+    axes.set_xlabel("x [mm]")
+    axes.set_ylabel("y [mm]")
+    axes.set_aspect("equal")
+    figure.savefig(path, dpi=200)
+    return path
+
+
 def plot_mach_field(row: RowStudy, path: Path) -> Path | None:
     """Mach field of the finest mesh that did not diverge; None when every mesh diverged."""
-    solved_grids = [grid for grid in row.grids if not grid.diverged]
-    if not solved_grids:
+    grid = _finest_solved_grid(row)
+    if grid is None:
         return None
-    grid = solved_grids[-1]
     figure = Figure(figsize=(8, 7), layout="constrained")
     axes = figure.subplots()
     blocks = read_solution_blocks(grid.run.mesh_blocks)
@@ -139,7 +196,9 @@ def write_row_plots(row: RowStudy, directory: Path) -> dict[str, Path]:
     directory.mkdir(parents=True, exist_ok=True)
     plots = {
         "mesh": plot_mesh(row, directory / f"{row.case.name}_mesh.png"),
+        "mesh_detail": plot_mesh_detail(row, directory / f"{row.case.name}_mesh_detail.png"),
         "mach_field": plot_mach_field(row, directory / f"{row.case.name}_mach_field.png"),
+        "schlieren": plot_schlieren(row, directory / f"{row.case.name}_schlieren.png"),
         "isentropic_mach": plot_isentropic_mach(row, directory / f"{row.case.name}_isentropic_mach.png"),
         "y_plus": plot_y_plus(row, directory / f"{row.case.name}_y_plus.png"),
         "convergence": plot_convergence(row, directory / f"{row.case.name}_convergence.png"),

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
@@ -81,14 +82,16 @@ class SurfaceDistribution:
 
 LOAD_COLUMNS = ("X", "Y", "Z", "S", "PS", "PS/PT", "Cp", "M-Isen", "Twall", "Tadb", "Cf", "Stn", "Htc",
                 "Yplus", "Kplane", "CP2")
+CYLINDRICAL_LOAD_COLUMNS = ("X", "R*THETA", "R", *LOAD_COLUMNS[3:])
 
 
 def read_surface(load_path: Path) -> SurfaceDistribution:
+    """Wall values on the middle of the span planes Code Leo prints; y is r*theta for a cylindrical mesh."""
     rows: list[list[float]] = []
     header_found = False
     for line in load_path.read_text(encoding="latin-1").splitlines():
         tokens = line.split()
-        if tuple(tokens) == LOAD_COLUMNS:
+        if tuple(tokens) in (LOAD_COLUMNS, CYLINDRICAL_LOAD_COLUMNS):
             if header_found:
                 break
             header_found = True
@@ -99,8 +102,11 @@ def read_surface(load_path: Path) -> SurfaceDistribution:
                 rows.append(values)
     if not rows:
         raise ValueError(f"no airfoil surface data in {load_path}")
-    data = np.array(rows)
+    all_planes = np.array(rows)
     column = {name: index for index, name in enumerate(LOAD_COLUMNS)}
+    printed_planes = np.unique(all_planes[:, column["Kplane"]])
+    middle_plane = printed_planes[len(printed_planes) // 2]
+    data = all_planes[all_planes[:, column["Kplane"]] == middle_plane]
     return SurfaceDistribution(
         x_m=data[:, column["X"]] * M_PER_MM,
         y_m=data[:, column["Y"]] * M_PER_MM,
@@ -136,21 +142,34 @@ class MixedOutStation:
     gamma: float
 
 
+MIDSPAN_PERCENT = 50.0
+
+
 def read_mixed_out_stations(mixed_average_path: Path) -> dict[StationName, MixedOutStation]:
-    stations: dict[StationName, MixedOutStation] = {}
+    """Each station's pitchwise mixed-out state on the span plane nearest midspan."""
+    span_rows: dict[str, list[dict[str, float]]] = {}
     header: list[str] | None = None
     for line in mixed_average_path.read_text(encoding="latin-1").splitlines():
         tokens = line.split()
         if tokens and tokens[0] in STATION_LABELS and "Mrel" in tokens:
             header = tokens
+            span_rows[header[0]] = []
             continue
         if header is None:
             continue
         values = _numeric_row(line, len(header))
         if values is None:
+            if span_rows[header[0]] and not tokens[:1] == ["STATION"]:
+                header = None
             continue
-        column = dict(zip(header[1:], values[1:]))
-        name = STATION_LABELS[header[0]]
+        span_rows[header[0]].append(dict(zip(header[1:], values[1:])))
+
+    stations: dict[StationName, MixedOutStation] = {}
+    for label, rows in span_rows.items():
+        if not rows:
+            continue
+        column = min(rows, key=lambda row: abs(row["Span"] - MIDSPAN_PERCENT))
+        name = STATION_LABELS[label]
         stations[name] = MixedOutStation(
             name=name,
             axial_position_m=column["Xav"] * M_PER_MM,
@@ -161,7 +180,6 @@ def read_mixed_out_stations(mixed_average_path: Path) -> dict[StationName, Mixed
             static_pressure_pa=column["Ps"] * PA_PER_KPA,
             gamma=column["GA"],
         )
-        header = None
     missing = set(STATION_LABELS.values()) - set(stations)
     if missing:
         raise ValueError(f"{mixed_average_path} lacks the stations {sorted(missing)}")
@@ -247,11 +265,36 @@ def read_residual_history(convergence_path: Path) -> ResidualHistory:
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class SolutionBlock:
-    """One structured mesh block on the blade-to-blade plane; arrays indexed [j, i]."""
+    """One structured mesh block on its middle span plane; arrays indexed [j, i]."""
 
     x_m: np.ndarray
     y_m: np.ndarray
     mach: np.ndarray
+    density: np.ndarray  # in the units ads-vtk writes; only its gradient is plotted
+
+    @property
+    def density_gradient(self) -> np.ndarray:  # density units per m
+        """Numerical schlieren: |grad rho| from the structured-grid chain rule."""
+        x_i, x_j = np.gradient(self.x_m, axis=1), np.gradient(self.x_m, axis=0)
+        y_i, y_j = np.gradient(self.y_m, axis=1), np.gradient(self.y_m, axis=0)
+        density_i, density_j = np.gradient(self.density, axis=1), np.gradient(self.density, axis=0)
+        jacobian = x_i * y_j - x_j * y_i
+        with np.errstate(divide="ignore", invalid="ignore"):
+            density_x = (density_i * y_j - density_j * y_i) / jacobian
+            density_y = (density_j * x_i - density_i * x_j) / jacobian
+        return np.hypot(density_x, density_y)
+
+
+def _point_array(grid: object, prefix: str, shape: tuple[int, int, int]) -> np.ndarray:
+    from vtkmodules.util.numpy_support import vtk_to_numpy
+
+    point_data = grid.GetPointData()
+    name = next(
+        point_data.GetArrayName(index)
+        for index in range(point_data.GetNumberOfArrays())
+        if point_data.GetArrayName(index).startswith(prefix)
+    )
+    return vtk_to_numpy(point_data.GetArray(name)).reshape(shape)[shape[0] // 2]
 
 
 def read_solution_blocks(multiblock_path: Path) -> tuple[SolutionBlock, ...]:
@@ -267,14 +310,13 @@ def read_solution_blocks(multiblock_path: Path) -> tuple[SolutionBlock, ...]:
         dimensions = [0, 0, 0]
         grid.GetDimensions(dimensions)
         shape = (dimensions[2], dimensions[1], dimensions[0])
-        points = vtk_to_numpy(grid.GetPoints().GetData()).reshape(*shape, 3)[0]
-        mach_name = next(
-            grid.GetPointData().GetArrayName(index)
-            for index in range(grid.GetPointData().GetNumberOfArrays())
-            if grid.GetPointData().GetArrayName(index).startswith("Relative Mach")
-        )
-        mach = vtk_to_numpy(grid.GetPointData().GetArray(mach_name)).reshape(shape)[0]
-        blocks.append(SolutionBlock(x_m=points[..., 0] * M_PER_MM, y_m=points[..., 1] * M_PER_MM, mach=mach))
+        points = vtk_to_numpy(grid.GetPoints().GetData()).reshape(*shape, 3)[shape[0] // 2]
+        blocks.append(SolutionBlock(
+            x_m=points[..., 0] * M_PER_MM,
+            y_m=points[..., 1] * M_PER_MM,
+            mach=_point_array(grid, "Relative Mach", shape),
+            density=_point_array(grid, "Density", shape),
+        ))
     return tuple(blocks)
 
 
@@ -288,10 +330,23 @@ class BladeToBladeResult:
     stations: dict[StationName, MixedOutStation]
     performance: PerformanceHistory
     residuals: ResidualHistory
+    node_count: int  # blade-to-blade plane
+
+    @property
+    def inlet(self) -> MixedOutStation:
+        return self.stations["upstream"]
 
     @property
     def exit(self) -> MixedOutStation:
         return self.stations["downstream"]
+
+    @property
+    def kinetic_loss_coefficient(self) -> float:
+        """Mixed-out xi = 1 - V^2 / V_is^2 at the exit static pressure."""
+        exponent = (self.exit.gamma - 1) / self.exit.gamma
+        actual_drop = 1 - (self.exit.static_pressure_pa / self.exit.total_pressure_pa) ** exponent
+        ideal_drop = 1 - (self.exit.static_pressure_pa / self.inlet.total_pressure_pa) ** exponent
+        return 1 - actual_drop / ideal_drop
 
     @property
     def loss_coefficient(self) -> float:
@@ -343,6 +398,17 @@ class BladeToBladeResult:
         return float(self.surface.y_plus.mean())
 
 
+NODE_COUNT_PATTERN = re.compile(r"TOTAL NUMBER OF NODES FOR THIS CASE\s*=\s*(\d+)")
+
+
+def read_node_count(convergence_path: Path, span_planes: int) -> int:
+    """Nodes on one blade-to-blade plane of a mesh with span_planes planes."""
+    match = NODE_COUNT_PATTERN.search(convergence_path.read_text(encoding="latin-1"))
+    if match is None:
+        raise ValueError(f"no node count in {convergence_path}")
+    return int(match.group(1)) // span_planes
+
+
 def read_case_result(run: CaseRun) -> BladeToBladeResult:
     return BladeToBladeResult(
         run=run,
@@ -350,4 +416,5 @@ def read_case_result(run: CaseRun) -> BladeToBladeResult:
         stations=read_mixed_out_stations(run.output("MIXEDAVG")),
         performance=read_performance_history(run.output("OVERALL")),
         residuals=read_residual_history(run.output("CONVERGENCE")),
+        node_count=read_node_count(run.output("CONVERGENCE"), run.span_planes),
     )

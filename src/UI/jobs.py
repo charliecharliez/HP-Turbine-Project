@@ -167,7 +167,10 @@ def validate_design(directory: Path, values: dict[str, Any]) -> Any:
     return load_turbine_design(path)
 
 
-def cfd_request(enabled: bool, iterations: Any, workers: Any) -> dict[str, int] | None:
+CFD_MODELS = ("stream_tube", "cascade")
+
+
+def cfd_request(enabled: bool, iterations: Any, workers: Any, model: Any = "stream_tube") -> dict[str, Any] | None:
     """Validated CFD options of a design job, or None when CFD is not requested."""
     from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
 
@@ -176,9 +179,11 @@ def cfd_request(enabled: bool, iterations: Any, workers: Any) -> dict[str, int] 
     for name, value in (("CFD iterations", iterations), ("Simultaneous CFD solves", workers)):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 1 or value != int(value):
             raise ValueError(f"{name} must be a positive whole number")
+    if model not in CFD_MODELS:
+        raise ValueError(f"CFD model must be one of {', '.join(CFD_MODELS)}")
     if not ads_cfd_available():
         raise ValueError(f"ADS CFD Code Leo was not found; install it or set {ADS_BIN_ENVIRONMENT_VARIABLE}")
-    return {"iterations": int(iterations), "workers": int(workers)}
+    return {"iterations": int(iterations), "workers": int(workers), "model": model}
 
 
 def mark_phase(directory: Path, phase: str) -> None:
@@ -188,7 +193,7 @@ def mark_phase(directory: Path, phase: str) -> None:
     write_json(status_path, status)
 
 
-def execute_cfd(directory: Path, solution: Any, geometry_passed: bool, options: dict[str, int]) -> dict[str, Any]:
+def execute_cfd(directory: Path, solution: Any, geometry_passed: bool, options: dict[str, Any]) -> dict[str, Any]:
     """Midspan CFD of the solved design; its failure is recorded without discarding the design results."""
     from Pipeline.CFD.leo_files import SolverSettings
     from Runner.cfd_outputs import CFD_DIRECTORY_NAME, run_cfd_stage
@@ -200,7 +205,7 @@ def execute_cfd(directory: Path, solution: Any, geometry_passed: bool, options: 
         study = run_cfd_stage(
             solution,
             directory / CFD_DIRECTORY_NAME,
-            settings=SolverSettings(iterations=options["iterations"]),
+            settings=SolverSettings(iterations=options["iterations"], model=options.get("model", "stream_tube")),
             workers=options["workers"],
         )
     except Exception as error:
@@ -215,7 +220,7 @@ def execute_cfd(directory: Path, solution: Any, geometry_passed: bool, options: 
     return {"cfd_status": "converged"}
 
 
-def execute_design(directory: Path, values: dict[str, Any], cfd: dict[str, int] | None = None) -> dict[str, Any]:
+def execute_design(directory: Path, values: dict[str, Any], cfd: dict[str, Any] | None = None) -> dict[str, Any]:
     from Helpers.design_models import RunStatus
     from Helpers.turbine_solver import solve_turbine
     from Runner.main import geometry_exports_succeeded

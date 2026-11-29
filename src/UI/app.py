@@ -26,8 +26,10 @@ from UI.jobs import cfd_request, design_configuration, list_runs, read_json, run
 CFD_PLOTS = (
     ("isentropic_mach", "Surface isentropic Mach number against the meanline"),
     ("mach_field", "Mach number field, finest mesh"),
+    ("schlieren", "Numerical schlieren (shock system), finest mesh"),
     ("convergence", "Residual and loss-coefficient histories"),
     ("mesh", "Coarse and fine meshes"),
+    ("mesh_detail", "Leading- and trailing-edge mesh detail"),
     ("y_plus", "Wall y+"),
 )
 DEFAULT_CFD_WORKERS = 4  # every solve of one stage at once: two rows on two meshes
@@ -116,8 +118,9 @@ def boundary_panel() -> html.Div:
 def cfd_panel() -> html.Div:
     available = ads_cfd_available()
     note = (
-        "Solves the stage 1 vane and rotor at midspan on a coarse and a fine mesh after the design. "
-        "Each solve takes about a minute at 12000 iterations."
+        "Solves the stage 1 vane and rotor at midspan on a coarse and a fine mesh after the design. The stream tube "
+        "follows the meanline blade height, so each row runs at its design inlet condition; at 12000 iterations "
+        "its solves take 10 to 30 minutes, the 2D cascade's about one."
         if available else
         f"ADS CFD Code Leo was not found; install it or set {ADS_BIN_ENVIRONMENT_VARIABLE} to enable CFD."
     )
@@ -129,6 +132,16 @@ def cfd_panel() -> html.Div:
             value=[],
         ),
         html.Div([
+            html.Label([
+                html.Span("Blade-to-blade model"),
+                dcc.Dropdown(
+                    id="cfd-model",
+                    options=[{"label": "Quasi-3D stream tube", "value": "stream_tube"},
+                             {"label": "2D cascade, constant height", "value": "cascade"}],
+                    value=SolverSettings().model,
+                    clearable=False,
+                ),
+            ], className="field"),
             number_field("cfd-iterations", "CFD iterations per solve", SolverSettings().iterations, 1000),
             number_field("cfd-workers", "Simultaneous CFD solves", DEFAULT_CFD_WORKERS, 1),
         ], className="field-grid"),
@@ -304,16 +317,16 @@ def artifact_links(run_id: str, directory: Path) -> html.Div:
     return html.Div(links, className="artifact-links")
 
 
-def cfd_artifact_folders(directory: Path) -> tuple[Path, Path]:
+def cfd_artifact_folders(directory: Path) -> tuple[Path, Path, Path]:
     cfd_directory = directory / CFD_DIRECTORY_NAME
-    return cfd_directory, cfd_directory / "plots"
+    return cfd_directory, cfd_directory / "plots", cfd_directory / "data"
 
 
 def cfd_artifact_files(directory: Path) -> list[Path]:
     return sorted(
         path
         for folder in cfd_artifact_folders(directory) if folder.is_dir()
-        for path in folder.iterdir() if path.suffix in (".json", ".png")
+        for path in folder.iterdir() if path.suffix in (".json", ".png", ".csv")
     )
 
 
@@ -324,24 +337,29 @@ def cfd_results(run_id: str, directory: Path) -> list[Any]:
     report = read_json(report_path)
     content: list[Any] = [
         html.H3("Midspan blade-to-blade CFD"),
-        html.P(f"{report['solver']} · {report['settings']['iterations']} iterations per solve · "
-               f"all solves settled: {report['converged']}"),
-        html.P("Meanline loss is the Kacker-Okapuu Y without its secondary part; 2D CFD has no endwalls."),
+        html.P(f"{report['solver']} · {report['settings'].get('model', 'cascade').replace('_', ' ')} model · "
+               f"{report['settings']['iterations']} iterations per solve · all solves settled: {report['converged']}"),
+        html.P("Meanline losses are the Kacker-Okapuu Y and kinetic loss xi without their secondary part; "
+               "2D CFD has no endwalls."),
     ]
     for row in report["rows"]:
         prediction = row["inputs"]["meanline_prediction"]
         rows = [
-            [grid["mesh"]["name"], grid["converged"], grid["loss_coefficient"], grid["exit_flow_angle_deg"],
+            [grid["mesh"]["name"], grid["converged"], grid["node_count"], grid["inlet_mach"],
+             grid["loss_coefficient"], grid["kinetic_loss_coefficient"], grid["exit_flow_angle_deg"],
              grid["exit_mach"], grid["isentropic_exit_mach"], grid["maximum_y_plus"]]
             for grid in row["grids"]
         ]
-        rows.append(["meanline", "—", prediction["kacker_okapuu_loss_coefficient_without_secondary"],
+        rows.append(["meanline", "—", "—", row["inputs"]["inlet_mach"],
+                     prediction["kacker_okapuu_loss_coefficient_without_secondary"],
+                     prediction["kinetic_loss_coefficient_without_secondary"],
                      prediction["exit_flow_angle_deg"], prediction["exit_mach"],
                      prediction["isentropic_exit_mach"], "—"])
         content.extend([
             html.H4(f"{row['case']} ({row['inputs']['frame'].replace('_', ' ')} frame)"),
-            table(["Mesh", "Settled", "Loss Y", "Exit angle (deg)", "Exit Mach", "Isentropic exit Mach",
-                   "Max y+"], rows),
+            table(["Mesh", "Settled", "Nodes", "Inlet Mach", "Loss Y", "Loss xi", "Exit angle (deg)",
+                   "Exit Mach", "Isentropic exit Mach", "Max y+"], rows),
+            html.Ul([html.Li(warning) for warning in row.get("warnings", [])], className="warnings"),
         ])
         for name, caption in CFD_PLOTS:
             if name not in row["plots"]:
@@ -617,13 +635,14 @@ def create_app() -> Dash:
         State("shaft-speed", "value"), State("first-share", "value"),
         State("optimization-mode", "value"), State("generations", "value"),
         State("run-cfd", "value"), State("cfd-iterations", "value"), State("cfd-workers", "value"),
+        State("cfd-model", "value"),
         *[State(f"sweep-{key}", "value") for key, _, _ in SWEEP_FIELDS], *field_states,
     )
     def manage_runs(
         tick: int, design_clicks: int, sweep_clicks: int, optimization_clicks: int,
         selected: str | None, count: int, speed: float, first_share: float,
         mode: str, generations: int, cfd_choice: list[str] | None, cfd_iterations: Any, cfd_workers: Any,
-        *values: Any,
+        cfd_model: str, *values: Any,
     ) -> tuple[Any, Any, Any, Any, Any]:
         message: Any = no_update
         if ctx.triggered_id in ("run-design", "run-sweep", "run-optimization"):
@@ -643,7 +662,7 @@ def create_app() -> Dash:
                     "sweep_values": sweep_values,
                 }
                 if kind == "design":
-                    request["cfd"] = cfd_request("cfd" in (cfd_choice or []), cfd_iterations, cfd_workers)
+                    request["cfd"] = cfd_request("cfd" in (cfd_choice or []), cfd_iterations, cfd_workers, cfd_model)
                 selected = start_job(request)
                 cfd_note = " with midspan CFD" if request.get("cfd") else ""
                 message = html.Span(f"Started {kind} run {selected[:8]}{cfd_note}.", className="success")

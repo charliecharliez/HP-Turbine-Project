@@ -192,7 +192,8 @@ class ResultTests(unittest.TestCase):
 
 def sample_cfd_report(plot_directory: Path) -> dict:
     grid = {"mesh": {"name": "coarse"}, "converged": True, "loss_coefficient": 0.12,
-            "exit_flow_angle_deg": 69.1, "exit_mach": 1.2, "isentropic_exit_mach": 1.29, "maximum_y_plus": 2.1}
+            "exit_flow_angle_deg": 69.1, "exit_mach": 1.2, "isentropic_exit_mach": 1.29, "maximum_y_plus": 2.1,
+            "node_count": 5000, "inlet_mach": 0.19, "kinetic_loss_coefficient": 0.07}
     plots = {name: str(plot_directory / f"S1Stator_{name}.png")
              for name in ("isentropic_mach", "mach_field", "convergence", "mesh", "y_plus")}
     return {
@@ -200,9 +201,11 @@ def sample_cfd_report(plot_directory: Path) -> dict:
         "assumptions": ["Constant stream-tube height."],
         "rows": [{
             "case": "S1Stator", "grids": [grid], "plots": plots,
-            "inputs": {"frame": "absolute", "meanline_prediction": {
+            "warnings": ["off design"],
+            "inputs": {"frame": "absolute", "inlet_mach": 0.18, "meanline_prediction": {
                 "kacker_okapuu_loss_coefficient_without_secondary": 0.10, "exit_flow_angle_deg": 70.0,
-                "exit_mach": 1.23, "isentropic_exit_mach": 1.3}},
+                "exit_mach": 1.23, "isentropic_exit_mach": 1.3,
+                "kinetic_loss_coefficient_without_secondary": 0.06}},
         }],
     }
 
@@ -214,7 +217,11 @@ class CfdOptionTests(unittest.TestCase):
 
     def test_requested_cfd_is_validated(self) -> None:
         with patch("Pipeline.CFD.leo_runner.ads_cfd_available", return_value=True):
-            self.assertEqual(jobs.cfd_request(True, 8000, 2), {"iterations": 8000, "workers": 2})
+            self.assertEqual(jobs.cfd_request(True, 8000, 2),
+                             {"iterations": 8000, "workers": 2, "model": "stream_tube"})
+            self.assertEqual(jobs.cfd_request(True, 8000, 2, "cascade")["model"], "cascade")
+            with self.assertRaisesRegex(ValueError, "model"):
+                jobs.cfd_request(True, 8000, 2, "full_3d")
             with self.assertRaisesRegex(ValueError, "iterations"):
                 jobs.cfd_request(True, 0, 2)
             with self.assertRaisesRegex(ValueError, "Simultaneous"):
@@ -246,6 +253,7 @@ class CfdOptionTests(unittest.TestCase):
             self.assertIn("S1Rotor fine", outcome["cfd_message"])
             self.assertEqual(run.call_args.kwargs["settings"].iterations, 100)
             self.assertEqual(run.call_args.kwargs["workers"], 1)
+            self.assertEqual(run.call_args.kwargs["settings"].model, "stream_tube")
 
     def test_worker_passes_cfd_options_to_the_design_job(self) -> None:
         with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):

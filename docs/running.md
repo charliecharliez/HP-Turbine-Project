@@ -94,7 +94,7 @@ are repeated on both rows. Added JSON/CSV fields retain schema version 3.
 
 ## Midspan blade-to-blade CFD (ADS CFD Code Leo)
 
-The last pipeline step runs a 2D blade-to-blade calculation of the first stage's vane and rotor at midspan, at the design conditions of the solved design. It needs ADS CFD installed; the runner looks for `LEO.exe` in `C:\Program Files\ADS\bin`, or in the folder named by the `ADS_CFD_BIN` environment variable.
+The last pipeline step runs a blade-to-blade calculation of the first stage's vane and rotor at midspan, at the design conditions of the solved design. It needs ADS CFD installed; the runner looks for `LEO.exe` in `C:\Program Files\ADS\bin`, or in the folder named by the `ADS_CFD_BIN` environment variable.
 
 ```powershell
 python src/Runner/main.py --config config/single-stage.json --cfd
@@ -103,16 +103,24 @@ python src/Runner/main.py --config config/single-stage.json --cfd
 `--cfd` runs after the design reports are written and only when the midspan geometry passed validation. To rerun only the CFD of a design, with other options:
 
 ```powershell
-python src/Runner/run_cfd.py --config config/single-stage.json --iterations 12000 --meshes coarse fine --stages 1
+python src/Runner/run_cfd.py --config config/single-stage.json --iterations 12000 --meshes coarse fine --stages 1 --model stream_tube
 ```
 
 Both write into `<output directory>/cfd/`:
 
 - `<case>/<mesh>/`: the Code Wand and Code Leo inputs (`.AGF`, `.WAND`, `.LEO`), solver logs and every ADS output file; cases are named `S<stage>Stator` and `S<stage>Rotor`.
-- `plots/<case>_{mesh,mach_field,isentropic_mach,y_plus,convergence}.png`: both meshes, the finest-mesh Mach field with the sonic line, surface isentropic Mach against the meanline inlet and isentropic exit Mach, wall y+, and RMS residual and loss histories.
-- `cfd_report.json`: the case inputs traced to the design, meanline predictions, per-mesh results (mixed-out loss Y, exit angle, exit Mach, y+, residuals, mass-flow imbalance, convergence flag), the coarse-to-fine mesh sensitivity, finest-mesh CFD minus meanline differences, and the modelling assumptions.
+- `plots/<case>_{mesh,mesh_detail,mach_field,schlieren,isentropic_mach,y_plus,convergence}.png`: both meshes and their leading- and trailing-edge close-ups, the finest-mesh Mach field with the sonic line and its numerical schlieren (log of the density gradient) showing the trailing-edge shock system, surface isentropic Mach against the meanline inlet and isentropic exit Mach, wall y+, and RMS residual and loss histories.
+- `data/<case>_<mesh>_surface.csv`: suction- and pressure-side `x/axial chord`, isentropic Mach, static pressure and y+, for re-plotting in the report.
+- `cfd_report.json`: the case inputs traced to the design, meanline predictions, per-mesh results (node count, inlet Mach and angle, mixed-out loss Y and kinetic loss xi, exit angle, exit Mach, y+, residuals, mass-flow imbalance, convergence flag), the coarse-to-fine mesh sensitivity, finest-mesh CFD minus meanline differences, per-row warnings, and the modelling assumptions.
 
-The vane runs in the absolute frame from the stage inlet total conditions. The rotor runs as a stationary cascade with the midspan relative total pressure, relative total temperature and relative flow angle, which omits rotation effects. Both cascades keep a constant stream-tube height, so the meanline blade-height change (`meanline_height_ratio`) is not modelled. The loss coefficient is the mixed-out `Y = (P01 - P02) / (P02 - P2)` between the domain boundaries; it is compared with the Kacker-Okapuu Y without its secondary-loss part, since a 2D calculation has no endwalls. The inlet turbulence is 5 % intensity with a 0.1 mm length scale; with a 1 mm length scale the fine-mesh rotor of the reference design diverged at its trailing edge. A run whose loss history or exit values turn non-finite is flagged `diverged` in the report (its values written as null) and leaves out its Mach-field plot; the other runs keep their results. A case counts as converged when Y varies by less than 0.001 over the last quarter of the run and the inlet and exit mass flows agree within 0.5 %. Each mesh/row solve takes roughly 40 s to 2 min at the default 12000 iterations and uses one CPU core; all solves run at once by default, up to the number of cores (`--workers` lowers it).
+Two models are available (`--model`, or the UI's model selector):
+
+- `stream_tube` (default): a quasi-3D calculation of the midspan section in a thin stream tube, 45 % to 55 % of the local meanline blade height, between inviscid walls on 5 span planes (17 planes gave the same surface Mach, exit angle and exit Mach and losses within 4 %, at a third of the cost). The tube height blends smoothly from the row-inlet to the row-exit meanline blade height across the blade and is constant upstream and downstream, so continuity, and with it the inlet Mach, follows the meanline. Results come from the middle span plane.
+- `cascade`: a 2D cascade of constant height. It cannot reproduce a blade-height change across a row: the reference design's rotor (height ratio 1.80) runs at an inlet Mach of 0.32 against 0.646 in this model.
+
+A row whose CFD inlet Mach differs from the meanline by more than 0.05 gets a warning that it is not at its design inlet condition.
+
+The vane runs in the absolute frame from the stage inlet total conditions. The rotor runs as a stationary cascade with the midspan relative total pressure, relative total temperature and relative flow angle, which omits rotation effects; each row is solved on its own. The loss coefficient is the mixed-out `Y = (P01 - P02) / (P02 - P2)` between the domain boundaries; it is compared with the Kacker-Okapuu Y without its secondary-loss part, since a 2D calculation has no endwalls. The inlet turbulence is 5 % intensity with a 0.1 mm length scale; with a 1 mm length scale the fine-mesh rotor of the reference design diverged at its trailing edge. A run whose loss history or exit values turn non-finite is flagged `diverged` in the report (its values written as null) and leaves out its Mach-field plot; the other runs keep their results. A case counts as converged when Y varies by less than 0.001 over the last quarter of the run and the inlet and exit mass flows agree within 0.5 %. At the default 12000 iterations a cascade solve takes roughly 40 s to 2 min and a stream-tube solve roughly 10 to 30 min, each on one CPU core; all solves run at once by default, up to the number of cores (`--workers` lowers it).
 
 Run the verification suite with `python -m unittest discover -s tests -v`, or spread it across every CPU core:
 

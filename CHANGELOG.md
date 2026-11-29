@@ -12,6 +12,9 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 - Midspan 2D blade-to-blade CFD with ADS CFD Code Leo as the final pipeline step (`main.py --cfd`, `run_cfd.py`): vane and rotor-relative cascades built from the solved design, coarse and fine Code Wand meshes, mesh/Mach-field/isentropic-Mach/y+/convergence plots, and `cfd_report.json` comparing CFD with meanline and Kacker-Okapuu predictions.
 - Browser UI option to finish a design run with the midspan CFD, with its status, comparison table and plots in the results.
 - `tests/run_parallel.py` runs the test suite across CPU cores and lists the slowest tests.
+- Quasi-3D midspan stream-tube model for the blade-to-blade CFD (now the default; `--model cascade` keeps the 2D cascade), so each row runs at its meanline inlet condition.
+- 3D row geometry: stage flow path, centroid-stacked hub/midspan/tip sections and Code Wand 3D input files; full-span vane and rotor can be meshed and solved on their own (`Pipeline/CFD/stage_3d.py`).
+- CFD outputs: kinetic loss coefficient, inlet Mach and angle, node counts, edge mesh close-ups, numerical schlieren, surface CSVs and off-design warnings.
 - Dash browser interface for configuring and running one- or two-stage turbine designs.
 - Saved UI run artifacts, status polling, run comparison, velocity-triangle plots, and airfoil geometry plots.
 - Single-stage design sweeps, efficiency/power/Pareto optimization, and an independent Bezier airfoil editor.
