@@ -47,7 +47,12 @@ button.primary { background: #0f756d; color: white; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid #e0e7e9; text-align: left; vertical-align: top; }
 th { background: #f3f7f8; white-space: nowrap; }
-.geometry img { max-width: 100%; height: auto; }
+.plot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 14px; margin: 12px 0 16px; }
+.plot-card { margin: 0; padding: 8px; background: #f8fafb; border: 1px solid #e0e7e9; display: flex; flex-direction: column; gap: 6px; }
+.plot-card a { display: block; cursor: zoom-in; }
+.plot-card img { width: 100%; height: auto; max-height: 340px; object-fit: contain; display: block; }
+.plot-card figcaption { font-size: 12px; color: #526a76; }
+details > .plot-grid { margin-top: 10px; }
 .artifact-links { display: flex; flex-wrap: wrap; gap: 10px 16px; }
 .artifact-links a { color: #126a78; overflow-wrap: anywhere; }
 .tools { padding-top: 12px; }

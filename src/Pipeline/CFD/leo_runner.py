@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from Pipeline.CFD.blade_to_blade import BladeToBladeCase
-from Pipeline.CFD.leo_files import CASCADE_SPAN_PLANES, MeshResolution, SolverSettings, span_planes, write_case_files
+from Pipeline.CFD.leo_files import MODEL_SPAN_PLANES, MeshResolution, SolverSettings, span_planes, write_case_files
 
 ADS_BIN_ENVIRONMENT_VARIABLE = "ADS_CFD_BIN"
 DEFAULT_ADS_BIN = Path(r"C:\Program Files\ADS\bin")
@@ -24,7 +24,7 @@ class CaseRun:
     mesh: MeshResolution
     directory: Path
     stem: str
-    span_planes: int = CASCADE_SPAN_PLANES
+    span_planes: int = MODEL_SPAN_PLANES["2d"]
 
     def output(self, extension: str) -> Path:
         return self.directory / f"{self.stem}.{extension}"
@@ -79,7 +79,7 @@ def _run_tool(arguments: list[str], directory: Path, log_name: str, environment:
         raise RuntimeError(f"{Path(arguments[0]).name} failed with exit code {completed.returncode}; see {log_path}")
 
 
-def execute_case_files(directory: Path, stem: str, cylindrical: bool) -> None:
+def execute_case_files(directory: Path, stem: str) -> None:
     """Run Code Wand, Code Leo and ads-vtk on the stem's .WAND and .LEO files already in directory."""
     bin_directory = ads_bin_directory()
     environment = _ads_environment(bin_directory)
@@ -93,13 +93,12 @@ def execute_case_files(directory: Path, stem: str, cylindrical: bool) -> None:
     if not solution_restart.is_file():
         raise RuntimeError(f"Code Leo wrote no solution for {stem}; see {directory / 'leo.log'}")
 
-    unwrap = ["-u"] if cylindrical else []
-    _run_tool([str(bin_directory / VTK_CONVERTER), "-i", solution_restart.name, "-o", f"{stem}Solution", *unwrap],
+    _run_tool([str(bin_directory / VTK_CONVERTER), "-i", solution_restart.name, "-o", f"{stem}Solution", "-u"],
               directory, "vtk.log", environment)
 
 
 def run_case(case: BladeToBladeCase, mesh: MeshResolution, settings: SolverSettings, directory: Path) -> CaseRun:
     """Mesh and solve one case in its own directory, then export the solution blocks to VTK."""
     stem = write_case_files(case, mesh, settings, directory)
-    execute_case_files(directory, stem, cylindrical=settings.model == "stream_tube")
+    execute_case_files(directory, stem)
     return CaseRun(case, mesh, directory, stem, span_planes(settings))

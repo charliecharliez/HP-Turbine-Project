@@ -94,7 +94,7 @@ are repeated on both rows. Added JSON/CSV fields retain schema version 3.
 
 ## Midspan blade-to-blade CFD (ADS CFD Code Leo)
 
-The last pipeline step runs a blade-to-blade calculation of the first stage's vane and rotor at midspan, at the design conditions of the solved design. It needs ADS CFD installed; the runner looks for `LEO.exe` in `C:\Program Files\ADS\bin`, or in the folder named by the `ADS_CFD_BIN` environment variable.
+The last pipeline step runs a blade-to-blade calculation of every stage's vane and rotor at midspan, at the design conditions of the solved design. It needs ADS CFD installed; the runner looks for `LEO.exe` in `C:\Program Files\ADS\bin`, or in the folder named by the `ADS_CFD_BIN` environment variable.
 
 ```powershell
 python src/Runner/main.py --config config/single-stage.json --cfd
@@ -103,8 +103,10 @@ python src/Runner/main.py --config config/single-stage.json --cfd
 `--cfd` runs after the design reports are written and only when the midspan geometry passed validation. To rerun only the CFD of a design, with other options:
 
 ```powershell
-python src/Runner/run_cfd.py --config config/single-stage.json --iterations 12000 --meshes coarse fine --stages 1 --model stream_tube
+python src/Runner/run_cfd.py --config config/single-stage.json --iterations 12000 --meshes coarse fine --stages 1 --model 2d
 ```
+
+`--stages` limits the CFD to the first stages of the design; without it every stage is solved. All solves (two per stage per mesh) run at once by default; the license has run eight at once.
 
 Both write into `<output directory>/cfd/`:
 
@@ -113,10 +115,12 @@ Both write into `<output directory>/cfd/`:
 - `data/<case>_<mesh>_surface.csv`: suction- and pressure-side `x/axial chord`, isentropic Mach, static pressure and y+, for re-plotting in the report.
 - `cfd_report.json`: the case inputs traced to the design, meanline predictions, per-mesh results (node count, inlet Mach and angle, mixed-out loss Y and kinetic loss xi, exit angle, exit Mach, y+, residuals, mass-flow imbalance, convergence flag), the coarse-to-fine mesh sensitivity, finest-mesh CFD minus meanline differences, per-row warnings, and the modelling assumptions.
 
-Two models are available (`--model`, or the UI's model selector):
+Both models solve the midspan section in a thin stream tube, 45 % to 55 % of the local meanline blade height, between inviscid walls. The tube height blends smoothly from the row-inlet to the row-exit meanline blade height across the blade and is constant upstream and downstream, so continuity, and with it the inlet Mach, follows the meanline. They differ in the number of span planes (`--model`, or the UI's model selector):
 
-- `stream_tube` (default): a quasi-3D calculation of the midspan section in a thin stream tube, 45 % to 55 % of the local meanline blade height, between inviscid walls on 5 span planes (17 planes gave the same surface Mach, exit angle and exit Mach and losses within 4 %, at a third of the cost). The tube height blends smoothly from the row-inlet to the row-exit meanline blade height across the blade and is constant upstream and downstream, so continuity, and with it the inlet Mach, follows the meanline. Results come from the middle span plane.
-- `cascade`: a 2D cascade of constant height. It cannot reproduce a blade-height change across a row: the reference design's rotor (height ratio 1.80) runs at an inlet Mach of 0.32 against 0.646 in this model.
+- `2d` (default): two span planes, the tube walls, which is the 2D blade-to-blade mesh and costs the same as a 2D cascade (about 2 minutes per stage at 12,000 iterations on coarse and fine meshes). Its inlet Mach, exit angle, exit Mach and surface Mach distribution match the five-plane model, but its loss coefficients read 0.01 to 0.03 higher (9 % to 16 % on the transonic one-stage reference design, 40 % to 70 % on a subsonic two-stage design), so take loss values from `quasi_3d`.
+- `quasi_3d`: five span planes, with results from the middle plane, for loss values (about 5 minutes per stage). Seventeen planes gave the same results with losses within 4 %.
+
+Code Wand builds 2, 5 or 7 span planes; other plane counts are rounded. A constant-height 2D cascade cannot follow a blade-height change (the reference rotor, height ratio 1.80, ran at an inlet Mach of 0.32 against 0.646), and Code Wand distorts the section when its 2D height-ratio input is not 1, so the 2D model uses the two-plane stream tube instead.
 
 A row whose CFD inlet Mach differs from the meanline by more than 0.05 gets a warning that it is not at its design inlet condition.
 
@@ -140,7 +144,7 @@ Install the project dependencies, then start the Dash interface from the reposit
 python src\UI\app.py
 ```
 
-Open `http://127.0.0.1:8051` in a browser. Enter the design inputs and select **Run design**. Tick **Finish with midspan blade-to-blade CFD** first to run the stage 1 vane and rotor CFD after the design, as `main.py --cfd` does; set the iterations per solve and how many solves run at once. The option is disabled when ADS CFD is not installed. The run status shows the CFD outcome (`converged`, `not converged`, `diverged` naming the runs that blew up, `skipped` when the geometry failed, or `failed`) separately from the design outcome, and the results add a CFD section with the comparison table and plots. Results include checked constraints, warnings, numerical values, spanwise velocity triangles, airfoil plots and links to available output files. The vortex law is selected explicitly for each stage; the angle labelled as the rotor-exit relative flow angle is the runner's `rotor_exit_metal_angle_deg` field.
+Open `http://127.0.0.1:8051` in a browser. Enter the design inputs and select **Run design**. Tick **Finish with midspan blade-to-blade CFD** first to run the vane and rotor CFD of every stage after the design, as `main.py --cfd` does; set the iterations per solve and how many solves run at once. The option is disabled when ADS CFD is not installed. The run status shows the CFD outcome (`converged`, `not converged`, `diverged` naming the runs that blew up, `skipped` when the geometry failed, or `failed`) separately from the design outcome, and the results add a CFD section with the comparison table and plots. Results include checked constraints, warnings, numerical values, spanwise velocity triangles, airfoil plots and links to available output files. The vortex law is selected explicitly for each stage; the angle labelled as the rotor-exit relative flow angle is the runner's `rotor_exit_metal_angle_deg` field.
 
 The optional tools include the existing single-stage grid sweep, efficiency/power/Pareto optimization and the independent airfoil editor. Sweep fields accept comma-separated candidate values; blank fields use the current design value, and the grid evaluates every combination. Optimization uses the existing search bounds and stage 1 row settings as its baseline. Screened candidates are not necessarily full-loop verified. Cooling, metal-temperature feasibility and CFD validation remain unassessed.
 

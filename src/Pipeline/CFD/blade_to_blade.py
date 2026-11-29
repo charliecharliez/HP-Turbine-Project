@@ -192,8 +192,10 @@ def rotor_midspan_case(stage: StageSolution) -> BladeToBladeCase:
     )
 
 
-def midspan_cases(solution: TurbineSolution, stage_count: int = 1) -> tuple[BladeToBladeCase, ...]:
-    """Vane and rotor cases of the first stage_count stages."""
+def midspan_cases(solution: TurbineSolution, stage_count: int | None = None) -> tuple[BladeToBladeCase, ...]:
+    """Vane and rotor cases of the first stage_count stages, or of every stage when stage_count is None."""
+    if stage_count is None:
+        stage_count = len(solution.stages)
     if not 1 <= stage_count <= len(solution.stages):
         raise ValueError(f"stage_count must be between 1 and {len(solution.stages)}, got {stage_count}")
     cases: list[BladeToBladeCase] = []

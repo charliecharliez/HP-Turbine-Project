@@ -104,5 +104,5 @@ def run_isolated_row(case: Row3DCase, mesh: MeshResolution, settings: SolverSett
                      span_planes: int = FULL_SPAN_PLANES) -> str:
     """Mesh and solve one full-span row on its own; returns the stem of its output files in directory."""
     stem = write_row_files(case, mesh, span_planes, settings, directory)
-    execute_case_files(directory, stem, cylindrical=True)
+    execute_case_files(directory, stem)
     return stem

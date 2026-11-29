@@ -167,10 +167,10 @@ def validate_design(directory: Path, values: dict[str, Any]) -> Any:
     return load_turbine_design(path)
 
 
-CFD_MODELS = ("stream_tube", "cascade")
+CFD_MODELS = ("2d", "quasi_3d")
 
 
-def cfd_request(enabled: bool, iterations: Any, workers: Any, model: Any = "stream_tube") -> dict[str, Any] | None:
+def cfd_request(enabled: bool, iterations: Any, workers: Any, model: Any = "2d") -> dict[str, Any] | None:
     """Validated CFD options of a design job, or None when CFD is not requested."""
     from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
 
@@ -205,7 +205,7 @@ def execute_cfd(directory: Path, solution: Any, geometry_passed: bool, options: 
         study = run_cfd_stage(
             solution,
             directory / CFD_DIRECTORY_NAME,
-            settings=SolverSettings(iterations=options["iterations"], model=options.get("model", "stream_tube")),
+            settings=SolverSettings(iterations=options["iterations"], model=options.get("model", "2d")),
             workers=options["workers"],
         )
     except Exception as error:

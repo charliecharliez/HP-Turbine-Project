@@ -218,8 +218,8 @@ class CfdOptionTests(unittest.TestCase):
     def test_requested_cfd_is_validated(self) -> None:
         with patch("Pipeline.CFD.leo_runner.ads_cfd_available", return_value=True):
             self.assertEqual(jobs.cfd_request(True, 8000, 2),
-                             {"iterations": 8000, "workers": 2, "model": "stream_tube"})
-            self.assertEqual(jobs.cfd_request(True, 8000, 2, "cascade")["model"], "cascade")
+                             {"iterations": 8000, "workers": 2, "model": "2d"})
+            self.assertEqual(jobs.cfd_request(True, 8000, 2, "quasi_3d")["model"], "quasi_3d")
             with self.assertRaisesRegex(ValueError, "model"):
                 jobs.cfd_request(True, 8000, 2, "full_3d")
             with self.assertRaisesRegex(ValueError, "iterations"):
@@ -253,7 +253,7 @@ class CfdOptionTests(unittest.TestCase):
             self.assertIn("S1Rotor fine", outcome["cfd_message"])
             self.assertEqual(run.call_args.kwargs["settings"].iterations, 100)
             self.assertEqual(run.call_args.kwargs["workers"], 1)
-            self.assertEqual(run.call_args.kwargs["settings"].model, "stream_tube")
+            self.assertEqual(run.call_args.kwargs["settings"].model, "2d")
 
     def test_worker_passes_cfd_options_to_the_design_job(self) -> None:
         with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):

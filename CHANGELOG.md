@@ -12,7 +12,7 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 - Midspan 2D blade-to-blade CFD with ADS CFD Code Leo as the final pipeline step (`main.py --cfd`, `run_cfd.py`): vane and rotor-relative cascades built from the solved design, coarse and fine Code Wand meshes, mesh/Mach-field/isentropic-Mach/y+/convergence plots, and `cfd_report.json` comparing CFD with meanline and Kacker-Okapuu predictions.
 - Browser UI option to finish a design run with the midspan CFD, with its status, comparison table and plots in the results.
 - `tests/run_parallel.py` runs the test suite across CPU cores and lists the slowest tests.
-- Quasi-3D midspan stream-tube model for the blade-to-blade CFD (now the default; `--model cascade` keeps the 2D cascade), so each row runs at its meanline inlet condition.
+- Midspan stream-tube blade-to-blade CFD that follows the meanline blade height, so each row runs at its meanline inlet condition: `--model 2d` (default, two span planes, the cost of a 2D cascade) and `--model quasi_3d` (five span planes, for loss values).
 - 3D row geometry: stage flow path, centroid-stacked hub/midspan/tip sections and Code Wand 3D input files; full-span vane and rotor can be meshed and solved on their own (`Pipeline/CFD/stage_3d.py`).
 - CFD outputs: kinetic loss coefficient, inlet Mach and angle, node counts, edge mesh close-ups, numerical schlieren, surface CSVs and off-design warnings.
 - Dash browser interface for configuring and running one- or two-stage turbine designs.
@@ -34,6 +34,8 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 - Support for custom vortex law selection in batch mode.
 
 ### Changed
+- The constant-height 2D cascade model is replaced by the two-plane stream tube (`2d`), which runs the rotor at its design inlet Mach at the same cost; the quasi-3D model uses 5 span planes instead of 17.
+- The CFD step (`main.py --cfd`, `run_cfd.py`, UI) now solves every stage of a two-stage design, not only the first; `run_cfd.py --stages` can still limit it.
 - **Report schema version 3:** Station IDs now use `(stage_index, local_station)` format per DESIGN_CONVENTIONS.md. Breaking change from earlier schema.
 - **Unit conventions:** All shared interfaces use SI units (Pa, K, m/s, rad/s, degrees). Legacy variable names and bar pressures retained internally for compatibility with existing meanline solver.
 

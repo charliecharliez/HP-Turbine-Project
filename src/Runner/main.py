@@ -248,7 +248,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--cfd",
         action="store_true",
-        help="Finish with a midspan blade-to-blade ADS CFD run of the first stage's vane and rotor.",
+        help="Finish with a midspan blade-to-blade ADS CFD run of every stage's vane and rotor.",
     )
     arguments = parser.parse_args(argv)
     if arguments.cfd and not ads_cfd_available():

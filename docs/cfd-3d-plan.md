@@ -7,7 +7,7 @@ The project instructions make 2D midspan CFD required and a 3D full-stage calcul
 | Phase | State |
 |---|---|
 | 1. 3D row geometry writer and single-row smoke test | Done: `Pipeline/CFD/row_geometry_3d.py` (flow path, centroid-stacked sections, 3D .AGF and .WAND writers) and `Pipeline/CFD/stage_3d.py` (full-span vane and rotor solved on their own). Both full-span rows mesh (about 180,000 to 200,000 nodes on 33 span planes, with the rotor tip-clearance mesh) and run; `tests/test_cfd_3d.py` runs them for a few iterations when ADS is installed. |
-| 2. Quasi-3D midspan stream tube | Done and now the default model of the midspan CFD step (`--model stream_tube`). The reference rotor runs at an inlet relative Mach of 0.645 against the meanline 0.646 (0.32 in the 2D cascade). |
+| 2. Quasi-3D midspan stream tube | Done. The midspan CFD step uses it on two span planes as its 2D model (`--model 2d`, default) and on five as its quasi-3D model (`--model quasi_3d`). The reference rotor runs at an inlet relative Mach of 0.622 to 0.645 against the meanline 0.646 (0.32 in the old constant-height 2D cascade). |
 | 3 to 6 | Not started. |
 
 Finding for phase 3: the full-span rotor solved on its own, with the uniform vane-exit state (absolute Mach 1.23) as its inlet condition, did not settle; after 4,000 iterations its inlet and exit mass flows still differed by 25 %. A supersonic absolute inflow is a poor boundary condition for a rotor, so phase 3 should feed the rotor through the mixing plane from the vane rather than run it alone.
