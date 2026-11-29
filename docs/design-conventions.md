@@ -68,6 +68,16 @@ Shared models and cross-module interfaces use SI units:
 
 Convert project pressure inputs in bar at the input boundary (`1 bar = 100,000 Pa`). Convert shaft speed from rpm to rad/s before calculating `U`. Names at shared interfaces include unit suffixes where the unit is not self-evident, for example `total_pressure_pa`, `temperature_k`, and `mass_flow_kg_s`. Reports may use a different display unit only when it is labelled and conversion is explicit.
 
+## D01 design-space semantics
+
+`VariableBounds` defines inclusive optimizer search ranges, not universal physical feasibility limits. Its defaults are shaft speed 8,000–20,000 rpm, blade speed 350–500 m/s, radius ratio `r_3/r_2` 1.0–1.15, reaction 0–0.6, stator-exit angle 52–78°, rotor-exit angle −78 to −52°, and two-stage expansion share 0.3–0.7. These values can be replaced when constructing the design space. A one-stage turbine has an expansion share of 1.0 and no split variable.
+
+The optimizer supports one or two stages. Shaft speed and blade speed are shared by the turbine; radius ratio, reaction, and the two exit angles are stage-specific. The first rotor-exit mean radius is derived from blade speed and shaft speed, and the remaining mean radii follow from the stage radius ratios and shared annulus connection. Absolute radii are not independently bounded.
+
+For two stages, the optimizer encodes one expansion share and derives the other as its complement. `expansion_shares` allocate the overall isentropic enthalpy drop; reported `work_shares` are calculated from each stage's solved specific work and are not assumed to match the expansion shares. Per-stage flow coefficient `φ` and loading coefficient `ψ` are also derived from the solved meanline and reported, not independent optimizer variables or hard-capped criteria.
+
+Physical feasibility checks are separate from search bounds. The project hardware limits are mean blade speed ≤500 m/s and rotor-exit `A N²` ≤3.2×10⁷ m²·rpm² for each rotor. The model also checks nonnegative hub reaction and Kacker–Okapuu chart coverage. The first rotor is additionally screened against the AMBRA rig hub-to-tip range of 0.70–0.94; this is a rig-matching criterion, not a universal turbine hardware limit. Optional rotor-exit absolute Mach and swirl ceilings are disabled unless explicitly supplied; these outputs are otherwise reported without a pass/fail threshold. Cooling and metal-temperature feasibility are not assessed by the current model.
+
 ## Coolant bookkeeping
 
 Store coolant mass flow in kg/s for each row and retain the original 30 kg/s main-flow value as the percentage reference. Report each row's coolant percentage as `100 * row_coolant_mass_flow_kg_s / 30`; downstream mixed-stream mass flow includes injected coolant, but the percentage denominator does not change. Track coolant temperature and pressure at injection and mixed-state mass/energy balances explicitly.

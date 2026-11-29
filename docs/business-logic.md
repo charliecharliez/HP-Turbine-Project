@@ -102,22 +102,18 @@ Kacker-Okapuu (1982) loss model is applied to each blade row. The model splits l
 
 ---
 
-## Design Rules and Constraints
+## Design Space, Outputs, and Constraints
 
-### Speed and Loading
+The optimizer's default ranges are search settings, not physical feasibility limits: shaft speed 8,000–20,000 rpm, blade speed 350–500 m/s, stage radius ratio 1.0–1.15, degree of reaction 0–0.6, stator-exit angle 52–78°, rotor-exit angle −78 to −52°, and two-stage expansion share 0.3–0.7. They are configurable through `VariableBounds`.
 
-- **Blade speed U = ω × r ≤ 500 m/s:** Structural limit to avoid excessive centrifugal stress. Typical modern turbines run 400–450 m/s.
-- **Flow coefficient φ = C_x / U:** Typical range 0.6–0.9. Below 0.6, annulus becomes very large (weight/length). Above 0.9, flow compresses to near zero as Mach → 1.
-- **Loading coefficient Ψ = ΔH / U²:** Single-stage typically ~2.0, two-stage ~1.0 per stage. Higher loading increases loss and risk of separation.
-
-### Reaction and Work Split
-
-- **Degree of reaction** = work in rotor / total work per stage. Typical range 0.2–0.4 for high-speed turbines.
-  - reaction = 0: all work in stator (impulse stage). Stator exit Mach is very high.
-  - reaction = 0.5: equal work split (Parsons stage). Common in older designs.
-  - reaction = 0.27 (project default): slightly reaction-towards-rotor, reducing stator exit Mach and shock risk.
-
-- **Two-stage work split:** Example `[0.6, 0.4]` concentrates work in stage 1. Adjust to balance per-stage loading, cooling, and weight.
+- **Mean blade speed:** `U = ω × r`; the project hardware ceiling is 500 m/s. Rotor-exit `A N²` must also be ≤3.2×10⁷ m²·rpm² for each rotor.
+- **Flow coefficient:** `φ = C_x / U` is calculated from the solved meanline and reported per stage. No hard φ range is imposed.
+- **Loading coefficient:** `ψ = work_euler / U_mean²` is calculated and reported per stage. The project brief's loading coefficient around 2 is a reference for a highly loaded single stage, not a feasibility ceiling.
+- **Reaction:** The optimizer searches its configured reaction range; feasibility separately requires nonnegative hub reaction.
+- **Radii:** The optimizer derives mean radii from shaft speed, blade speed, and each stage's radius ratio; it does not apply independent absolute-radius limits.
+- **Two-stage allocation:** `expansion_shares` allocate the overall isentropic enthalpy drop. Actual `work_shares` are calculated from solved stage work and may differ.
+- **Exit flow:** Mach and swirl are reported. Optional absolute exit Mach and swirl ceilings are disabled by default; no universal thresholds are assumed.
+- **Other checks:** Kacker–Okapuu chart extrapolation and the first-rotor AMBRA rig hub-to-tip range (0.70–0.94) are evaluated separately from optimizer search bounds. The AMBRA range is a rig-matching criterion, not a universal turbine hardware limit. Cooling and metal-temperature feasibility are not checked.
 
 ### Mach Regimes
 

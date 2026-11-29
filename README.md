@@ -11,16 +11,19 @@ RADIAL EQUILIBRIUM: Hub-to-tip spanwise states and blade-row geometry
   ↓
 BLADE GEOMETRY: Profile sections, throat, stagger, Kacker-Okapuu losses
   ↓
-CONSTRAINTS: Hardware feasibility (tip speed, metal temperature, AN²)
+CONSTRAINTS: Current stage and first-rotor hub-to-tip checks
   ↓
-OUTPUT: Performance report, flow triangles, geometry plots, CSV profiles
+OUTPUT: Run record, performance reports, flow triangles, geometry exports
 ```
+
+Cooling and metal-temperature feasibility are not assessed by the current model.
 
 ## Who Uses This
 
 | Persona | Use Pattern | Example |
 |---------|-------------|---------|
 | **Turbine designer** | Load JSON config → run CLI → review reports and plots to iterate on speed, work split, reaction, cooling. | `python src/Runner/main.py --config my_design.json` to explore a one-stage baseline. |
+| **Browser-based designer** | Edit one- or two-stage inputs in the Dash UI, run calculations in the background, and review saved reports and geometry plots. | Start the UI at `http://127.0.0.1:8051`, then select **Run design**. |
 | **Researcher** | Import solver modules (`turbine_solver`, `loss_calcs`, `radial_equilibrium`) into analysis scripts or Jupyter notebooks. | Use `StageSolver` to compare vortex laws or test a new loss correlation. |
 | **Analyst** | Review generated JSON/CSV results and plots to validate aerodynamic choices and understand Mach, efficiency, and geometric constraints. | Examine meanline Mach distribution and check that hub reaction is non-negative. |
 
@@ -32,37 +35,54 @@ OUTPUT: Performance report, flow triangles, geometry plots, CSV profiles
 python -m pip install -r requirements.txt
 ```
 
-Requires Python 3.8+. Main dependencies: NumPy, SciPy, CoolProp (air properties), Matplotlib.
+Requires Python 3.8+. Main dependencies: NumPy, SciPy, CoolProp (air properties), Matplotlib, Dash, and Plotly.
 
 ### Quick Start
 
 1. **Write a design config** (JSON):
    ```json
    {
-     "num_stages": 1,
-     "shaft_speed_rpm": 12790,
-     "inlet_total_pressure_pa": 2000000,
-     "inlet_total_temperature_k": 1850,
-     "outlet_static_pressure_pa": 487800,
-     "main_flow_mass_kg_s": 30,
-     "stage_work_splits": [1.0],
-     "flow_coefficients": [0.8],
-     "reaction_values": [0.27],
-     "exit_flow_angles_deg": [70],
-     "vortex_law": "exponential"
+     "stage_count": 1,
+     "stages": [
+       {
+         "degree_of_reaction": 0.27,
+         "shaft_speed_rpm": 12790,
+         "radius_2_m": 0.3732,
+         "radius_3_m": 0.3733,
+         "stator_exit_angle_deg": 70,
+         "rotor_exit_metal_angle_deg": -70,
+         "vortex_law": "exponential"
+       }
+     ]
    }
    ```
 
 2. **Run the solver:**
    ```bash
-   python src/Runner/main.py --config my_design.json --output ./results
+   python src/Runner/main.py --config my_design.json --output-directory ./results
    ```
 
 3. **Inspect outputs:**
-   - `./results/stage_1/report.txt` — text summary of meanline, geometry, losses
-   - `./results/stage_1/report.json` — full structured results
-   - `./results/stage_1/stator_midspan.csv` — airfoil coordinates (x/c, y/c)
-   - `./results/stage_1/flow_triangles.png` — velocity diagrams
+   - `./results/turbine_run_record.json` — effective inputs, assumptions, warnings, convergence, feasibility, and report paths
+   - `./results/turbine_report.json` — detailed stage and station results
+   - `./results/turbine_report.csv` — stage-qualified station profiles
+   - `./results/stage_1_stator_midspan.csv` — exported airfoil coordinates
+
+### Launch the Browser UI
+
+```bash
+python src/UI/app.py
+```
+
+Open `http://127.0.0.1:8051` in a browser. The UI provides:
+
+- One- or two-stage design inputs with a separate vortex law for each stage.
+- Background design runs with statuses, progress, warnings, checked constraints, and downloadable JSON/CSV/PNG artifacts.
+- Saved-run selection and side-by-side comparison of design reports.
+- Optional single-stage parameter sweeps and efficiency, power, or efficiency–power Pareto optimization.
+- An independent Bezier airfoil editor for exploring blade shapes without changing the turbine design.
+
+The UI stores each run under `runs/ui/<run-id>/`. For input fields and result behavior, see [Running and recording the prototype](./docs/running.md).
 
 ## Public Solver API
 
@@ -79,23 +99,7 @@ For detailed API signatures and examples, see [modules.md](./docs/modules.md) an
 
 ## Configuration & Environment
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `num_stages` | Yes | — | Integer 1 or 2. |
-| `shaft_speed_rpm` | Yes | — | Rotor speed in rpm. Converted internally to rad/s. |
-| `inlet_total_pressure_pa` | Yes | — | Turbine inlet total pressure in Pa. Convert 20 bar = 2,000,000 Pa. |
-| `inlet_total_temperature_k` | Yes | — | Turbine inlet total temperature in K. |
-| `outlet_static_pressure_pa` | Yes | — | Turbine outlet static pressure (Pa). Defines pressure ratio with inlet. |
-| `main_flow_mass_kg_s` | Yes | — | Main-flow mass rate in kg/s. Coolant percentages reference this base value. |
-| `stage_work_splits` | Yes | — | Array of floats summing to 1.0 (e.g., `[1.0]` for single stage, `[0.6, 0.4]` for two stages). |
-| `flow_coefficients` | Yes | — | Dimensionless flow coefficient per stage (axial velocity / blade speed). Typical range 0.6–0.9. |
-| `reaction_values` | Yes | — | Degree of reaction per stage (0–1). Determines work split between stator and rotor. |
-| `exit_flow_angles_deg` | Yes | — | Stator exit (rotor inlet) flow angle in degrees for each stage. Typical 60–80 for transonic designs. |
-| `vortex_law` | Yes | — | String: `"free-vortex"`, `"exponential"`, or `"first-power"`. Must be specified; no interactive mode in batch runs. |
-| `coolant_total_temperature_k` | No | 750 | Compressor-delivery coolant temperature. |
-| `coolant_total_pressure_pa` | No | 2100000 | Coolant inlet pressure (21 bar). |
-| `hub_to_tip_ratio` | No | Computed | Hub-to-tip radius ratio. If omitted, solver derives it from annulus constraints. |
-| `MPLBACKEND` | No | — | Environment variable. Set to `Agg` for headless (non-display) plot generation on servers. |
+The full turbine runner accepts `stage_count`, per-stage inputs in `stages`, and optional `expansion_shares`. Each stage needs an explicit `vortex_law` in noninteractive runs; supported values are `free_vortex`, `exponential`, and `first_power`. See [Running and recording the prototype](./docs/running.md) for the complete schema, defaults, and output/status semantics. For headless plot generation, set `MPLBACKEND=Agg`.
 
 ## Documentation
 
@@ -130,30 +134,45 @@ Runs all test modules in `/tests/`. Current coverage: model validation, solver p
 
 ### Run Examples
 
+**Browser interface:**
+```bash
+python src/UI/app.py
+```
+
+Then open `http://127.0.0.1:8051`.
+
+**Focused UI tests:**
+```bash
+# PowerShell
+$env:PYTHONPATH="src"
+python -m unittest UI.test_ui -v
+```
+
 **Single-stage meanline:**
 ```bash
-python src/Runner/run_meanline.py --config examples/single_stage.json --output ./results
+python src/Runner/run_meanline.py --config examples/single_stage.json --output ./results/single_stage_meanline.json
 ```
 
 **Two-stage with radial equilibrium:**
 ```bash
-python src/Runner/main.py --config examples/two_stage.json --output ./results
+python src/Runner/main.py --config examples/two_stage.json --output-directory ./results
 ```
 
 **Solver as a module:**
 ```python
-from src.Helpers.turbine_solver import solve_turbine
+import sys
+sys.path.insert(0, "src")
 
-config = {
-    "num_stages": 1,
-    "shaft_speed_rpm": 12790,
-    # ... other fields
-}
-result = solve_turbine(config)
-if result.feasible:
-    print("Design is feasible!")
+from Helpers.stage_solver import StageDesign
+from Helpers.turbine_solver import TurbineDesign, solve_turbine
+from Pipeline.RadialEquilibrium.radial_equilibrium_solver import EXPONENTIAL
+
+design = TurbineDesign(stages=(StageDesign(vortex_exponent=EXPONENTIAL),))
+solution = solve_turbine(design)
+if solution.feasible:
+    print("Design passes the implemented checks.")
 else:
-    print(f"Failed: {result.error_message}")
+    print("Design is infeasible or did not converge.")
 ```
 
 ### Code Style
@@ -163,7 +182,7 @@ else:
 - Comments acceptable only for: dimensions/units, section dividers, or clarification of variable intent when naming alone is insufficient.
 - Docstrings should be 1–2 lines maximum.
 
-For full conventions, see [DESIGN_CONVENTIONS.md](./DESIGN_CONVENTIONS.md).
+For full conventions, see [DESIGN_CONVENTIONS.md](./docs/design-conventions.md).
 
 ## Authoritative References
 

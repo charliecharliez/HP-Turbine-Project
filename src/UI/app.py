@@ -1,0 +1,566 @@
+from __future__ import annotations
+
+import json
+import math
+import sys
+from pathlib import Path
+from typing import Any
+
+SRC = Path(__file__).resolve().parents[1]
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
+from flask import abort, send_from_directory
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+
+from Constraints.boundary_conditions import boundary_conditions
+from Pipeline.Airfoil.visualizer import build_app as build_airfoil_app
+from Runner.main import SELECTED_DESIGN
+from UI.jobs import design_configuration, list_runs, read_json, run_directory, start_job
+
+
+FIELDS = (
+    ("degree_of_reaction", "Degree of reaction", 0.27, 0.01),
+    ("radius_2_m", "Stator-exit mean radius (m)", 0.3732, 0.0001),
+    ("radius_3_m", "Rotor-exit mean radius (m)", 0.3733, 0.0001),
+    ("stator_exit_angle_deg", "Stator-exit absolute flow angle (deg)", 70.0, 0.1),
+    ("rotor_exit_metal_angle_deg", "Rotor-exit relative flow angle (deg)", -70.0, 0.1),
+    ("stator_midspan_aspect_ratio", "Stator midspan aspect ratio", 1.0, 0.1),
+    ("rotor_midspan_aspect_ratio", "Rotor midspan aspect ratio", 1.2, 0.1),
+    ("stator_zweifel", "Stator target Zweifel coefficient", 0.8, 0.05),
+    ("rotor_zweifel", "Rotor target Zweifel coefficient", 0.8, 0.05),
+    ("stator_kinetic_loss_fraction", "Initial stator kinetic loss", 0.08, 0.01),
+    ("rotor_kinetic_loss_fraction", "Initial rotor kinetic loss", 0.10, 0.01),
+)
+
+SWEEP_FIELDS = (
+    ("blade_speeds", "Blade speeds (m/s)", ""),
+    ("shaft_speeds", "Shaft speeds (rpm)", ""),
+    ("radius_ratios", "Rotor/stator mean radius ratios", ""),
+    ("reactions", "Degrees of reaction", "0.2, 0.3, 0.4"),
+    ("stator_exit_angles", "Stator-exit angles (deg)", ""),
+    ("rotor_exit_angles", "Rotor-exit angles (deg)", ""),
+)
+
+
+def number_field(identifier: str, label: str, value: float, step: float) -> html.Label:
+    return html.Label(
+        [html.Span(label), dcc.Input(id=identifier, type="number", value=value, step=step)],
+        className="field",
+    )
+
+
+def stage_fields(index: int) -> html.Section:
+    regular = [item for item in FIELDS if "kinetic_loss" not in item[0]]
+    advanced = [item for item in FIELDS if "kinetic_loss" in item[0]]
+    return html.Section([
+        html.H3(f"Stage {index}"),
+        html.Div([
+            number_field(f"s{index}-{key}", label, value, step)
+            for key, label, value, step in regular
+        ], className="field-grid"),
+        html.Label([
+            html.Span("Vortex law"),
+            dcc.Dropdown(
+                id=f"s{index}-vortex_law",
+                options=[
+                    {"label": "Free vortex", "value": "free_vortex"},
+                    {"label": "Exponential", "value": "exponential"},
+                    {"label": "First power", "value": "first_power"},
+                ],
+                value="free_vortex",
+                clearable=False,
+            ),
+        ], className="field"),
+        html.Details([
+            html.Summary("Advanced: initial loss estimates"),
+            html.Div([
+                number_field(f"s{index}-{key}", label, value, step)
+                for key, label, value, step in advanced
+            ], className="field-grid"),
+        ]),
+    ], id=f"stage-{index}", className="stage")
+
+
+def boundary_panel() -> html.Div:
+    bc = boundary_conditions
+    return html.Div([
+        html.Strong("Project conditions"),
+        html.P(
+            f"Inlet: {bc.T_01:g} K, {bc.P_01:g} bar, {bc.m_dot:g} kg/s, axial flow. "
+            f"Total-to-static pressure ratio: {bc.pressure_ratio_TS:g}. "
+            f"Tip clearance: {bc.rotor_tip_clearance_ratio:.0%} of blade height."
+        ),
+        html.P(
+            f"Limits: mean blade speed {bc.max_mean_blade_speed:g} m/s; "
+            f"rotor AN² {bc.max_AN2:.2g} m² rpm². "
+            "Cooling and metal-temperature feasibility are not assessed."
+        ),
+    ], className="notice")
+
+
+def make_layout(editor: Any) -> html.Div:
+    return html.Div([
+        html.Header([
+            html.Div([html.P("ENGINEERING WORKSPACE", className="eyebrow"),
+                      html.H1("HP turbine design")]),
+            html.P("Input → Run → Results", className="header-note"),
+        ], className="header"),
+        html.Main([
+            html.Section([
+                html.Div([html.Span("01", className="step"), html.H2("Design inputs")], className="section-title"),
+                boundary_panel(),
+                html.Div([
+                    html.Label([
+                        html.Span("Number of stages"),
+                        dcc.RadioItems(
+                            id="stage-count", options=[{"label": "One", "value": 1},
+                                                       {"label": "Two", "value": 2}],
+                            value=1, inline=True, className="stage-choice",
+                        ),
+                    ], className="field"),
+                    number_field("shaft-speed", "Shaft speed (rpm)",
+                                 SELECTED_DESIGN.stages[0].inputs.N_shaft, 10),
+                    html.Label([
+                        html.Span("Stage 1 expansion share"),
+                        dcc.Input(id="first-share", type="number", value=0.5, step=0.05, min=0, max=1),
+                    ], id="share-field", className="field"),
+                ], className="field-grid"),
+                stage_fields(1),
+                stage_fields(2),
+                html.Div([
+                    html.Button("Run design", id="run-design", n_clicks=0, className="primary"),
+                    html.Div(id="submit-message", role="status"),
+                ], className="actions"),
+            ], className="panel"),
+            html.Section([
+                html.Div([html.Span("02", className="step"), html.H2("Results")], className="section-title"),
+                html.Label([
+                    html.Span("Selected run"),
+                    dcc.Dropdown(id="run-selector", placeholder="Run a design or select a saved run"),
+                ], className="field"),
+                html.Div(id="results", children=html.P("Run a design to view results here.")),
+            ], className="panel"),
+            html.Section([
+                html.Details([
+                    html.Summary("Optional tools: sweep, optimization and airfoil editor"),
+                    html.Div([
+                        html.H3("Single-stage design sweep"),
+                        html.P(
+                            "Enter comma-separated values for any variables to sweep. Leave a field blank "
+                            "to use the current design value. The grid evaluates every combination; "
+                            "large grids can take a long time. The existing sweep supports one stage only."
+                        ),
+                        html.Div([
+                            html.Label([
+                                html.Span(label),
+                                dcc.Input(id=f"sweep-{key}", type="text", value=value,
+                                          placeholder="Current design value"),
+                            ], className="field")
+                            for key, label, value in SWEEP_FIELDS
+                        ], className="field-grid"),
+                        html.Button("Run sweep", id="run-sweep", n_clicks=0),
+                        html.H3("Optimization"),
+                        html.P(
+                            "Uses the current stage count, stage 1 vortex law and row geometry with "
+                            "the optimizer's existing search bounds. For two stages, stage 1 settings "
+                            "are the baseline for both rows; the optimizer varies the design variables. "
+                            "Even a small search can take substantial time."
+                        ),
+                        html.Div([
+                            html.Label([
+                                html.Span("Objective"),
+                                dcc.Dropdown(
+                                    id="optimization-mode",
+                                    options=[{"label": "Efficiency", "value": "efficiency"},
+                                             {"label": "Power", "value": "power"},
+                                             {"label": "Efficiency–power Pareto", "value": "pareto"}],
+                                    value="efficiency", clearable=False,
+                                ),
+                            ], className="field"),
+                            number_field("generations", "Maximum generations", 10, 1),
+                        ], className="field-grid"),
+                        html.Button("Run optimization", id="run-optimization", n_clicks=0),
+                        html.H3("Airfoil editor"),
+                        html.P("This independent editor explores airfoil shapes; it does not change the turbine design."),
+                        editor,
+                    ], className="tools"),
+                ]),
+            ], className="panel"),
+            html.Section([
+                html.Details([
+                    html.Summary("Compare saved design runs"),
+                    html.P("Select two saved design runs. Results are comparable only where assumptions and inputs agree."),
+                    html.Div([
+                        dcc.Dropdown(id="compare-a", placeholder="First run"),
+                        dcc.Dropdown(id="compare-b", placeholder="Second run"),
+                    ], className="field-grid"),
+                    html.Div(id="comparison"),
+                ]),
+            ], className="panel"),
+        ], className="workspace"),
+        dcc.Store(id="displayed-run"),
+        dcc.Interval(id="refresh", interval=2000),
+    ])
+
+
+def velocity_figure(stage: dict[str, Any]) -> go.Figure:
+    locations = ("hub", "midspan", "tip")
+    stations = (("stator_exit", 2), ("rotor_exit", 3))
+    titles = [f"{location.title()} · station {number}" for location in locations for _, number in stations]
+    figure = make_subplots(rows=3, cols=2, subplot_titles=titles)
+    colors = {"C absolute": "#2876bd", "W relative": "#d35b2d", "U blade": "#12876a"}
+    for row, location in enumerate(locations, start=1):
+        for column, (key, _) in enumerate(stations, start=1):
+            triangle = stage["spanwise_profile"]["positions"][location][key]["velocity_triangle"]
+            axial = triangle["absolute_axial_velocity_m_s"]
+            absolute = triangle["absolute_tangential_velocity_m_s"]
+            relative = triangle["relative_tangential_velocity_m_s"]
+            vectors = (
+                ("C absolute", [0, absolute], [0, -axial]),
+                ("W relative", [0, relative], [0, -axial]),
+                ("U blade", [relative, absolute], [-axial, -axial]),
+            )
+            for name, x, y in vectors:
+                figure.add_trace(go.Scatter(
+                    x=x, y=y, mode="lines+markers", name=name,
+                    line={"color": colors[name], "width": 3},
+                    marker={"size": [0, 7]},
+                    legendgroup=name, showlegend=row == 1 and column == 1,
+                    hovertemplate=f"{name}<br>tangential %{{x:.2f}} m/s<br>axial %{{y:.2f}} m/s<extra></extra>",
+                ), row=row, col=column)
+            figure.update_xaxes(title_text="Tangential (m/s)", row=row, col=column)
+            axis_number = (row - 1) * 2 + column
+            xaxis = "x" if axis_number == 1 else f"x{axis_number}"
+            figure.update_yaxes(title_text="−Axial (m/s)", scaleanchor=xaxis, scaleratio=1,
+                                row=row, col=column)
+    figure.update_layout(height=950, margin={"l": 50, "r": 30, "t": 55, "b": 45})
+    return figure
+
+
+def format_value(value: Any) -> str:
+    if isinstance(value, float):
+        return f"{value:.5g}" if math.isfinite(value) else "Unavailable"
+    if value is None:
+        return "Unavailable"
+    return str(value)
+
+
+def table(headers: list[str], rows: list[list[Any]]) -> html.Div:
+    return html.Div(html.Table([
+        html.Thead(html.Tr([html.Th(header) for header in headers])),
+        html.Tbody([html.Tr([html.Td(format_value(value)) for value in row]) for row in rows]),
+    ]), className="table-wrap")
+
+
+def artifact_links(run_id: str, directory: Path) -> html.Div:
+    files = sorted(path for path in directory.iterdir() if path.suffix in (".json", ".csv", ".png", ".log"))
+    return html.Div([
+        html.A(path.name, href=f"/ui-artifact/{run_id}/{path.name}", target="_blank")
+        for path in files
+    ], className="artifact-links")
+
+
+def design_results(run_id: str, directory: Path) -> list[Any]:
+    report_path = directory / "turbine_report.json"
+    record_path = directory / "turbine_run_record.json"
+    if not report_path.exists():
+        return [html.P("No turbine report is available for this run.")]
+    report = read_json(report_path)
+    record = read_json(record_path) if record_path.exists() else {}
+    performance = report["performance"]
+    content: list[Any] = [
+        html.Div([
+            html.Div([html.Span(label), html.Strong(format_value(performance[key]))], className="metric")
+            for label, key in (
+                ("Total-to-static efficiency", "total_to_static_efficiency"),
+                ("Total-to-total efficiency", "total_to_total_efficiency"),
+                ("Power (W)", "power_w"),
+                ("Specific work (J/kg)", "specific_work_j_kg"),
+            )
+        ], className="metrics"),
+        html.P(f"Converged: {report['converged']} · Feasible under checked constraints: {report['feasible']}"),
+        html.Ul([html.Li(warning) for warning in record.get("warnings", [])], className="warnings"),
+        html.Details([
+            html.Summary("Inputs and assumptions"),
+            html.Pre(json.dumps({"inputs": record.get("input_snapshot"),
+                                 "assumptions": record.get("assumptions", [])}, indent=2)),
+        ]),
+        html.H3("Checked constraints"),
+        table(["Scope", "Constraint", "Value", "Limit", "Passed"], [
+            [item["scope"], item["name"], item["value"], item["limit"], item["satisfied"]]
+            for item in report["constraints"]
+        ]),
+    ]
+    if not record_path.exists():
+        content.insert(1, html.P(
+            "The run record is unavailable; inputs, assumptions and warnings may be incomplete.",
+            className="error",
+        ))
+    for stage in report["stages"]:
+        index = stage["stage_index"]
+        span_rows = []
+        for location in ("hub", "midspan", "tip"):
+            span = stage["spanwise_profile"]["positions"][location]
+            for label, key in (("Stator exit / rotor inlet", "stator_exit"), ("Rotor exit", "rotor_exit")):
+                state = span[key]
+                velocity = state["velocity_triangle"]
+                span_rows.append([
+                    location.title(), label, state["radius_m"], state["static_temperature_k"],
+                    velocity["absolute_speed_m_s"], velocity["relative_speed_m_s"],
+                    state["absolute_mach"], state["relative_mach"],
+                ])
+        loss_names = set(stage["stator_loss"]["pressure_loss_components"])
+        loss_names.update(stage["rotor_loss"]["pressure_loss_components"])
+        content.extend([
+            html.H3(f"Stage {index}"),
+            table(["Quantity", "Value"], [
+                ["Reaction", stage["degree_of_reaction"]],
+                ["Flow coefficient", stage["flow_coefficient"]],
+                ["Loading coefficient", stage["loading_coefficient"]],
+                ["Specific work (J/kg)", stage["specific_work_j_kg"]],
+                ["Total-to-static efficiency", stage["total_to_static_efficiency"]],
+                ["Total-to-total efficiency", stage["total_to_total_efficiency"]],
+                ["Loss iterations", stage["iteration_count"]],
+            ]),
+            html.H4("Spanwise flow"),
+            table(["Span", "Station", "Radius (m)", "Static temperature (K)", "C (m/s)", "W (m/s)",
+                   "Absolute Mach", "Relative Mach"], span_rows),
+            html.H4("Row pressure-loss components"),
+            table(["Component", "Stator", "Rotor"], [
+                [name, stage["stator_loss"]["pressure_loss_components"].get(name),
+                 stage["rotor_loss"]["pressure_loss_components"].get(name)]
+                for name in sorted(loss_names)
+            ]),
+            html.H4("Velocity triangles"),
+            html.P("C: absolute velocity · W: rotor-relative velocity · U: blade speed"),
+            dcc.Graph(figure=velocity_figure(stage), config={"displaylogo": False}),
+            html.H4("Airfoil geometry"),
+        ])
+        for kind in ("stator", "rotor"):
+            filename = f"stage_{index}_{kind}_geometry.png"
+            if (directory / filename).is_file():
+                content.append(html.Div([
+                    html.H5(kind.title()),
+                    html.Img(src=f"/ui-artifact/{run_id}/{filename}",
+                             alt=f"Stage {index} {kind} hub, midspan and tip airfoils"),
+                ], className="geometry"))
+            else:
+                content.append(html.P(f"Stage {index} {kind} geometry plot is unavailable."))
+        content.append(html.Details([
+            html.Summary("Full stage results and loss breakdown"),
+            html.Pre(json.dumps(stage, indent=2)),
+        ]))
+    content.extend([html.H3("Run files"), artifact_links(run_id, directory)])
+    return content
+
+
+def exploration_results(directory: Path) -> list[Any]:
+    path = directory / "exploration.json"
+    if not path.exists():
+        return [html.P("No exploration results are available.")]
+    data = read_json(path)
+    candidates = data["candidates"]
+    if data["kind"] == "sweep":
+        rows = [[item["shaft_speed_rpm"], item["radius_2_m"], item["radius_3_m"],
+                 item["reaction"], item["stator_exit_angle_deg"], item["rotor_exit_angle_deg"],
+                 item["screened_efficiency"], item["screened_feasible"],
+                 item["verification"], item["verified_converged"], item["verified_feasible"],
+                 item["verified_efficiency"], item["screening_error"] or item["verification_error"]]
+                for item in candidates]
+        result = table(["Shaft speed (rpm)", "Stator radius (m)", "Rotor radius (m)", "Reaction",
+                        "Stator angle (deg)", "Rotor angle (deg)", "Screened efficiency", "Screened feasible", "Verification",
+                        "Converged", "Verified feasible", "Verified efficiency", "Error"], rows)
+    else:
+        rows = [[item["candidate_id"], item["stage_count"], item["status"], item["verification"],
+                 item["converged"], item["efficiency"], item["power_w"], item["error"]]
+                for item in candidates]
+        result = table(["Candidate", "Stages", "Status", "Provenance", "Converged",
+                        "Efficiency", "Power (W)", "Error"], rows)
+    content: list[Any] = [
+        html.P("Screened candidates are estimates; only verified candidates have completed the full solver loop."),
+        html.P(f"Pareto frontier: {len(data.get('pareto', []))} candidates." if data["kind"] == "optimization"
+               and data.get("mode") == "pareto" else ""),
+        result,
+    ]
+    if data["kind"] == "optimization" and data.get("mode") == "pareto":
+        frontier = data["pareto"]
+        figure = go.Figure(go.Scatter(
+            x=[item["power_w"] for item in frontier],
+            y=[item["efficiency"] for item in frontier],
+            text=[f"{item['candidate_id']} · {item['verification']}" for item in frontier],
+            mode="markers+lines",
+            hovertemplate="%{text}<br>Power: %{x:.4g} W<br>Efficiency: %{y:.4g}<extra></extra>",
+        ))
+        figure.update_layout(title="Efficiency–power Pareto frontier",
+                             xaxis_title="Power (W)", yaxis_title="Total-to-static efficiency")
+        content.append(dcc.Graph(figure=figure, config={"displaylogo": False}))
+    content.extend([
+        html.H4("Candidate details"),
+        html.Div([
+            html.Details([
+                html.Summary(
+                    f"Candidate {item.get('candidate_id', index + 1)} · {item['verification']}"
+                ),
+                html.Pre(json.dumps(item, indent=2)),
+            ]) for index, item in enumerate(candidates)
+        ]),
+        html.Details([html.Summary("Candidate details and search information"),
+                      html.Pre(json.dumps(data, indent=2))]),
+    ])
+    return content
+
+
+def render_run(run_id: str | None) -> Any:
+    if not run_id:
+        return html.P("Run a design to view results here.")
+    try:
+        directory = run_directory(run_id)
+        status = read_json(directory / "status.json")
+        content: list[Any] = [
+            html.P(f"{status['kind'].title()} · {status['status'].replace('_', ' ').title()}",
+                   className="run-status"),
+        ]
+        if status.get("error"):
+            content.append(html.P(status["error"], className="error"))
+        if status["status"] in ("queued", "running"):
+            content.append(html.P("Calculation is running in a background process."))
+        elif status["kind"] == "design":
+            content.extend(design_results(run_id, directory))
+        else:
+            content.extend(exploration_results(directory))
+        if status["status"] not in ("queued", "running"):
+            content.extend([html.H4("Available files"), artifact_links(run_id, directory)])
+        return content
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return html.P(f"Unable to read this run: {error}", className="error")
+
+
+def compare_runs(first: str | None, second: str | None) -> Any:
+    if not first or not second:
+        return html.P("Select two design runs.")
+    try:
+        reports = [read_json(run_directory(run_id) / "turbine_report.json") for run_id in (first, second)]
+        keys = (
+            ("Stage count", "stage_count"),
+            ("Converged", "converged"),
+            ("Feasible under checked constraints", "feasible"),
+        )
+        rows = [[label, reports[0][key], reports[1][key]] for label, key in keys]
+        rows.extend([
+            [label, reports[0]["performance"][key], reports[1]["performance"][key]]
+            for label, key in (
+                ("Total-to-static efficiency", "total_to_static_efficiency"),
+                ("Total-to-total efficiency", "total_to_total_efficiency"),
+                ("Power (W)", "power_w"),
+                ("Specific work (J/kg)", "specific_work_j_kg"),
+            )
+        ])
+        return table(["Result", first[:8], second[:8]], rows)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        return html.P(f"Cannot compare these runs: {error}", className="error")
+
+
+def create_app() -> Dash:
+    editor = build_airfoil_app().layout
+    app = Dash(__name__, title="HP turbine design", assets_folder=str(Path(__file__).parent / "assets"))
+    app.layout = make_layout(editor)
+
+    @app.server.get("/ui-artifact/<run_id>/<filename>")
+    def artifact(run_id: str, filename: str) -> Any:
+        try:
+            directory = run_directory(run_id)
+        except ValueError:
+            abort(404)
+        if Path(filename).name != filename or not (directory / filename).is_file():
+            abort(404)
+        return send_from_directory(directory, filename)
+
+    @app.callback(
+        Output("stage-2", "style"), Output("share-field", "style"),
+        Input("stage-count", "value"),
+    )
+    def show_second_stage(count: int) -> tuple[dict[str, str], dict[str, str]]:
+        style = {} if count == 2 else {"display": "none"}
+        return style, style
+
+    field_states = [
+        State(f"s{index}-{key}", "value")
+        for index in (1, 2)
+        for key in (*[item[0] for item in FIELDS], "vortex_law")
+    ]
+
+    @app.callback(
+        Output("run-selector", "options"), Output("run-selector", "value"),
+        Output("compare-a", "options"), Output("compare-b", "options"),
+        Output("submit-message", "children"),
+        Input("refresh", "n_intervals"),
+        Input("run-design", "n_clicks"), Input("run-sweep", "n_clicks"),
+        Input("run-optimization", "n_clicks"),
+        State("run-selector", "value"), State("stage-count", "value"),
+        State("shaft-speed", "value"), State("first-share", "value"),
+        State("optimization-mode", "value"), State("generations", "value"),
+        *[State(f"sweep-{key}", "value") for key, _, _ in SWEEP_FIELDS], *field_states,
+    )
+    def manage_runs(
+        tick: int, design_clicks: int, sweep_clicks: int, optimization_clicks: int,
+        selected: str | None, count: int, speed: float, first_share: float,
+        mode: str, generations: int, *values: Any,
+    ) -> tuple[Any, Any, Any, Any, Any]:
+        message: Any = no_update
+        if ctx.triggered_id in ("run-design", "run-sweep", "run-optimization"):
+            keys = [item[0] for item in FIELDS] + ["vortex_law"]
+            design = {"stage_count": count, "shaft_speed_rpm": speed, "first_share": first_share}
+            sweep_values = dict(zip((item[0] for item in SWEEP_FIELDS), values[:len(SWEEP_FIELDS)]))
+            stage_values = values[len(SWEEP_FIELDS):]
+            for index in (1, 2):
+                offset = (index - 1) * len(keys)
+                design[f"stage_{index}"] = dict(zip(keys, stage_values[offset:offset + len(keys)]))
+            try:
+                design_configuration(design)
+                kind = {"run-design": "design", "run-sweep": "sweep",
+                        "run-optimization": "optimization"}[ctx.triggered_id]
+                request = {
+                    "kind": kind, "design": design, "mode": mode, "generations": generations,
+                    "sweep_values": sweep_values,
+                }
+                selected = start_job(request)
+                message = html.Span(f"Started {kind} run {selected[:8]}.", className="success")
+            except (ValueError, TypeError, KeyError, OSError) as error:
+                message = html.Span(str(error), className="error")
+        records = list_runs()
+        options = [
+            {"label": f"{record.get('created', '')[:19]} · {record.get('kind', 'unknown')} · "
+                      f"{record.get('status', 'unknown')} · {record['id'][:8]}",
+             "value": record["id"]}
+            for record in records
+        ]
+        design_options = [option for option, record in zip(options, records) if record.get("kind") == "design"]
+        return options, selected, design_options, design_options, message
+
+    @app.callback(
+        Output("results", "children"), Output("displayed-run", "data"),
+        Input("run-selector", "value"), Input("refresh", "n_intervals"),
+        State("displayed-run", "data"),
+    )
+    def update_results(run_id: str | None, tick: int, displayed: dict[str, Any] | None) -> tuple[Any, Any]:
+        try:
+            revision = str((run_directory(run_id) / "status.json").stat().st_mtime_ns) if run_id else None
+        except (OSError, ValueError):
+            revision = None
+        current = {"id": run_id, "revision": revision}
+        if displayed == current:
+            return no_update, no_update
+        return render_run(run_id), current
+
+    @app.callback(Output("comparison", "children"), Input("compare-a", "value"), Input("compare-b", "value"))
+    def update_comparison(first: str | None, second: str | None) -> Any:
+        return compare_runs(first, second)
+
+    return app
+
+
+if __name__ == "__main__":
+    create_app().run(host="127.0.0.1", port=8051, debug=False)

@@ -578,6 +578,8 @@ class StageLoopTests(unittest.TestCase):
         self.assertIn("Euler-energy residual [J/kg]", report.getvalue())
         self.assertIn("Stator loss-coefficient residual", report.getvalue())
         self.assertIn("Rotor loss-coefficient residual", report.getvalue())
+        self.assertIn("Flow coefficient", report.getvalue())
+        self.assertIn("Stage loading", report.getvalue())
         self.assertIn("Geometry-to-loss closure", report.getvalue())
         self.assertIn("periodic_pitch_consistency", report.getvalue())
         self.assertIn("Stage loss reconciliation", report.getvalue())
@@ -613,7 +615,7 @@ class TurbineTests(unittest.TestCase):
         stage = StageDesign(inputs=TWO_STAGE_INPUTS)
         designs = (
             TurbineDesign(stages=(stage,)),
-            TurbineDesign(stages=(stage, stage), expansion_shares=(0.5, 0.5)),
+            TurbineDesign(stages=(stage, stage), expansion_shares=(0.4, 0.6)),
         )
 
         for design in designs:
@@ -668,6 +670,13 @@ class TurbineTests(unittest.TestCase):
                     / (inlet_state.enthalpy_j_kg - ideal_total.enthalpy_j_kg),
                 )
                 self.assertAlmostEqual(math.fsum(performance.work_shares), 1.0)
+                if len(design.stages) == 2:
+                    self.assertEqual(turbine.design.expansion_shares, (0.4, 0.6))
+                for work_share, stage_solution in zip(performance.work_shares, turbine.stages):
+                    self.assertAlmostEqual(
+                        work_share,
+                        stage_solution.efficiency.specific_work / expected_work,
+                    )
 
             if len(design.stages) == 1:
                 report = StringIO()
@@ -737,7 +746,36 @@ class OptimizerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected"):
             space.decode(valid[:-1])
 
-    def test_variable_bounds_reject_physically_invalid_ranges(self) -> None:
+    def test_design_space_accepts_inclusive_custom_bounds_for_one_or_two_stages(self) -> None:
+        bounds = VariableBounds(
+            shaft_speed=(10000.0, 12000.0),
+            blade_speed=(400.0, 450.0),
+            radius_ratio=(1.05, 1.1),
+            reaction=(0.1, 0.5),
+            stator_exit_angle=(55.0, 75.0),
+            rotor_exit_angle=(-75.0, -55.0),
+            expansion_share=(0.4, 0.6),
+        )
+
+        for stage_count in (1, 2):
+            space = DesignSpace(stage_count, bounds=bounds)
+            lower, upper = np.array(space.scipy_bounds()).T
+
+            for variables in (lower, upper):
+                with self.subTest(stage_count=stage_count, variables=tuple(variables)):
+                    design = space.decode(variables)
+
+                    self.assertEqual(len(design.stages), stage_count)
+                    self.assertTrue(all(stage.inputs.N_shaft == variables[0] for stage in design.stages))
+                    if stage_count == 1:
+                        self.assertEqual(design.expansion_shares, (1.0,))
+                    else:
+                        self.assertTrue(
+                            all(bounds.expansion_share[0] <= share <= bounds.expansion_share[1]
+                                for share in design.expansion_shares)
+                        )
+
+    def test_variable_bounds_reject_invalid_geometric_ranges(self) -> None:
         with self.assertRaisesRegex(ValueError, "radius_ratio"):
             VariableBounds(radius_ratio=(0.9, 1.1))
 

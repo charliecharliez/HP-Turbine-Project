@@ -72,7 +72,11 @@ selected mode and stage count are retained in the optimizer run record.
 
 The default output directories are `runs/one-stage/` and `runs/two-stage/`, so the two designs can be inspected together without overwriting each other's files. Rerunning the same stage count replaces that folder's current reports. Pass `--output-directory` to choose another folder.
 
-Each schema-version-3 `turbine_report.json` records overall power, work, efficiencies, stage loading, expansion/work shares, row geometry, convergence, and per-stage/rig constraint results along with station-level geometry and velocity triangles. `turbine_report.csv` has one row per stage-qualified station. Infeasible results are still written and return a nonzero process status. Compare designs using the same inlet conditions and review each run's feasibility before comparing performance. More stages add stator and rotor rows and may affect mass and flow-path length, but the model does not calculate total mass or axial length. The program does not choose between the runs; cooling and metal-temperature feasibility are not assessed.
+Each schema-version-3 `turbine_report.json` records overall power, work, efficiencies, stage loading, expansion/work shares, row geometry, convergence, and per-stage/rig constraint results along with station-level geometry and velocity triangles. `turbine_report.csv` has one row per stage-qualified station. The runner also writes `turbine_run_record.json`, schema version 1, with a run ID, the effective design inputs and boundary conditions, assumptions, warnings, convergence status, checked constraints, performance summary, geometry-export status, and paths to the detailed reports.
+
+The run-record `status` describes solver execution: `succeeded` means the coupled solver converged, not that the design is feasible. Check `result.feasible` and each constraint's `passed` field; an infeasible design is retained in the reports and the CLI returns a nonzero status. `non_converged` records retain the computed result and also return nonzero. Solver failures and noninteractive runs without an explicit vortex-law selection write a `failed` record with an error and return nonzero. Invalid configuration is rejected before solving with a visible validation error. Failed geometry exports are recorded and return nonzero. Rerunning in the same output directory replaces that directory's current reports and run record; use a different `--output-directory` to preserve separate runs.
+
+Compare designs using the same inlet conditions and review each run's feasibility before comparing performance. More stages add stator and rotor rows and may affect mass and flow-path length, but the model does not calculate total mass or axial length. The program does not choose between the runs; cooling and metal-temperature feasibility are not assessed. The limited first-rotor hub-to-tip checks do not constitute the deferred AMBRA test proposal.
 
 The full runner writes `stage_<n>_<stator|rotor>_geometry.png` for every row, showing hub, midspan, and tip sections and their periodic neighbors. It also displays the plots when an interactive Matplotlib backend is available. For headless runs, set `MPLBACKEND=Agg`; PNGs and reports are still saved.
 
@@ -89,3 +93,19 @@ station-2 rows. Reaction and work describe the span position across the rotor an
 are repeated on both rows. Added JSON/CSV fields retain schema version 3.
 
 Run the verification suite with `python -m unittest discover -s tests -v`. The project dependencies are listed in [requirements.txt](./requirements.txt).
+
+## Local browser interface
+
+Install the project dependencies, then start the Dash interface from the repository root:
+
+```powershell
+python src\UI\app.py
+```
+
+Open `http://127.0.0.1:8051` in a browser. Enter the design inputs and select **Run design**. Results include checked constraints, warnings, numerical values, spanwise velocity triangles, airfoil plots and links to available output files. The vortex law is selected explicitly for each stage; the angle labelled as the rotor-exit relative flow angle is the runner's `rotor_exit_metal_angle_deg` field.
+
+The optional tools include the existing single-stage grid sweep, efficiency/power/Pareto optimization and the independent airfoil editor. Sweep fields accept comma-separated candidate values; blank fields use the current design value, and the grid evaluates every combination. Optimization uses the existing search bounds and stage 1 row settings as its baseline. Screened candidates are not necessarily full-loop verified. Cooling, metal-temperature feasibility and CFD validation remain unassessed.
+
+Each UI job runs in a separate process and stores its inputs, status and outputs in a unique folder beneath `runs\ui`. Saved jobs can be selected after restarting the app; two design reports can be compared. A worker log is available with each run. These local files are not automatically deleted.
+
+Run the focused interface tests with `$env:PYTHONPATH='src'; python -m unittest UI.test_ui -v`.

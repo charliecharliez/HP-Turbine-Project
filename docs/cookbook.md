@@ -176,7 +176,7 @@ if result_2.stages:
 - Single-stage: Higher efficiency, but higher Mach (possible transonic shock) and higher loading coefficient.
 - Two-stage: Slightly lower efficiency (more blade rows, more loss sources), but lower per-stage Mach and loading; better for durability.
 
-**Decision rule:** If single-stage exit Mach > 1.1 or loading coefficient > 2.0, consider two-stage. Trade-off: more weight, length, cooling, but improved operability.
+**Comparison approach:** Compare the recorded Mach, loading, efficiency, power, and applicable constraints for actual one- and two-stage candidates. No fixed Mach or loading threshold determines stage count; consider the additional rows, cooling, weight, and length as trade-offs.
 
 ---
 

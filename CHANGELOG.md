@@ -9,6 +9,9 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 ## [Unreleased]
 
 ### Added
+- Dash browser interface for configuring and running one- or two-stage turbine designs.
+- Saved UI run artifacts, status polling, run comparison, velocity-triangle plots, and airfoil geometry plots.
+- Single-stage design sweeps, efficiency/power/Pareto optimization, and an independent Bezier airfoil editor.
 - Modular turbine design solver with single-stage and two-stage support.
 - Meanline aerodynamic solver: annulus sizing, mass-flow continuity, velocity triangles.
 - Radial equilibrium solver with three vortex laws (free-vortex, exponential, first-power).

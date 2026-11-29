@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class VariableBounds:
+    """Inclusive optimizer search ranges; physical feasibility is evaluated separately."""
+
     shaft_speed: tuple[float, float] = (8000.0, 20000.0)  # rpm
     blade_speed: tuple[float, float] = (350.0, 500.0)  # m/s
     radius_ratio: tuple[float, float] = (1.0, 1.15)  # radius_3 / radius_2
@@ -54,6 +56,8 @@ class VariableBounds:
 
 @dataclass(frozen=True)
 class ExitFlowLimits:
+    """Optional rotor-exit feasibility limits; None disables the corresponding check."""
+
     max_absolute_exit_mach: float | None = None
     max_absolute_exit_swirl_m_s: float | None = None
 

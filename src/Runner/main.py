@@ -20,6 +20,9 @@ from Runner.turbine_reports import RUNS_DIRECTORY, write_turbine_reports
 from Runner.geometry_outputs import show_geometry_plots
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import EXPONENTIAL, FIRST_POWER, FREE_VORTEX
 from Pipeline.Airfoil.airfoil import BladeRowDesign
+from Helpers.design_models import RunStatus
+from Runner.run_records import write_run_record
+from Runner.turbine_run_records import turbine_report_warnings, turbine_run_record
 
 SELECTED_DESIGN = TurbineDesign(stages=(
     StageDesign(inputs=Inputs(
@@ -212,6 +215,26 @@ def prompt_for_vortex_laws(solution: TurbineSolution) -> TurbineDesign:
     return replace(solution.design, stages=tuple(selected_stages))
 
 
+def _solve_and_record_failure(
+    design: TurbineDesign,
+    configuration_path: Path | None,
+    output_directory: Path,
+) -> TurbineSolution:
+    try:
+        return solve_turbine(design)
+    except ValueError as error:
+        record = turbine_run_record(
+            design=design,
+            configuration_path=configuration_path,
+            output_directory=output_directory,
+            status=RunStatus.FAILED,
+            converged=None,
+            error=str(error),
+        )
+        write_run_record(output_directory / "turbine_run_record.json", record)
+        raise
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a full one- or two-stage turbine design.")
     parser.add_argument("--config", type=Path, help="JSON file selecting stage count and stage inputs.")
@@ -224,25 +247,53 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     design = load_turbine_design(arguments.config)
     output_directory = arguments.output_directory or default_output_directory(len(design.stages))
-    solution = solve_turbine(design)
+    solution = _solve_and_record_failure(design, arguments.config, output_directory)
     unresolved_selection = any(
         hasattr(stage, "design") and stage.design.vortex_exponent is None
         for stage in solution.stages
     )
     if unresolved_selection and sys.stdin.isatty():
         design = prompt_for_vortex_laws(solution)
-        solution = solve_turbine(design)
+        solution = _solve_and_record_failure(design, arguments.config, output_directory)
     elif unresolved_selection:
-        print(
+        error = (
             "A vortex law must be selected explicitly for each stage "
             "through an interactive terminal or each stage's 'vortex_law' configuration."
         )
+        run_record_path = output_directory / "turbine_run_record.json"
+        record = turbine_run_record(
+            design=design,
+            configuration_path=arguments.config,
+            output_directory=output_directory,
+            status=RunStatus.FAILED,
+            converged=None,
+            error=error,
+        )
+        write_run_record(run_record_path, record)
+        print(f"{error} Run record: {run_record_path}")
         return 2
+
     csv_path, json_path = write_turbine_reports(solution, output_directory)
+    geometry_passed = geometry_exports_succeeded(json_path)
+    report_warnings = turbine_report_warnings(json_path)
+    status = RunStatus.SUCCEEDED if solution.converged else RunStatus.NON_CONVERGED
+    run_record_path = output_directory / "turbine_run_record.json"
+    run_record = turbine_run_record(
+        design=design,
+        configuration_path=arguments.config,
+        output_directory=output_directory,
+        status=status,
+        converged=solution.converged,
+        solution=solution,
+        geometry_exports_succeeded=geometry_passed,
+        reported_warnings=report_warnings,
+    )
+    write_run_record(run_record_path, run_record)
+
     print_turbine_report(solution)
-    print(f"Run outputs: {csv_path} and {json_path}")
+    print(f"Run outputs: {csv_path}, {json_path}, and {run_record_path}")
     show_geometry_plots(solution)
-    if not geometry_exports_succeeded(json_path):
+    if not geometry_passed:
         print("One or more midspan geometry exports failed validation; see the geometry report")
         return 2
     if not solution.feasible:
