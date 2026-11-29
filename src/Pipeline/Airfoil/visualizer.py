@@ -62,7 +62,7 @@ DEFAULT_PRESSURE_SIDE = AirfoilSide(alpha=5.0, epsilon=2.0, alpha_chord_ratio=0.
                                     interior_points=(OffsetPoint(0.50, -0.08),))
 
 EDGE_SLIDERS = (
-    SliderSpec("le_radius", "LE points", "d", "LE", 0.15, 0.0, 0.3, 0.0025,
+    SliderSpec("le_radius", "LE points", "d", "LE", 0.1, 0.0, 0.3, 0.0025,
                (0.0, 0.05, 0.1, 0.15)),
     SliderSpec("te_diam", "TE circle diameter", "D", "TE", 0.03, 0.0, 0.1, 0.001,
                (0.0, 0.05, 0.1)),
