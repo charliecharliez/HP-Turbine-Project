@@ -19,7 +19,7 @@ if str(SRC) not in sys.path:
 
 from UI import jobs
 from UI.app import (
-    FIELDS, compare_runs, create_app, optimization_results, render_run,
+    FIELDS, compare_runs, create_app, design_results, optimization_results, render_run,
     selected_candidate_results, velocity_figure,
 )
 from Helpers.design_models import ProgressCallback
@@ -369,8 +369,19 @@ class ResultTests(unittest.TestCase):
             self.assertIn("Spanwise flow", rendered)
             self.assertIn("Airfoil geometry", rendered)
             self.assertIn("Stator geometry values", rendered)
+            self.assertIn("plot-card", rendered)
+            self.assertIn(
+                f"/ui-candidate-geometry/{run_id}/efficiency-1-1/stage_1_stator_geometry.png",
+                rendered,
+            )
             self.assertNotIn("Full stage results and loss breakdown", rendered)
+            self.assertNotIn("Run files", rendered)
             self.assertEqual(selected_candidate_results(str(uuid4()), click), [])
+            report_directory = directory / "candidates" / result["candidates"][0]["report_id"]
+            regular_rendered = str(design_results(run_id, report_directory))
+            self.assertIn("plot-card", regular_rendered)
+            self.assertIn(f"/ui-artifact/{run_id}/stage_1_stator_geometry.png", regular_rendered)
+            self.assertIn("Full stage results and loss breakdown", regular_rendered)
             client = create_app().server.test_client()
             response = client.get(f"/ui-candidate-geometry/{run_id}/efficiency-1-1/stage_1_stator_geometry.png")
             self.assertEqual(response.status_code, 200)
