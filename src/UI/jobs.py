@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import traceback
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +18,8 @@ SRC = Path(__file__).resolve().parents[1]
 ROOT = SRC.parent
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
+
+from Helpers.design_models import ProgressCallback
 
 RUNS = ROOT / "runs" / "ui"
 
@@ -220,7 +223,10 @@ def execute_cfd(directory: Path, solution: Any, geometry_passed: bool, options: 
     return {"cfd_status": "converged"}
 
 
-def execute_design(directory: Path, values: dict[str, Any], cfd: dict[str, Any] | None = None) -> dict[str, Any]:
+def execute_design(
+    directory: Path, values: dict[str, Any], cfd: dict[str, Any] | None = None,
+    progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
     from Helpers.design_models import RunStatus
     from Helpers.turbine_solver import solve_turbine
     from Runner.main import geometry_exports_succeeded
@@ -230,14 +236,23 @@ def execute_design(directory: Path, values: dict[str, Any], cfd: dict[str, Any] 
 
     design = validate_design(directory, values)
     configuration_path = directory / "design.json"
+    if progress is not None:
+        progress("Solving design stages", 0, len(design.stages))
+
+    def stage_complete(completed: int, total: int) -> None:
+        if progress is not None:
+            progress("Solving design stages", completed, total)
+
     try:
-        solution = solve_turbine(design)
+        solution = solve_turbine(design, on_stage_complete=stage_complete if progress is not None else None)
     except Exception as error:
         record = turbine_run_record(
             design, configuration_path, directory, RunStatus.FAILED, None, error=str(error)
         )
         write_run_record(directory / "turbine_run_record.json", record)
         raise
+    if progress is not None:
+        progress("Preparing design reports and geometry", None, None)
     _, report_path = write_turbine_reports(solution, directory)
     geometry_passed = geometry_exports_succeeded(report_path)
     status = RunStatus.SUCCEEDED if solution.converged else RunStatus.NON_CONVERGED
@@ -298,8 +313,15 @@ def candidate_summary(candidate: Any) -> dict[str, Any]:
     return data
 
 
-def execute_optimization(directory: Path, request: dict[str, Any]) -> dict[str, Any]:
-    from Helpers.design_optimizer import DesignSpace, optimize_turbine, pareto_frontier
+def execute_optimization(
+    directory: Path, request: dict[str, Any], progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
+    from Helpers.design_models import RunStatus
+    from Helpers.design_optimizer import DesignSpace, design_key, optimize_turbine, pareto_frontier
+    from Runner.main import geometry_exports_succeeded
+    from Runner.run_records import write_run_record
+    from Runner.turbine_reports import write_turbine_reports
+    from Runner.turbine_run_records import turbine_report_warnings, turbine_run_record
 
     design = validate_design(directory, request["design"])
     mode = request["mode"]
@@ -311,11 +333,42 @@ def execute_optimization(directory: Path, request: dict[str, Any]) -> dict[str, 
     space = DesignSpace(stage_count=len(design.stages), base_stage=design.stages[0])
     modes = ("efficiency", "power") if mode == "pareto" else (mode,)
     results = [
-        optimize_turbine(space, objective, seed=1, workers=1, max_generations=generations)
+        optimize_turbine(space, objective, seed=1, workers=1, max_generations=generations, progress=progress)
         for objective in modes
     ]
+    if progress is not None:
+        progress("Preparing optimization results", None, None)
     candidates = tuple(candidate for result in results for candidate in result.candidates)
     frontier = pareto_frontier(candidates) if mode == "pareto" else ()
+    candidate_records = []
+    for result in results:
+        solutions = {design_key(solution.design): solution for solution in result.verified}
+        report_directories: dict[tuple[float, ...], str] = {}
+        for candidate in result.candidates:
+            data = candidate_summary(candidate)
+            data["search_mode"] = result.mode
+            data["point_id"] = f"{result.mode}-{candidate.candidate_id}"
+            if data["status"] == "feasible" and data["verification"] == "verified" and data["converged"] is True:
+                if candidate.design is None:
+                    raise ValueError(f"Verified candidate {data['point_id']} has no design")
+                key = design_key(candidate.design)
+                solution = solutions.get(key)
+                if solution is None or not solution.converged or not solution.feasible:
+                    raise ValueError(f"Verified solution missing for candidate {data['point_id']}")
+                if key not in report_directories:
+                    report_id = data["point_id"]
+                    report_directory = directory / "candidates" / report_id
+                    _, report_path = write_turbine_reports(solution, report_directory)
+                    geometry_passed = geometry_exports_succeeded(report_path)
+                    record = turbine_run_record(
+                        solution.design, None, report_directory, RunStatus.SUCCEEDED, True,
+                        solution=solution, geometry_exports_succeeded=geometry_passed,
+                        reported_warnings=turbine_report_warnings(report_path),
+                    )
+                    write_run_record(report_directory / "turbine_run_record.json", record)
+                    report_directories[key] = report_id
+                data["report_id"] = report_directories[key]
+            candidate_records.append(data)
     payload = {
         "kind": "optimization",
         "mode": mode,
@@ -323,19 +376,22 @@ def execute_optimization(directory: Path, request: dict[str, Any]) -> dict[str, 
         "generations_limit": generations,
         "searches": [
             {"mode": item.mode, "generations": item.generations, "evaluations": item.evaluations,
+             "population_size": len(item.candidates),
              "message": str(item.message), "verification_errors": [
                  error for _, error in item.verification_errors
              ]}
             for item in results
         ],
-        "candidates": [candidate_summary(item) for item in candidates],
+        "candidates": candidate_records,
         "pareto": [candidate_summary(item) for item in frontier],
     }
     write_json(directory / "exploration.json", payload)
     return {"status": "completed"}
 
 
-def execute_sweep(directory: Path, request: dict[str, Any]) -> dict[str, Any]:
+def execute_sweep(
+    directory: Path, request: dict[str, Any], progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
     from Helpers.design_sweep import SweepGrid, design_key, run_sweep
     from Helpers.turbine_solver import TurbineDesign
     from Runner.turbine_run_records import turbine_input_snapshot
@@ -376,7 +432,9 @@ def execute_sweep(directory: Path, request: dict[str, Any]) -> dict[str, Any]:
         stator_exit_angles=grid_values["stator_exit_angles"],
         rotor_exit_angles=grid_values["rotor_exit_angles"],
     )
-    result = run_sweep(grid, stage)
+    result = run_sweep(grid, stage, progress=progress)
+    if progress is not None:
+        progress("Preparing sweep results", None, None)
     verified = {design_key(item.design.inputs): item for item in result.verified}
     failures = {design_key(item.inputs): error for item, error in result.verification_errors}
     candidates = []
@@ -423,20 +481,35 @@ def worker(run_id: str) -> None:
     status["status"] = "running"
     status["pid"] = os.getpid()
     write_json(directory / "status.json", status)
+    last_phase = ""
+    last_update = 0.0
+
+    def report_progress(phase: str, completed: int | None, total: int | None) -> None:
+        nonlocal last_phase, last_update
+        now = time.monotonic()
+        if phase == last_phase and completed != total and now - last_update < 1:
+            return
+        current = read_json(directory / "status.json")
+        current["progress"] = {"phase": phase, "completed": completed, "total": total}
+        write_json(directory / "status.json", current)
+        last_phase = phase
+        last_update = now
+
     try:
         kind = request["kind"]
         if kind == "design":
-            result = execute_design(directory, request["design"], request.get("cfd"))
+            result = execute_design(directory, request["design"], request.get("cfd"), progress=report_progress)
         elif kind == "optimization":
-            result = execute_optimization(directory, request)
+            result = execute_optimization(directory, request, progress=report_progress)
         elif kind == "sweep":
-            result = execute_sweep(directory, request)
+            result = execute_sweep(directory, request, progress=report_progress)
         else:
             raise ValueError(f"Unknown job kind: {kind}")
-        status.update(result)
     except Exception as error:
         traceback.print_exc()
-        status.update(status="failed", error=f"{type(error).__name__}: {error}")
+        result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+    status = read_json(directory / "status.json")
+    status.update(result)
     status["finished"] = datetime.now(timezone.utc).isoformat()
     write_json(directory / "status.json", status)
 

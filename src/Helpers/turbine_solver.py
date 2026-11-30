@@ -148,7 +148,8 @@ def stage_in_turbine(stage: StageDesign, inlet: StageInlet, exit_pressure: float
 
 
 def solve_stages_in_sequence(design: TurbineDesign, solve: Callable[[StageDesign], StageResult],
-                             meanline_of: Callable[[StageResult], MeanlineResult]) -> list[StageResult]:
+                             meanline_of: Callable[[StageResult], MeanlineResult],
+                             on_stage_complete: Callable[[int, int], None] | None = None) -> list[StageResult]:
     """Solve each stage from the previous stage's exit state down to its own exit pressure."""
     inlet = design.inlet
     results = []
@@ -159,6 +160,8 @@ def solve_stages_in_sequence(design: TurbineDesign, solve: Callable[[StageDesign
         result = solve(stage_in_turbine(stage, inlet, exit_pressure, stage_index))
         results.append(result)
         inlet = meanline_of(result).exit_state()
+        if on_stage_complete is not None:
+            on_stage_complete(stage_index, len(design.stages))
     return results
 
 
@@ -192,8 +195,12 @@ def turbine_performance(inlet: StageInlet, meanlines: Sequence[MeanlineResult],
     )
 
 
-def solve_turbine(design: TurbineDesign = TurbineDesign()) -> TurbineSolution:
-    stages = solve_stages_in_sequence(design, solve_stage, lambda solution: solution.final.meanline)
+def solve_turbine(
+    design: TurbineDesign = TurbineDesign(),
+    on_stage_complete: Callable[[int, int], None] | None = None,
+) -> TurbineSolution:
+    stages = solve_stages_in_sequence(design, solve_stage, lambda solution: solution.final.meanline,
+                                      on_stage_complete)
     performance = turbine_performance(design.inlet, [stage.final.meanline for stage in stages],
                                       [stage.efficiency.specific_work for stage in stages])
     return TurbineSolution(design, tuple(stages), performance)

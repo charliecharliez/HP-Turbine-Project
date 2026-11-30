@@ -16,6 +16,7 @@ from Pipeline.Airfoil.airfoil import estimated_airfoil_params, stagger_chart_cov
 from Pipeline.Losses.losses_solver import StageEfficiency, rotor_losses, stage_efficiency, stator_losses
 from Pipeline.Meanline.solve_meanline import Inputs, MeanlineResult, solve_meanline
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import solve_radial_equilibrium
+from Helpers.design_models import ProgressCallback
 from Helpers.design_space import ExitFlowLimits, VariableBounds
 from Helpers.stage_solver import (LOSS_TOLERANCE, MAX_PASSES, Constraint, StageDesign, inputs_with_losses, loss_change,
                           stage_constraints)
@@ -322,20 +323,34 @@ def optimize_turbine(
     seed: int = 1,
     workers: int = 1,
     max_generations: int = MAX_GENERATIONS,
+    progress: ProgressCallback | None = None,
 ) -> OptimizationResult:
     """Optimize one objective by differential evolution, then verify the best distinct designs."""
     if mode not in ("efficiency", "power"):
         raise ValueError("differential-evolution mode must be 'efficiency' or 'power'")
+    generation = 0
+
+    def report_generation(variables: np.ndarray, convergence: float) -> bool:
+        nonlocal generation
+        generation += 1
+        if progress is not None:
+            progress(f"{mode.title()} search generations (maximum)", generation, max_generations)
+        return False
+
+    if progress is not None:
+        progress(f"{mode.title()} search initial population", None, None)
     search = differential_evolution(
         penalized_objective, space.scipy_bounds(), args=(space, mode), seed=seed, workers=workers,
         updating="deferred", popsize=POPULATION_SIZE, maxiter=max_generations, tol=CONVERGENCE_TOLERANCE,
-        polish=False,
+        polish=False, callback=report_generation if progress is not None else None,
     )
 
     verified: list[TurbineSolution] = []
     verification_errors: list[tuple[TurbineDesign, str]] = []
     screened_efficiency: dict[tuple[float, ...], float] = {}
     candidates: list[OptimizerCandidate] = []
+    if progress is not None:
+        progress(f"{mode.title()} final population screening", 0, len(search.population))
     for index, variables in enumerate(search.population):
         try:
             design = space.decode(variables)
@@ -378,14 +393,20 @@ def optimize_turbine(
                 variables=tuple(float(value) for value in variables),
                 error=f"{type(error).__name__}: {error}",
             ))
-    for design, efficiency in best_distinct_designs(space, search.population, search.population_energies,
-                                                    CANDIDATES_TO_VERIFY):
+        if progress is not None:
+            progress(f"{mode.title()} final population screening", index + 1, len(search.population))
+    selected = best_distinct_designs(space, search.population, search.population_energies, CANDIDATES_TO_VERIFY)
+    if progress is not None:
+        progress(f"{mode.title()} candidate verification", 0, len(selected))
+    for count, (design, efficiency) in enumerate(selected, start=1):
         screened_efficiency[design_key(design)] = efficiency
         try:
             solution = solve_turbine(design)
             verified.append(solution)
         except MODEL_ERRORS as error:
             verification_errors.append((design, f"{type(error).__name__}: {error}"))
+        if progress is not None:
+            progress(f"{mode.title()} candidate verification", count, len(selected))
     candidates_by_key = {
         design_key(candidate.design): candidate
         for candidate in candidates
@@ -418,13 +439,13 @@ def optimize_turbine(
                 error=error,
             )
     candidates = [
-        candidates_by_key.get(design_key(candidate.design), candidate)
+        replace(
+            candidates_by_key[design_key(candidate.design)],
+            candidate_id=candidate.candidate_id,
+            variables=candidate.variables,
+        )
+        if candidate.design is not None else candidate
         for candidate in candidates
-        if candidate.design is not None
-    ] + [
-        candidate
-        for candidate in candidates
-        if candidate.design is None
     ]
     return OptimizationResult(
         space,

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 import math
@@ -24,6 +25,7 @@ JsonValue: TypeAlias = (
     | dict[str, "JsonValue"]
 )
 JsonObject: TypeAlias = dict[str, JsonValue]
+ProgressCallback: TypeAlias = Callable[[str, int | None, int | None], None]
 BAR_TO_PA = 100_000.0
 
 

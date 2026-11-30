@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -59,10 +60,10 @@ SWEEP_FIELDS = (
 )
 
 
-def number_field(identifier: str, label: str, value: float, step: float) -> html.Label:
+def number_field(identifier: str, label: str, value: float, step: float, *, starts_row: bool = False) -> html.Label:
     return html.Label(
         [html.Span(label), dcc.Input(id=identifier, type="number", value=value, step=step)],
-        className="field",
+        className="field stage-geometry-start" if starts_row else "field",
     )
 
 
@@ -72,7 +73,7 @@ def stage_fields(index: int) -> html.Section:
     return html.Section([
         html.H3(f"Stage {index}"),
         html.Div([
-            number_field(f"s{index}-{key}", label, value, step)
+            number_field(f"s{index}-{key}", label, value, step, starts_row=key == "stator_midspan_aspect_ratio")
             for key, label, value, step in regular
         ], className="field-grid"),
         html.Label([
@@ -183,6 +184,27 @@ def make_layout(editor: Any) -> html.Div:
                     html.Button("Run design", id="run-design", n_clicks=0, className="primary"),
                     html.Div(id="submit-message", role="status"),
                 ], className="actions"),
+                html.H3("Optimization"),
+                html.P(
+                    "Uses the current stage count, stage 1 vortex law and row geometry with "
+                    "the optimizer's existing search bounds. For two stages, stage 1 settings "
+                    "are the baseline for both rows; the optimizer varies the design variables. "
+                    "Even a small search can take substantial time."
+                ),
+                html.Div([
+                    html.Label([
+                        html.Span("Objective"),
+                        dcc.Dropdown(
+                            id="optimization-mode",
+                            options=[{"label": "Efficiency", "value": "efficiency"},
+                                     {"label": "Power", "value": "power"},
+                                     {"label": "Efficiency–power Pareto", "value": "pareto"}],
+                            value="efficiency", clearable=False,
+                        ),
+                    ], className="field"),
+                    number_field("generations", "Maximum generations", 10, 1),
+                ], className="field-grid"),
+                html.Button("Run optimization", id="run-optimization", n_clicks=0),
             ], className="panel"),
             html.Section([
                 html.Div([html.Span("02", className="step"), html.H2("Results")], className="section-title"),
@@ -194,7 +216,7 @@ def make_layout(editor: Any) -> html.Div:
             ], className="panel"),
             html.Section([
                 html.Details([
-                    html.Summary("Optional tools: sweep, optimization and airfoil editor"),
+                    html.Summary("Optional tools: sweep and airfoil editor"),
                     html.Div([
                         html.H3("Single-stage design sweep"),
                         html.P(
@@ -211,27 +233,6 @@ def make_layout(editor: Any) -> html.Div:
                             for key, label, value in SWEEP_FIELDS
                         ], className="field-grid"),
                         html.Button("Run sweep", id="run-sweep", n_clicks=0),
-                        html.H3("Optimization"),
-                        html.P(
-                            "Uses the current stage count, stage 1 vortex law and row geometry with "
-                            "the optimizer's existing search bounds. For two stages, stage 1 settings "
-                            "are the baseline for both rows; the optimizer varies the design variables. "
-                            "Even a small search can take substantial time."
-                        ),
-                        html.Div([
-                            html.Label([
-                                html.Span("Objective"),
-                                dcc.Dropdown(
-                                    id="optimization-mode",
-                                    options=[{"label": "Efficiency", "value": "efficiency"},
-                                             {"label": "Power", "value": "power"},
-                                             {"label": "Efficiency–power Pareto", "value": "pareto"}],
-                                    value="efficiency", clearable=False,
-                                ),
-                            ], className="field"),
-                            number_field("generations", "Maximum generations", 10, 1),
-                        ], className="field-grid"),
-                        html.Button("Run optimization", id="run-optimization", n_clicks=0),
                         html.H3("Airfoil editor"),
                         html.P("This independent editor explores airfoil shapes; it does not change the turbine design."),
                         editor,
@@ -377,7 +378,7 @@ def cfd_results(run_id: str, directory: Path) -> list[Any]:
     return content
 
 
-def design_results(run_id: str, directory: Path) -> list[Any]:
+def design_results(run_id: str, directory: Path, candidate_report_id: str | None = None) -> list[Any]:
     report_path = directory / "turbine_report.json"
     record_path = directory / "turbine_run_record.json"
     if not report_path.exists():
@@ -397,11 +398,6 @@ def design_results(run_id: str, directory: Path) -> list[Any]:
         ], className="metrics"),
         html.P(f"Converged: {report['converged']} · Feasible under checked constraints: {report['feasible']}"),
         html.Ul([html.Li(warning) for warning in record.get("warnings", [])], className="warnings"),
-        html.Details([
-            html.Summary("Inputs and assumptions"),
-            html.Pre(json.dumps({"inputs": record.get("input_snapshot"),
-                                 "assumptions": record.get("assumptions", [])}, indent=2)),
-        ]),
         html.H3("Checked constraints"),
         table(["Scope", "Constraint", "Value", "Limit", "Passed"], [
             [item["scope"], item["name"], item["value"], item["limit"], item["satisfied"]]
@@ -413,6 +409,35 @@ def design_results(run_id: str, directory: Path) -> list[Any]:
             "The run record is unavailable; inputs, assumptions and warnings may be incomplete.",
             className="error",
         ))
+    if candidate_report_id is None:
+        content.insert(3, html.Details([
+            html.Summary("Inputs and assumptions"),
+            html.Pre(json.dumps({"inputs": record.get("input_snapshot"),
+                                 "assumptions": record.get("assumptions", [])}, indent=2)),
+        ]))
+    else:
+        inputs = record.get("input_snapshot", {})
+        input_rows = [
+            [f"Stage {stage['stage_index']}", key.replace("_", " "), value]
+            for stage in inputs.get("stages", [])
+            for key, value in stage.items()
+            if key not in ("stage_index", "exit_flow_limits")
+        ]
+        input_rows.extend([
+            ["Turbine", "pressure ratio", inputs.get("turbine_pressure_ratio")],
+            ["Turbine", "expansion shares", inputs.get("expansion_shares")],
+        ])
+        content[3:3] = [
+            html.H3("Design inputs"),
+            table(["Scope", "Input", "Value"], input_rows),
+            html.H4("Assumptions"),
+            html.Ul([html.Li(item) for item in record.get("assumptions", [])]),
+        ]
+        if record.get("result", {}).get("geometry_exports_succeeded") is False:
+            content.insert(3, html.P(
+                "Some blade geometry failed validation; CFD geometry export may be unavailable.",
+                className="error",
+            ))
     for stage in report["stages"]:
         index = stage["stage_index"]
         span_rows = []
@@ -454,64 +479,126 @@ def design_results(run_id: str, directory: Path) -> list[Any]:
             html.H4("Airfoil geometry"),
         ])
         for kind in ("stator", "rotor"):
+            if candidate_report_id is not None:
+                row = stage[f"{kind}_row"]
+                row_keys = (
+                    "blade_count", "height_m", "midspan_chord_m", "midspan_axial_chord_m",
+                    "target_midspan_aspect_ratio", "target_zweifel", "actual_midspan_pitch_m",
+                    "actual_midspan_pitch_chord",
+                )
+                section_keys = (
+                    "radius_m", "axial_chord_m", "pitch_m", "inlet_flow_angle_deg", "inlet_metal_angle_deg",
+                    "exit_flow_angle_deg", "exit_metal_angle_deg", "stagger_deg", "throat_m",
+                    "trailing_edge_thickness_m",
+                )
+                content.extend([
+                    html.H5(f"{kind.title()} geometry values"),
+                    table(["Quantity", "Value"], [[key.replace("_", " "), row[key]] for key in row_keys]),
+                    table(["Section", *[key.replace("_", " ") for key in section_keys], "Geometry passed"], [
+                        [location.title(), *[row["sections"][location][key] for key in section_keys],
+                         row["sections"][location]["geometry_validation"]["passed"]]
+                        for location in ("hub", "midspan", "tip")
+                    ]),
+                ])
             filename = f"stage_{index}_{kind}_geometry.png"
             if (directory / filename).is_file():
+                image_url = (
+                    f"/ui-artifact/{run_id}/{filename}" if candidate_report_id is None else
+                    f"/ui-candidate-geometry/{run_id}/{candidate_report_id}/{filename}"
+                )
                 content.append(html.Div([
                     html.H5(kind.title()),
-                    html.Img(src=f"/ui-artifact/{run_id}/{filename}",
+                    html.Img(src=image_url,
                              alt=f"Stage {index} {kind} hub, midspan and tip airfoils"),
                 ], className="geometry"))
             else:
                 content.append(html.P(f"Stage {index} {kind} geometry plot is unavailable."))
-        content.append(html.Details([
-            html.Summary("Full stage results and loss breakdown"),
-            html.Pre(json.dumps(stage, indent=2)),
-        ]))
-    content.extend(cfd_results(run_id, directory))
-    content.extend([html.H3("Run files"), artifact_links(run_id, directory)])
+        if candidate_report_id is None:
+            content.append(html.Details([
+                html.Summary("Full stage results and loss breakdown"),
+                html.Pre(json.dumps(stage, indent=2)),
+            ]))
+    if candidate_report_id is None:
+        content.extend(cfd_results(run_id, directory))
+        content.extend([html.H3("Run files"), artifact_links(run_id, directory)])
     return content
 
 
-def exploration_results(directory: Path) -> list[Any]:
+def eligible_candidate(candidate: dict[str, Any]) -> bool:
+    return (
+        candidate.get("status") == "feasible"
+        and candidate.get("verification") == "verified"
+        and candidate.get("converged") is True
+        and all(
+            isinstance(candidate.get(key), (int, float))
+            and not isinstance(candidate.get(key), bool)
+            and math.isfinite(candidate[key])
+            for key in ("efficiency", "power_w")
+        )
+    )
+
+
+def optimization_results(run_id: str, data: dict[str, Any]) -> list[Any]:
+    candidates = [item for item in data["candidates"] if eligible_candidate(item)]
+    positions: dict[tuple[float, float], list[dict[str, Any]]] = {}
+    for candidate in candidates:
+        positions.setdefault((candidate["power_w"], candidate["efficiency"]), []).append(candidate)
+    groups = list(positions.values())
+    figure = go.Figure(go.Scatter(
+        x=[group[0]["power_w"] for group in groups],
+        y=[group[0]["efficiency"] for group in groups],
+        text=[", ".join(item.get("point_id", item["candidate_id"]) for item in group) for group in groups],
+        customdata=[[run_id, group[0].get("point_id")] for group in groups],
+        mode="markers+text",
+        textposition="top center",
+        hovertemplate="%{text}<br>Power: %{x:.4g} W<br>Efficiency: %{y:.4g}<extra></extra>",
+    ))
+    figure.update_layout(title="Verified feasible candidates",
+                         xaxis_title="Power (W)", yaxis_title="Total-to-static efficiency")
+    searches = data.get("searches", [])
+    counts = [item.get("population_size") for item in searches]
+    population = sum(counts) if counts and all(isinstance(count, int) for count in counts) else len(data["candidates"])
+    content: list[Any] = [
+        dcc.Graph(id="optimization-plot", figure=figure, config={"displaylogo": False}),
+        html.P(f"Final population size: {population}"),
+    ]
+    if len(searches) > 1 and all(isinstance(count, int) for count in counts):
+        content.append(html.P(" · ".join(
+            f"{search['mode'].title()}: {count}" for search, count in zip(searches, counts)
+        )))
+    if not candidates:
+        content.append(html.P("No feasible, verified, converged candidates are available."))
+    else:
+        content.append(html.P("Select a point to view its design report and blade geometry."))
+    content.extend([
+        html.Div(id="optimization-candidate-report"),
+        html.Details([html.Summary("Candidate details and search information"),
+                      html.Pre(json.dumps(data, indent=2))]),
+    ])
+    return content
+
+
+def exploration_results(run_id: str, directory: Path) -> list[Any]:
     path = directory / "exploration.json"
     if not path.exists():
         return [html.P("No exploration results are available.")]
     data = read_json(path)
     candidates = data["candidates"]
-    if data["kind"] == "sweep":
-        rows = [[item["shaft_speed_rpm"], item["radius_2_m"], item["radius_3_m"],
+    if data["kind"] == "optimization":
+        return optimization_results(run_id, data)
+    rows = [[item["shaft_speed_rpm"], item["radius_2_m"], item["radius_3_m"],
                  item["reaction"], item["stator_exit_angle_deg"], item["rotor_exit_angle_deg"],
                  item["screened_efficiency"], item["screened_feasible"],
                  item["verification"], item["verified_converged"], item["verified_feasible"],
                  item["verified_efficiency"], item["screening_error"] or item["verification_error"]]
                 for item in candidates]
-        result = table(["Shaft speed (rpm)", "Stator radius (m)", "Rotor radius (m)", "Reaction",
+    result = table(["Shaft speed (rpm)", "Stator radius (m)", "Rotor radius (m)", "Reaction",
                         "Stator angle (deg)", "Rotor angle (deg)", "Screened efficiency", "Screened feasible", "Verification",
                         "Converged", "Verified feasible", "Verified efficiency", "Error"], rows)
-    else:
-        rows = [[item["candidate_id"], item["stage_count"], item["status"], item["verification"],
-                 item["converged"], item["efficiency"], item["power_w"], item["error"]]
-                for item in candidates]
-        result = table(["Candidate", "Stages", "Status", "Provenance", "Converged",
-                        "Efficiency", "Power (W)", "Error"], rows)
     content: list[Any] = [
         html.P("Screened candidates are estimates; only verified candidates have completed the full solver loop."),
-        html.P(f"Pareto frontier: {len(data.get('pareto', []))} candidates." if data["kind"] == "optimization"
-               and data.get("mode") == "pareto" else ""),
         result,
     ]
-    if data["kind"] == "optimization" and data.get("mode") == "pareto":
-        frontier = data["pareto"]
-        figure = go.Figure(go.Scatter(
-            x=[item["power_w"] for item in frontier],
-            y=[item["efficiency"] for item in frontier],
-            text=[f"{item['candidate_id']} · {item['verification']}" for item in frontier],
-            mode="markers+lines",
-            hovertemplate="%{text}<br>Power: %{x:.4g} W<br>Efficiency: %{y:.4g}<extra></extra>",
-        ))
-        figure.update_layout(title="Efficiency–power Pareto frontier",
-                             xaxis_title="Power (W)", yaxis_title="Total-to-static efficiency")
-        content.append(dcc.Graph(figure=figure, config={"displaylogo": False}))
     content.extend([
         html.H4("Candidate details"),
         html.Div([
@@ -526,6 +613,81 @@ def exploration_results(directory: Path) -> list[Any]:
                       html.Pre(json.dumps(data, indent=2))]),
     ])
     return content
+
+
+def candidate_report_directory(directory: Path, data: dict[str, Any], report_id: str) -> Path:
+    if not re.fullmatch(r"(efficiency|power)-[12]-[1-9][0-9]*", report_id):
+        raise ValueError("Invalid candidate report identifier")
+    if not any(item.get("report_id") == report_id and eligible_candidate(item) for item in data["candidates"]):
+        raise ValueError("Candidate report is not available in this optimization run")
+    root = (directory / "candidates").resolve()
+    report_directory = (root / report_id).resolve()
+    if root.parent != directory.resolve() or report_directory.parent != root:
+        raise ValueError("Invalid candidate report location")
+    return report_directory
+
+
+def selected_candidate_results(run_id: str | None, click_data: Any) -> list[Any]:
+    if not run_id or not isinstance(click_data, dict):
+        return []
+    try:
+        points = click_data["points"]
+        customdata = points[0]["customdata"]
+        if not isinstance(customdata, list) or len(customdata) != 2 or customdata[0] != run_id:
+            return []
+        point_id = customdata[1]
+        if not isinstance(point_id, str):
+            return [html.P("This saved optimization has no candidate report. Run optimization again.")]
+        directory = run_directory(run_id)
+        data = read_json(directory / "exploration.json")
+        selected = next(
+            (item for item in data["candidates"] if item.get("point_id") == point_id and eligible_candidate(item)),
+            None,
+        )
+        if selected is None:
+            raise ValueError("The selected candidate is not available")
+        matching = [
+            item for item in data["candidates"]
+            if eligible_candidate(item)
+            and item["power_w"] == selected["power_w"] and item["efficiency"] == selected["efficiency"]
+        ]
+        content: list[Any] = []
+        for item in matching:
+            report_id = item.get("report_id")
+            if not isinstance(report_id, str):
+                content.append(html.P(f"Candidate {item['point_id']} has no saved report.", className="error"))
+                continue
+            report_directory = candidate_report_directory(directory, data, report_id)
+            content.append(html.H3(f"Candidate {item['point_id']}"))
+            content.extend(design_results(run_id, report_directory, report_id))
+        return content
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+        return [html.P(f"Unable to load candidate report: {error}", className="error")]
+
+
+def progress_view(progress: Any) -> html.Div:
+    if progress is None:
+        progress = {"phase": "Preparing calculation", "completed": None, "total": None}
+    if not isinstance(progress, dict) or not isinstance(progress.get("phase"), str):
+        raise ValueError("Invalid run progress")
+    phase = progress["phase"]
+    completed = progress.get("completed")
+    total = progress.get("total")
+    bar: Any
+    if completed is None and total is None:
+        label = phase
+        bar = html.Progress(max=1, **{"aria-label": label})
+    elif (
+        isinstance(completed, int) and not isinstance(completed, bool)
+        and isinstance(total, int) and not isinstance(total, bool)
+        and 0 <= completed <= total
+    ):
+        label = f"{phase}: {completed} of {total}"
+        bar = (html.Progress(value=completed, max=total, **{"aria-label": label})
+               if total else html.Progress(max=1, **{"aria-label": label}))
+    else:
+        raise ValueError("Invalid run progress counts")
+    return html.Div([html.P(label), bar], className="job-progress", role="status", **{"aria-live": "polite"})
 
 
 def render_run(run_id: str | None) -> Any:
@@ -545,12 +707,13 @@ def render_run(run_id: str | None) -> Any:
         if status["status"] in ("queued", "running") and status.get("phase") == "cfd":
             content.append(html.P("The design is solved; midspan CFD is running in a background process."))
         elif status["status"] in ("queued", "running"):
+            content.append(progress_view(status.get("progress")))
             content.append(html.P("Calculation is running in a background process."))
         elif status["kind"] == "design":
             content.extend(design_results(run_id, directory))
         else:
-            content.extend(exploration_results(directory))
-        if status["status"] not in ("queued", "running"):
+            content.extend(exploration_results(run_id, directory))
+        if status["status"] not in ("queued", "running") and status["kind"] != "optimization":
             content.extend([html.H4("Available files"), artifact_links(run_id, directory)])
         return content
     except (OSError, ValueError, KeyError, TypeError) as error:
@@ -583,7 +746,7 @@ def compare_runs(first: str | None, second: str | None) -> Any:
 
 
 def create_app() -> Dash:
-    editor = build_airfoil_app().layout
+    editor = build_airfoil_app(embedded=True).layout
     app = Dash(__name__, title="HP turbine design", assets_folder=str(Path(__file__).parent / "assets"))
     app.layout = make_layout(editor)
 
@@ -609,6 +772,21 @@ def create_app() -> Dash:
             if (folder / filename).is_file():
                 return send_from_directory(folder, filename)
         abort(404)
+
+    @app.server.get("/ui-candidate-geometry/<run_id>/<report_id>/<filename>")
+    def candidate_geometry(run_id: str, report_id: str, filename: str) -> Any:
+        if not re.fullmatch(r"stage_[12]_(stator|rotor)_geometry\.png", filename):
+            abort(404)
+        try:
+            directory = run_directory(run_id)
+            data = read_json(directory / "exploration.json")
+            report_directory = candidate_report_directory(directory, data, report_id)
+            image = (report_directory / filename).resolve()
+            if image.parent != report_directory or not image.is_file():
+                abort(404)
+        except (OSError, ValueError, KeyError, TypeError):
+            abort(404)
+        return send_from_directory(report_directory, filename)
 
     @app.callback(
         Output("stage-2", "style"), Output("share-field", "style"),
@@ -692,6 +870,13 @@ def create_app() -> Dash:
         if displayed == current:
             return no_update, no_update
         return render_run(run_id), current
+
+    @app.callback(
+        Output("optimization-candidate-report", "children"),
+        Input("optimization-plot", "clickData"), Input("run-selector", "value"),
+    )
+    def update_candidate_report(click_data: Any, run_id: str | None) -> list[Any]:
+        return selected_candidate_results(run_id, click_data)
 
     @app.callback(Output("comparison", "children"), Input("compare-a", "value"), Input("compare-b", "value"))
     def update_comparison(first: str | None, second: str | None) -> Any:

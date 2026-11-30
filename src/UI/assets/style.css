@@ -26,6 +26,7 @@ body { margin: 0; }
 .notice { background: #eaf5f3; border-left: 4px solid #198b7e; padding: 14px 16px; margin-bottom: 20px; }
 .notice p { margin: 6px 0 0; line-height: 1.5; }
 .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.stage-geometry-start { grid-column-start: 1; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; margin-bottom: 14px; }
 .field input { width: 100%; padding: 9px 10px; border: 1px solid #bbc9d0; border-radius: 4px; font: inherit; }
 .stage { border-top: 1px solid #dce4e7; margin-top: 10px; padding-top: 5px; }
@@ -38,6 +39,8 @@ button.primary { background: #0f756d; color: white; }
 .error { color: #ae3030; }
 .success { color: #08725f; }
 .run-status { padding: 10px 12px; background: #edf4f6; font-weight: 700; }
+.job-progress p { margin: 12px 0 6px; }
+.job-progress progress { display: block; width: 100%; max-width: 640px; height: 16px; accent-color: #0c7d72; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 18px; }
 .metric { background: #f3f7f8; padding: 14px; display: grid; gap: 8px; }
 .metric span { font-size: 12px; color: #526a76; }

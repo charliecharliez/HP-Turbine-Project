@@ -114,7 +114,7 @@ _ERROR_STYLE = {"fontSize": "13px", "color": _INK, "lineHeight": 1.45, "margin":
 
 
 # ===================================================================== layout
-def build_app() -> Dash:
+def build_app(embedded: bool = False) -> Dash:
     app = Dash(__name__, title="Airfoil construction")
     description = ("Each side is a Bezier curve from the camber LE to a TE apex shared by both "
                    "sides, beyond the camber TE along β₂. Its other control points sit on camber "
@@ -126,6 +126,13 @@ def build_app() -> Dash:
         _slider_section("Suction side", SUCTION_SIDE_SLIDERS),
         _slider_section("Pressure side", PRESSURE_SIDE_SLIDERS),
     ], style=_SIDE_COLUMNS_STYLE)
+    controls_style = _CONTROLS_STYLE
+    graph_style = _GRAPH_STYLE
+    page_style = _PAGE_STYLE
+    if embedded:
+        controls_style = {**_CONTROLS_STYLE, "flex": "0 0 400px", "minWidth": "400px"}
+        graph_style = {**_GRAPH_STYLE, "flex": "1 0 500px", "minWidth": "500px"}
+        page_style = {**_PAGE_STYLE, "flexWrap": "nowrap", "overflowX": "auto"}
     controls = html.Div([
         html.H2("Airfoil", style=_HEADING_STYLE),
         html.P(description, style=_NOTE_STYLE),
@@ -133,10 +140,11 @@ def build_app() -> Dash:
         _slider_section("Leading and trailing edges, shared by both sides", EDGE_SLIDERS),
         side_columns,
         html.Div(id="airfoil-readout"),
-    ], style=_CONTROLS_STYLE)
+    ], style=controls_style)
     graph = dcc.Graph(id="airfoil-figure", style={"height": "88vh"},
-                      config={"displaylogo": False})
-    app.layout = html.Div([controls, html.Div(graph, style=_GRAPH_STYLE)], style=_PAGE_STYLE)
+                      config={"displaylogo": False}, responsive=True if embedded else "auto")
+    app.layout = html.Div([controls, html.Div(graph, style=graph_style)],
+                          className="airfoil-editor", style=page_style)
     return app
 
 

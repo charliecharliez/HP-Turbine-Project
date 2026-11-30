@@ -6,8 +6,10 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -16,7 +18,25 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from UI import jobs
-from UI.app import FIELDS, compare_runs, create_app, render_run, velocity_figure
+from UI.app import (
+    FIELDS, compare_runs, create_app, optimization_results, render_run,
+    selected_candidate_results, velocity_figure,
+)
+from Helpers.design_models import ProgressCallback
+
+
+def find_component(node: object, key: str, value: str) -> dict | None:
+    if isinstance(node, dict):
+        props = node.get("props", {})
+        if props.get(key) == value:
+            return node
+        return find_component(props.get("children"), key, value)
+    if isinstance(node, list):
+        for child in node:
+            found = find_component(child, key, value)
+            if found is not None:
+                return found
+    return None
 
 
 def sample_design(stage_count: int = 1) -> dict:
@@ -32,6 +52,17 @@ def sample_design(stage_count: int = 1) -> dict:
 
 
 class DesignInputTests(unittest.TestCase):
+    def test_aspect_ratio_starts_new_row_for_each_stage(self) -> None:
+        layout = create_app().server.test_client().get("/_dash-layout").get_json()
+        for index in (1, 2):
+            stage = find_component(layout, "id", f"stage-{index}")
+            grid = stage["props"]["children"][1]
+            fields = grid["props"]["children"]
+            self.assertEqual(len(fields), 9)
+            self.assertEqual(fields[5]["props"]["className"], "field stage-geometry-start")
+            self.assertIsNotNone(find_component(fields[5], "id", f"s{index}-stator_midspan_aspect_ratio"))
+            self.assertIsNotNone(find_component(fields[6], "id", f"s{index}-rotor_midspan_aspect_ratio"))
+
     def test_two_stage_design_uses_one_shaft_speed_and_expansion_shares(self) -> None:
         configuration = jobs.design_configuration(sample_design(2))
         self.assertEqual(configuration["expansion_shares"], [0.4, 0.6])
@@ -55,6 +86,47 @@ class DesignInputTests(unittest.TestCase):
 
 
 class JobTests(unittest.TestCase):
+    def test_worker_preserves_progress_and_cfd_phase(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            directory = jobs.run_directory(run_id)
+            directory.mkdir()
+            jobs.write_json(directory / "request.json", {"kind": "design", "design": sample_design()})
+            jobs.write_json(directory / "status.json", {"id": run_id, "kind": "design", "status": "queued"})
+
+            def execute(directory: Path, values: dict, cfd: object, progress: ProgressCallback) -> dict:
+                progress("Solving design stages", 1, 2)
+                self.assertEqual(jobs.read_json(directory / "status.json")["progress"]["completed"], 1)
+                jobs.mark_phase(directory, "cfd")
+                return {"status": "completed", "cfd_status": "converged"}
+
+            with patch.object(jobs, "execute_design", side_effect=execute):
+                jobs.worker(run_id)
+            status = jobs.read_json(directory / "status.json")
+            self.assertEqual(status["phase"], "cfd")
+            self.assertEqual(status["progress"]["completed"], 1)
+            self.assertEqual(status["status"], "completed")
+
+    def test_failure_retains_latest_progress(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            directory = jobs.run_directory(run_id)
+            directory.mkdir()
+            jobs.write_json(directory / "request.json", {"kind": "sweep", "design": sample_design()})
+            jobs.write_json(directory / "status.json", {"id": run_id, "kind": "sweep", "status": "queued"})
+
+            def execute(directory: Path, request: dict, progress: ProgressCallback) -> dict:
+                progress("Screening sweep candidates", 1, 2)
+                raise ValueError("Screening failed")
+
+            with patch.object(jobs, "execute_sweep", side_effect=execute), redirect_stderr(io.StringIO()):
+                jobs.worker(run_id)
+            status = jobs.read_json(directory / "status.json")
+            self.assertEqual(status["progress"]["completed"], 1)
+            self.assertEqual(status["status"], "failed")
+            self.assertIn("Screening failed", status["error"])
+            self.assertNotIn("Progress(", str(render_run(run_id)))
+
     def test_failure_is_persisted_and_visible(self) -> None:
         with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
             run_id = str(uuid4())
@@ -84,12 +156,15 @@ class JobTests(unittest.TestCase):
     def test_worker_exit_without_result_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
-            jobs.write_json(directory / "status.json", {"status": "running"})
+            jobs.write_json(directory / "status.json", {
+                "status": "running", "progress": {"phase": "Screening", "completed": 1, "total": 2},
+            })
             process = SimpleNamespace(wait=lambda: 7)
             jobs.watch_worker(process, directory)
             status = jobs.read_json(directory / "status.json")
             self.assertEqual(status["status"], "failed")
             self.assertIn("code 7", status["error"])
+            self.assertEqual(status["progress"]["completed"], 1)
 
     def test_rejects_noncanonical_run_identifiers(self) -> None:
         with self.assertRaises(ValueError):
@@ -97,6 +172,29 @@ class JobTests(unittest.TestCase):
 
 
 class ResultTests(unittest.TestCase):
+    def test_progress_is_shown_for_selected_calculation_but_not_cfd(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            directory = jobs.run_directory(run_id)
+            directory.mkdir()
+            status = {"id": run_id, "kind": "sweep", "status": "running"}
+            jobs.write_json(directory / "status.json", status)
+            self.assertIn("Preparing calculation", str(render_run(run_id)))
+            status["progress"] = {"phase": "Screening sweep candidates", "completed": 2, "total": 5}
+            jobs.write_json(directory / "status.json", status)
+            rendered = str(render_run(run_id))
+            self.assertIn("Screening sweep candidates: 2 of 5", rendered)
+            self.assertIn("Progress(", rendered)
+            status["phase"] = "cfd"
+            jobs.write_json(directory / "status.json", status)
+            rendered = str(render_run(run_id))
+            self.assertIn("midspan CFD is running", rendered)
+            self.assertNotIn("Progress(", rendered)
+            status.pop("phase")
+            status["progress"]["completed"] = 6
+            jobs.write_json(directory / "status.json", status)
+            self.assertIn("Invalid run progress counts", str(render_run(run_id)))
+
     def test_triangles_use_selected_report_velocity_components(self) -> None:
         triangle = {"absolute_axial_velocity_m_s": 200, "absolute_tangential_velocity_m_s": 500,
                     "relative_tangential_velocity_m_s": 100}
@@ -131,6 +229,59 @@ class ResultTests(unittest.TestCase):
         self.assertEqual(client.get("/ui-artifact/not-a-uuid/request.json").status_code, 404)
         layout = json.loads(client.get("/_dash-layout").data)
         self.assertIn("Run design", json.dumps(layout))
+        main = find_component(layout, "className", "workspace")
+        design_panel = main["props"]["children"][0]["props"]["children"]
+        run_actions = next(i for i, item in enumerate(design_panel)
+                           if item.get("props", {}).get("className") == "actions")
+        self.assertEqual(design_panel[run_actions + 1]["props"]["children"], "Optimization")
+        self.assertIsNotNone(find_component(design_panel, "id", "run-optimization"))
+
+    def test_optimization_plot_filters_candidates_and_counts_population(self) -> None:
+        def candidate(identifier: str, **changes: Any) -> dict:
+            value = {"candidate_id": identifier, "point_id": identifier, "status": "feasible",
+                     "verification": "verified", "converged": True, "power_w": 100.0,
+                     "efficiency": 0.8}
+            value.update(changes)
+            return value
+
+        data = {"kind": "optimization", "candidates": [
+            candidate("efficiency-1-1"), candidate("power-1-1"),
+            candidate("screened", verification="screened"),
+            candidate("infeasible", status="infeasible"),
+            candidate("not-converged", converged=False),
+            candidate("nan", efficiency=float("nan")),
+        ], "searches": [{"mode": "efficiency", "population_size": 3},
+                         {"mode": "power", "population_size": 3}]}
+        result = optimization_results("run", data)
+        figure = result[0].figure
+        self.assertEqual(list(figure.data[0].x), [100.0])
+        self.assertEqual(list(figure.data[0].text), ["efficiency-1-1, power-1-1"])
+        self.assertIn("Final population size: 6", str(result))
+        self.assertIn("Efficiency: 3", str(result))
+        self.assertNotIn("Table(", str(result))
+        self.assertEqual(sum(type(item).__name__ == "Details" for item in result), 1)
+        data["candidates"] = [candidate("not-verified", verification="screened")]
+        self.assertIn("No feasible, verified, converged", str(optimization_results("run", data)))
+
+    def test_embedded_airfoil_editor_keeps_graph_next_to_controls(self) -> None:
+        from Pipeline.Airfoil.visualizer import build_app
+
+        embedded = create_app().server.test_client().get("/_dash-layout").get_json()
+        standalone = build_app().server.test_client().get("/_dash-layout").get_json()
+        editor = find_component(embedded, "className", "airfoil-editor")
+        self.assertIsNotNone(editor)
+        props = editor["props"]
+        controls, graph_container = props["children"]
+        self.assertEqual(props["style"]["flexWrap"], "nowrap")
+        self.assertEqual(props["style"]["overflowX"], "auto")
+        self.assertIsNotNone(find_component(controls, "id", "inlet_metal_angle"))
+        self.assertIsNotNone(find_component(controls, "id", "airfoil-readout"))
+        graph = find_component(graph_container, "id", "airfoil-figure")
+        self.assertIsNotNone(graph)
+        self.assertTrue(graph["props"]["responsive"])
+        self.assertEqual(standalone["props"]["style"]["flexWrap"], "wrap")
+        self.assertIsNotNone(find_component(standalone, "id", "airfoil-figure"))
+        self.assertIsNotNone(find_component(standalone, "id", "inlet_metal_angle"))
 
     def test_sweep_persists_candidate_inputs_and_verification(self) -> None:
         from Helpers.stage_solver import Constraint
@@ -163,31 +314,198 @@ class ResultTests(unittest.TestCase):
     def test_pareto_search_retains_verified_candidate_details(self) -> None:
         from Helpers.design_optimizer import CandidateStatus, OptimizerCandidate
         from Helpers.stage_solver import Constraint
+        from Helpers.turbine_solver import solve_turbine
 
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            directory = jobs.run_directory(run_id)
+            directory.mkdir()
             design = jobs.validate_design(directory, sample_design())
+            solution = solve_turbine(design)
+            self.assertTrue(solution.feasible)
             candidate = OptimizerCandidate(
                 candidate_id="1-1", stage_count=1, status=CandidateStatus.FEASIBLE,
-                efficiency=0.8, power_w=1000, design=design, variables=(1.0,),
+                efficiency=solution.performance.total_to_static, power_w=solution.performance.power_w,
+                design=design, variables=(1.0,),
                 constraints=(Constraint("speed", 400, 500),), converged=True,
             )
 
-            def search(space: object, mode: str, **kwargs: object) -> SimpleNamespace:
+            updates = []
+
+            def search(space: object, mode: str, **kwargs: Any) -> SimpleNamespace:
+                kwargs["progress"](f"{mode.title()} search generations (maximum)", 1, 10)
+                population = (candidate, replace(candidate, candidate_id="1-2")) if mode == "efficiency" else (candidate,)
                 return SimpleNamespace(
                     mode=mode, generations=1, evaluations=2, message="test",
-                    verification_errors=(), candidates=(candidate,),
+                    verification_errors=(), candidates=population, verified=(solution,),
                 )
 
             request = {"design": sample_design(), "mode": "pareto", "generations": 1}
             with patch("Helpers.design_optimizer.optimize_turbine", side_effect=search), \
                     patch("Helpers.design_optimizer.pareto_frontier", return_value=(candidate,)):
-                jobs.execute_optimization(directory, request)
+                jobs.execute_optimization(directory, request, progress=lambda *update: updates.append(update))
+            self.assertEqual([update[0] for update in updates], [
+                "Efficiency search generations (maximum)", "Power search generations (maximum)",
+                "Preparing optimization results",
+            ])
             result = jobs.read_json(directory / "exploration.json")
             self.assertEqual({item["mode"] for item in result["searches"]}, {"efficiency", "power"})
             self.assertEqual(result["pareto"][0]["verification"], "verified")
             self.assertTrue(result["pareto"][0]["constraints"][0]["passed"])
             self.assertEqual(result["pareto"][0]["design"]["stages"][0]["vortex_law"], "free_vortex")
+            self.assertEqual([item["point_id"] for item in result["candidates"]],
+                             ["efficiency-1-1", "efficiency-1-2", "power-1-1"])
+            self.assertEqual([item["population_size"] for item in result["searches"]], [2, 1])
+            self.assertEqual(result["candidates"][0]["report_id"], result["candidates"][1]["report_id"])
+            for item in result["candidates"]:
+                report_directory = directory / "candidates" / item["report_id"]
+                self.assertTrue((report_directory / "turbine_report.json").is_file())
+                self.assertTrue((report_directory / "stage_1_stator_geometry.png").is_file())
+            click = {"points": [{"customdata": [run_id, "efficiency-1-1"]}]}
+            rendered = str(selected_candidate_results(run_id, click))
+            self.assertIn("Candidate efficiency-1-1", rendered)
+            self.assertIn("Candidate efficiency-1-2", rendered)
+            self.assertIn("Candidate power-1-1", rendered)
+            self.assertIn("Spanwise flow", rendered)
+            self.assertIn("Airfoil geometry", rendered)
+            self.assertIn("Stator geometry values", rendered)
+            self.assertNotIn("Full stage results and loss breakdown", rendered)
+            self.assertEqual(selected_candidate_results(str(uuid4()), click), [])
+            client = create_app().server.test_client()
+            response = client.get(f"/ui-candidate-geometry/{run_id}/efficiency-1-1/stage_1_stator_geometry.png")
+            self.assertEqual(response.status_code, 200)
+            response.close()
+            self.assertEqual(client.get(
+                f"/ui-candidate-geometry/{run_id}/efficiency-1-2/stage_1_stator_geometry.png"
+            ).status_code, 404)
+            self.assertEqual(client.get(
+                f"/ui-candidate-geometry/{run_id}/efficiency-1-1/turbine_report.json"
+            ).status_code, 404)
+            callback = client.post("/_dash-update-component", json={
+                "output": "optimization-candidate-report.children",
+                "outputs": {"id": "optimization-candidate-report", "property": "children"},
+                "inputs": [{"id": "optimization-plot", "property": "clickData", "value": click},
+                           {"id": "run-selector", "property": "value", "value": run_id}],
+                "state": [], "changedPropIds": ["optimization-plot.clickData"],
+            })
+            self.assertEqual(callback.status_code, 200)
+            self.assertIn("Candidate efficiency-1-1", callback.get_data(as_text=True))
+
+
+class ComputationProgressTests(unittest.TestCase):
+    def test_optimizer_preserves_population_ids_for_duplicate_designs(self) -> None:
+        import numpy as np
+        from Helpers.design_optimizer import DesignSpace, optimize_turbine
+
+        space = DesignSpace(stage_count=1)
+        variables = np.array([(low + high) / 2 for low, high in space.scipy_bounds()])
+        design = space.decode(variables)
+        performance = SimpleNamespace(total_to_static=0.8, power_w=1000.0)
+        screened = SimpleNamespace(error="", performance=performance, feasible=True, constraints=())
+        solution = SimpleNamespace(design=design, converged=True, feasible=True,
+                                   performance=performance, constraints=())
+        search = SimpleNamespace(population=np.array([variables, variables]),
+                                 population_energies=np.array([-0.8, -0.8]),
+                                 nfev=2, nit=1, message="test")
+        with patch("Helpers.design_optimizer.differential_evolution", return_value=search), \
+                patch("Helpers.design_optimizer.screen_turbine", return_value=screened), \
+                patch("Helpers.design_optimizer.solve_turbine", return_value=solution):
+            result = optimize_turbine(space, "efficiency")
+        self.assertEqual([item.candidate_id for item in result.candidates], ["1-1", "1-2"])
+        self.assertTrue(all(item.converged is True for item in result.candidates))
+
+    def test_stage_progress_reports_completed_stages(self) -> None:
+        from Helpers.turbine_solver import solve_stages_in_sequence, solve_turbine
+
+        with tempfile.TemporaryDirectory() as temporary:
+            design = jobs.validate_design(Path(temporary), sample_design(2))
+        meanline = SimpleNamespace(exit_state=lambda: design.inlet)
+        solved = SimpleNamespace(final=SimpleNamespace(meanline=meanline),
+                                 efficiency=SimpleNamespace(specific_work=100))
+        updates = []
+        results = solve_stages_in_sequence(
+            design, lambda stage: solved, lambda solution: solution.final.meanline,
+            lambda completed, total: updates.append((completed, total)),
+        )
+        self.assertEqual(results, [solved, solved])
+        self.assertEqual(updates, [(1, 2), (2, 2)])
+        updates.clear()
+        with patch("Helpers.turbine_solver.solve_stage", return_value=solved), \
+                patch("Helpers.turbine_solver.turbine_performance", return_value=object()):
+            baseline = solve_turbine(design)
+            reported = solve_turbine(design, on_stage_complete=lambda done, total: updates.append((done, total)))
+        self.assertEqual(reported, baseline)
+        self.assertEqual(updates, [(1, 2), (2, 2)])
+
+    def test_sweep_reports_screening_and_verification_counts(self) -> None:
+        from Helpers.design_sweep import ScreenedDesign, SweepGrid, run_sweep
+
+        with tempfile.TemporaryDirectory() as temporary:
+            stage = jobs.validate_design(Path(temporary), sample_design()).stages[0]
+        grid = SweepGrid(blade_speeds=(450,), shaft_speeds=(14000,), radius_ratios=(1,),
+                         reactions=(0.2, 0.3), stator_exit_angles=(70,), rotor_exit_angles=(-70,))
+        updates = []
+        screened = [ScreenedDesign(stage, total_to_static=0.8), ScreenedDesign(stage, error="invalid")]
+        solution = object()
+        with patch("Helpers.design_sweep.screen_design", side_effect=screened), \
+                patch("Helpers.design_sweep.solve_stage", return_value=solution):
+            result = run_sweep(grid, stage, progress=lambda *update: updates.append(update))
+        self.assertEqual(result.verified, (solution,))
+        self.assertEqual(updates, [
+            ("Screening sweep candidates", 0, 2), ("Screening sweep candidates", 1, 2),
+            ("Screening sweep candidates", 2, 2), ("Verifying sweep candidates", 0, 1),
+            ("Verifying sweep candidates", 1, 1),
+        ])
+        updates.clear()
+        with patch("Helpers.design_sweep.screen_design", return_value=ScreenedDesign(stage, error="invalid")):
+            run_sweep(grid, stage, progress=lambda *update: updates.append(update))
+        self.assertEqual(updates[-1], ("Verifying sweep candidates", 0, 0))
+        updates.clear()
+        with patch("Helpers.design_sweep.screen_design", side_effect=screened), \
+                patch("Helpers.design_sweep.solve_stage", side_effect=ValueError("verification failed")):
+            result = run_sweep(grid, stage, progress=lambda *update: updates.append(update))
+        self.assertIn("verification failed", result.verification_errors[0][1])
+        self.assertEqual(updates[-1], ("Verifying sweep candidates", 1, 1))
+
+    def test_optimizer_reports_early_convergence_and_zero_verifications(self) -> None:
+        import numpy as np
+        from Helpers.design_optimizer import DesignSpace, optimize_turbine
+
+        space = DesignSpace(stage_count=1)
+        variables = np.array([(low + high) / 2 for low, high in space.scipy_bounds()])
+
+        def search(*args: object, **kwargs: Any) -> SimpleNamespace:
+            kwargs["callback"](variables, 0.1)
+            return SimpleNamespace(population=np.array([variables]), population_energies=np.array([1.0]),
+                                   nfev=2, nit=1, message="converged")
+
+        updates = []
+        screened = SimpleNamespace(error="invalid", constraints=())
+        with patch("Helpers.design_optimizer.differential_evolution", side_effect=search), \
+                patch("Helpers.design_optimizer.screen_turbine", return_value=screened):
+            result = optimize_turbine(space, "efficiency", max_generations=10,
+                                      progress=lambda *update: updates.append(update))
+        self.assertEqual(result.generations, 1)
+        self.assertEqual(updates, [
+            ("Efficiency search initial population", None, None),
+            ("Efficiency search generations (maximum)", 1, 10),
+            ("Efficiency final population screening", 0, 1),
+            ("Efficiency final population screening", 1, 1),
+            ("Efficiency candidate verification", 0, 0),
+        ])
+
+    def test_scipy_optimizer_calls_progress_without_changing_convergence(self) -> None:
+        from Helpers.design_optimizer import DesignSpace, optimize_turbine
+
+        updates = []
+        screened = SimpleNamespace(error="invalid", constraints=())
+        with patch("Helpers.design_optimizer.penalized_objective", return_value=1.0), \
+                patch("Helpers.design_optimizer.screen_turbine", return_value=screened):
+            result = optimize_turbine(DesignSpace(stage_count=1), "efficiency", max_generations=3,
+                                      progress=lambda *update: updates.append(update))
+        self.assertEqual(result.generations, 1)
+        self.assertIn(("Efficiency search generations (maximum)", 1, 3), updates)
+        self.assertEqual(updates[-1], ("Efficiency candidate verification", 0, 0))
 
 
 def sample_cfd_report(plot_directory: Path) -> dict:

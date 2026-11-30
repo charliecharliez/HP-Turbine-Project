@@ -11,6 +11,7 @@ from Pipeline.Airfoil.airfoil import estimated_airfoil_params, stagger_chart_cov
 from Pipeline.Losses.losses_solver import rotor_losses, stage_efficiency, stator_losses
 from Pipeline.Meanline.solve_meanline import Inputs, solve_meanline
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import solve_radial_equilibrium
+from Helpers.design_models import ProgressCallback
 from Helpers.design_space import VariableBounds
 from Helpers.stage_solver import LOSS_TOLERANCE, MAX_PASSES, Constraint, StageDesign, StageSolution, solve_stage, stage_constraints
 
@@ -173,19 +174,37 @@ def screen_design(design: StageDesign) -> ScreenedDesign:
     )
 
 
-def run_sweep(grid: SweepGrid, base: StageDesign, candidates_to_verify: int = 10) -> SweepResult:
+def run_sweep(
+    grid: SweepGrid, base: StageDesign, candidates_to_verify: int = 10,
+    progress: ProgressCallback | None = None,
+) -> SweepResult:
     """Screen every grid design, then run the full loop on the most efficient screened-feasible candidates."""
-    screened = [screen_design(design) for design in grid.designs(base)]
+    total = math.prod(len(values) for values in (
+        grid.blade_speeds, grid.shaft_speeds, grid.radius_ratios, grid.reactions,
+        grid.stator_exit_angles, grid.rotor_exit_angles,
+    ))
+    if progress is not None:
+        progress("Screening sweep candidates", 0, total)
+    screened = []
+    for count, design in enumerate(grid.designs(base), start=1):
+        screened.append(screen_design(design))
+        if progress is not None:
+            progress("Screening sweep candidates", count, total)
     ranked = sorted((candidate for candidate in screened if candidate.feasible),
                     key=lambda candidate: candidate.total_to_static, reverse=True)
 
     verified: list[StageSolution] = []
     verification_errors: list[tuple[StageDesign, str]] = []
-    for candidate in ranked[:candidates_to_verify]:
+    selected = ranked[:candidates_to_verify]
+    if progress is not None:
+        progress("Verifying sweep candidates", 0, len(selected))
+    for count, candidate in enumerate(selected, start=1):
         try:
             verified.append(solve_stage(candidate.design))
         except MODEL_ERRORS as error:
             verification_errors.append((candidate.design, f"{type(error).__name__}: {error}"))
+        if progress is not None:
+            progress("Verifying sweep candidates", count, len(selected))
     return SweepResult(tuple(screened), tuple(verified), tuple(verification_errors))
 
 
