@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -11,7 +12,8 @@ SRC = Path(__file__).resolve().parents[1]
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from dash import Dash, Input, Output, State, ctx, dcc, html, no_update
+from dash import ALL, Dash, Input, Output, State, ctx, dcc, html, no_update
+from dash.exceptions import PreventUpdate
 from flask import abort, send_from_directory
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
@@ -22,7 +24,9 @@ from Pipeline.CFD.leo_files import SolverSettings
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, CFD_REPORT_NAME
 from Runner.main import SELECTED_DESIGN
-from UI.jobs import cfd_request, design_configuration, list_runs, read_json, run_directory, start_job
+from UI.jobs import (
+    ALL_CORES, candidate_design_values, cfd_request, design_configuration, list_runs, read_json, run_directory, start_job,
+)
 
 CFD_FLOW_PLOTS = (
     ("isentropic_mach", "Surface isentropic Mach number against the meanline"),
@@ -208,6 +212,12 @@ def make_layout(editor: Any) -> html.Div:
                     ], className="field"),
                     number_field("generations", "Maximum generations", 10, 1),
                 ], className="field-grid"),
+                dcc.Checklist(
+                    id="optimization-all-cores",
+                    options=[{"label": f" Screen designs on all CPU cores ({os.cpu_count()} available)",
+                              "value": "all"}],
+                    value=["all"],
+                ),
                 html.Button("Run optimization", id="run-optimization", n_clicks=0),
             ], className="panel"),
             html.Section([
@@ -679,10 +689,35 @@ def selected_candidate_results(run_id: str | None, click_data: Any) -> list[Any]
                 continue
             report_directory = candidate_report_directory(directory, data, report_id)
             content.append(html.H3(f"Candidate {item['point_id']}"))
+            content.append(html.Div([
+                html.Button(
+                    "Use as design inputs",
+                    id={"type": "use-candidate", "run": run_id, "point": item["point_id"]},
+                    n_clicks=0,
+                ),
+                html.Span(" Fills the design inputs above; tick CFD there and run the design."),
+            ], className="actions"))
             content.extend(design_results(run_id, report_directory, report_id))
         return content
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         return [html.P(f"Unable to load candidate report: {error}", className="error")]
+
+
+STAGE_FORM_KEYS = (*[item[0] for item in FIELDS], "vortex_law")
+
+
+def candidate_form_values(run_id: str, point_id: str) -> list[Any]:
+    """Design-form field values for an optimizer candidate, in the order of the form outputs."""
+    values = candidate_design_values(run_id, point_id)
+    first_share = values["first_share"] if values["stage_count"] == 2 else no_update
+    form_values: list[Any] = [values["stage_count"], values["shaft_speed_rpm"], first_share]
+    for index in (1, 2):
+        stage = values.get(f"stage_{index}")
+        form_values.extend(
+            stage[key] if stage is not None else no_update
+            for key in STAGE_FORM_KEYS
+        )
+    return form_values
 
 
 def progress_view(progress: Any) -> html.Div:
@@ -832,6 +867,7 @@ def create_app() -> Dash:
         State("run-selector", "value"), State("stage-count", "value"),
         State("shaft-speed", "value"), State("first-share", "value"),
         State("optimization-mode", "value"), State("generations", "value"),
+        State("optimization-all-cores", "value"),
         State("run-cfd", "value"), State("cfd-iterations", "value"), State("cfd-workers", "value"),
         State("cfd-model", "value"),
         *[State(f"sweep-{key}", "value") for key, _, _ in SWEEP_FIELDS], *field_states,
@@ -839,7 +875,7 @@ def create_app() -> Dash:
     def manage_runs(
         tick: int, design_clicks: int, sweep_clicks: int, optimization_clicks: int,
         selected: str | None, count: int, speed: float, first_share: float,
-        mode: str, generations: int, cfd_choice: list[str] | None, cfd_iterations: Any, cfd_workers: Any,
+        mode: str, generations: int, all_cores_choice: list[str] | None, cfd_choice: list[str] | None, cfd_iterations: Any, cfd_workers: Any,
         cfd_model: str, *values: Any,
     ) -> tuple[Any, Any, Any, Any, Any]:
         message: Any = no_update
@@ -858,6 +894,7 @@ def create_app() -> Dash:
                 request = {
                     "kind": kind, "design": design, "mode": mode, "generations": generations,
                     "sweep_values": sweep_values,
+                    "workers": ALL_CORES if "all" in (all_cores_choice or []) else 1,
                 }
                 if kind == "design":
                     request["cfd"] = cfd_request("cfd" in (cfd_choice or []), cfd_iterations, cfd_workers, cfd_model)
@@ -897,6 +934,33 @@ def create_app() -> Dash:
     )
     def update_candidate_report(click_data: Any, run_id: str | None) -> list[Any]:
         return selected_candidate_results(run_id, click_data)
+
+    design_form_outputs = [
+        Output("stage-count", "value"), Output("shaft-speed", "value"), Output("first-share", "value"),
+        *[Output(f"s{index}-{key}", "value") for index in (1, 2) for key in STAGE_FORM_KEYS],
+    ]
+
+    @app.callback(
+        *design_form_outputs,
+        Output("submit-message", "children", allow_duplicate=True),
+        Input({"type": "use-candidate", "run": ALL, "point": ALL}, "n_clicks"),
+        prevent_initial_call=True,
+    )
+    def use_candidate_inputs(clicks: list[int]) -> list[Any]:
+        if not isinstance(ctx.triggered_id, dict) or not ctx.triggered[0]["value"]:
+            raise PreventUpdate
+        run_id = ctx.triggered_id["run"]
+        point_id = ctx.triggered_id["point"]
+        try:
+            form_values = candidate_form_values(run_id, point_id)
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+            message = html.Span(f"Cannot use candidate {point_id}: {error}", className="error")
+            return [no_update] * len(design_form_outputs) + [message]
+        message = html.Span(
+            f"Loaded candidate {point_id} into the design inputs. Tick CFD if wanted, then run the design.",
+            className="success",
+        )
+        return form_values + [message]
 
     @app.callback(Output("comparison", "children"), Input("compare-a", "value"), Input("compare-b", "value"))
     def update_comparison(first: str | None, second: str | None) -> Any:
