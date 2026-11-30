@@ -1,4 +1,4 @@
-"""ADS CFD input files of a midspan blade-to-blade case, as a 2D cascade or a quasi-3D stream tube, in metric units."""
+"""ADS CFD input files of a midspan blade-to-blade case in a stream tube that follows the meanline blade height."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -12,12 +12,12 @@ from Pipeline.CFD.blade_to_blade import BladeToBladeCase
 from Pipeline.CFD.row_geometry_3d import (Row3DCase, RowInlet, agf_3d_text, endwall_samples, repeated_section,
                                           smoothstep, wand_3d_text)
 
-MM_PER_M = 1e3
-STREAM_TUBE_HEIGHT_RATIO = 1.0
-BladeToBladeModel = Literal["stream_tube", "cascade"]
+BladeToBladeModel = Literal["2d", "quasi_3d"]
 STREAM_TUBE_SPAN_BAND = (0.45, 0.55)  # fractions of the local blade height between the stream tube walls
-STREAM_TUBE_SPAN_PLANES = 5  # odd, so the middle plane printed in .LOAD is the midspan stream surface
-CASCADE_SPAN_PLANES = 2
+MODEL_SPAN_PLANES: dict[str, int] = {
+    "2d": 2,  # the two stream tube walls only, at the cost of a 2D cascade
+    "quasi_3d": 5,  # Code Wand builds 2, 5 or 7 planes; 5 resolve the loss within 4 % of 17
+}
 STREAM_TUBE_SECTION_MARGIN = 0.2  # sections reach this fraction of the largest tube height past each tube wall
 ENDWALL_MARGIN_AXIAL_CHORDS = 0.5  # endwalls reach this far past each domain boundary
 
@@ -54,13 +54,13 @@ class SolverSettings:
     turbulence_length_scale_m: float = 1e-4
     upstream_boundary: float = -0.75  # axial chords from the leading edge
     downstream_boundary: float = 2.0  # axial chords from the leading edge
-    model: BladeToBladeModel = "stream_tube"
+    model: BladeToBladeModel = "2d"
 
     def __post_init__(self) -> None:
         if self.iterations < 1 or self.print_interval < 1 or self.restart_interval < 1:
             raise ValueError("iterations, print_interval and restart_interval must be positive")
-        if self.model not in ("stream_tube", "cascade"):
-            raise ValueError(f"model must be 'stream_tube' or 'cascade', got {self.model!r}")
+        if self.model not in MODEL_SPAN_PLANES:
+            raise ValueError(f"model must be one of {', '.join(MODEL_SPAN_PLANES)}, got {self.model!r}")
         if not self.upstream_boundary < 0 < 1 < self.downstream_boundary:
             raise ValueError("boundaries must lie upstream of the leading edge and downstream of the trailing edge")
 
@@ -71,38 +71,6 @@ def case_file_stem(case: BladeToBladeCase, mesh: MeshResolution) -> str:
 
 def _division(names: tuple[str, ...], values: tuple[object, ...]) -> list[str]:
     return [" *" + " ".join(f"{name:<9}" for name in names), " " + " ".join(f"{value!s:<9}" for value in values)]
-
-
-def agf_text(case: BladeToBladeCase, settings: SolverSettings, title: str) -> str:
-    """Code Wand airfoil geometry and aerodynamic file with the outline as closed (x, y) points."""
-    lines = ["*TITLE", title]
-    lines += _division(("UNITS", "NPROF", "IFANG", "FUTURE", "FUTURE", "TFREE", "LFREE"),
-                       (1, 1, 0, 0, 0, f"{settings.turbulence_intensity:.4f}",
-                        f"{settings.turbulence_length_scale_m * MM_PER_M:.4f}"))
-    lines += _division(("SPEED", "GA", "PSOT", "TWAL", "MOLWT"),
-                       (0, f"{case.gamma:.5f}", f"{case.exit_static_pressure_pa:.3f}", 0.0,
-                        f"{case.molecular_weight_kg_kmol:.4f}"))
-    lines += _division(("PSPAN", "MACHIN", "PTIN", "TTIN", "ALPIN", "PHIIN"),
-                       (50, f"{case.inlet_mach:.5f}", f"{case.inlet_total_pressure_pa:.3f}",
-                        f"{case.inlet_total_temperature_k:.4f}", f"{case.inlet_flow_angle_deg:.5f}", 0))
-    lines += _division(("BLDGAP", "XUPBX", "XDWBX"),
-                       (f"{case.pitch_m * MM_PER_M:.6f}", settings.upstream_boundary, settings.downstream_boundary))
-    lines += _division(("NBNOD", "ITY", "ROTA", "SPTEBX", "HRATIO", "IYM", "ITP", "LETE"),
-                       (len(case.profile_m), 1, 0, 1.0, STREAM_TUBE_HEIGHT_RATIO, 0, 0, 0))
-    lines += [f"{x * MM_PER_M:.7f}  {y * MM_PER_M:.7f}" for x, y in case.profile_m]
-    return "\n".join(lines) + "\n"
-
-
-def wand_text(geometry_file_name: str, mesh: MeshResolution) -> str:
-    """Code Wand setup for a 2D cartesian cascade with a viscous OH mesh solved to the wall."""
-    point_counts = (mesh.upstream_points, mesh.downstream_points, mesh.pitchwise_points)
-    lines = _division(("ITYPE", "OUTYPE", "IGRID", "IPOSS", "ICLS", "IWAL", "IFAN"), (2, 3, 0, 1, 0, 0, 3))
-    lines += _division(("MBLD", "KSPAN", "FUTURE"), (mesh.blade_points, 2, 1))
-    lines += _division(("IUP", "IDW", "JPITCH"), point_counts)
-    lines += _division(("NFILES", "IPLOT"), (1, 0))
-    lines += ["FILENAME", geometry_file_name]
-    lines += _division(("IUP", "IDW", "JPITCH"), point_counts)
-    return "\n".join(lines) + "\n"
 
 
 def leo_text(restart_file_name: str, settings: SolverSettings) -> str:
@@ -116,7 +84,7 @@ def leo_text(restart_file_name: str, settings: SolverSettings) -> str:
 
 
 def span_planes(settings: SolverSettings) -> int:
-    return STREAM_TUBE_SPAN_PLANES if settings.model == "stream_tube" else CASCADE_SPAN_PLANES
+    return MODEL_SPAN_PLANES[settings.model]
 
 
 def stream_tube_case(case: BladeToBladeCase, settings: SolverSettings, title: str) -> Row3DCase:
@@ -169,15 +137,10 @@ def write_case_files(case: BladeToBladeCase, mesh: MeshResolution, settings: Sol
     """Write the .AGF, .WAND and .LEO files of the settings' model into directory and return their shared stem."""
     stem = case_file_stem(case, mesh)
     directory.mkdir(parents=True, exist_ok=True)
-    if settings.model == "stream_tube":
-        row = stream_tube_case(case, settings, stem)
-        geometry = agf_3d_text(row, settings.turbulence_intensity, settings.turbulence_length_scale_m)
-        mesh_setup = wand_3d_text(f"{stem}.AGF", mesh.blade_points, STREAM_TUBE_SPAN_PLANES, mesh.upstream_points,
-                                  mesh.downstream_points, mesh.pitchwise_points, row.viscous_endwalls,
-                                  row.tip_clearance_m)
-    else:
-        geometry = agf_text(case, settings, stem)
-        mesh_setup = wand_text(f"{stem}.AGF", mesh)
+    row = stream_tube_case(case, settings, stem)
+    geometry = agf_3d_text(row, settings.turbulence_intensity, settings.turbulence_length_scale_m)
+    mesh_setup = wand_3d_text(f"{stem}.AGF", mesh.blade_points, span_planes(settings), mesh.upstream_points,
+                              mesh.downstream_points, mesh.pitchwise_points, row.viscous_endwalls, row.tip_clearance_m)
     (directory / f"{stem}.AGF").write_text(geometry, encoding="ascii")
     (directory / f"{stem}.WAND").write_text(mesh_setup, encoding="ascii")
     (directory / f"{stem}.LEO").write_text(leo_text(f"{stem}.REST", settings), encoding="ascii")

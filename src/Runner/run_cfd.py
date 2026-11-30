@@ -12,7 +12,7 @@ if str(SRC_DIRECTORY) not in sys.path:
 
 from Helpers.turbine_solver import solve_turbine
 from Pipeline.CFD.cfd_study import DEFAULT_WORKERS
-from Pipeline.CFD.leo_files import COARSE_MESH, FINE_MESH, SolverSettings
+from Pipeline.CFD.leo_files import COARSE_MESH, FINE_MESH, MODEL_SPAN_PLANES, SolverSettings
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, run_cfd_stage
 from Runner.main import default_output_directory, load_turbine_design
@@ -25,12 +25,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--config", type=Path, help="JSON design file, as for main.py; each stage needs a vortex_law.")
     parser.add_argument("--output-directory", type=Path,
                         help="Directory for the CFD cases and report; defaults to the design's run folder.")
-    parser.add_argument("--stages", type=int, default=1, help="Number of stages, from the first, to simulate.")
+    parser.add_argument("--stages", type=int, help="Number of stages, from the first, to simulate; defaults to all.")
     parser.add_argument("--meshes", nargs="+", choices=sorted(MESHES), default=["coarse", "fine"],
                         help="Meshes to solve on, coarsest first; two or more give the mesh check.")
     parser.add_argument("--iterations", type=int, default=SolverSettings().iterations)
-    parser.add_argument("--model", choices=("stream_tube", "cascade"), default=SolverSettings().model,
-                        help="Quasi-3D stream tube following the meanline blade height, or a constant-height 2D cascade.")
+    parser.add_argument("--model", choices=tuple(MODEL_SPAN_PLANES), default=SolverSettings().model,
+                        help="2D blade-to-blade mesh (two span planes), or the quasi-3D five-plane mesh for loss values.")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS,
                         help="Solver processes run at once; defaults to the number of CPU cores.")
     arguments = parser.parse_args(argv)

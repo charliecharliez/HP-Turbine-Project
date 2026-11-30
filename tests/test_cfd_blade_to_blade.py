@@ -11,10 +11,10 @@ import numpy as np
 SRC_DIRECTORY = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
-from Helpers.turbine_solver import solve_turbine
+from Helpers.turbine_solver import TurbineDesign, solve_turbine
 from Pipeline.CFD.blade_to_blade import BladeToBladeCase, MeanlinePrediction, isentropic_mach, midspan_cases
-from Pipeline.CFD.leo_files import (COARSE_MESH, FINE_MESH, MeshResolution, SolverSettings, agf_text, leo_text,
-                                    wand_text, write_case_files)
+from Pipeline.CFD.leo_files import (COARSE_MESH, FINE_MESH, MeshResolution, SolverSettings, leo_text,
+                                    write_case_files)
 from Pipeline.CFD.leo_results import (BladeToBladeResult, read_mixed_out_stations, read_node_count,
                                       read_performance_history, read_residual_history, read_surface)
 from Pipeline.CFD.leo_runner import CaseRun, ads_cfd_available
@@ -99,23 +99,26 @@ CONVERGENCE_TEXT = """ LEO INPUTS:
 
 class LeoInputFileTests(unittest.TestCase):
     def test_every_division_lists_one_value_per_name(self) -> None:
-        texts = (agf_text(example_case(), SolverSettings(model="cascade"), "S1StatorCoarse"),
-                 wand_text("S1StatorCoarse.AGF", COARSE_MESH), leo_text("S1StatorCoarse.REST", SolverSettings()))
+        with tempfile.TemporaryDirectory() as directory:
+            stem = write_case_files(example_case(), COARSE_MESH, SolverSettings(), Path(directory))
+            texts = ((Path(directory) / f"{stem}.WAND").read_text(), leo_text(f"{stem}.REST", SolverSettings()))
         for text in texts:
             lines = text.splitlines()
             for index, line in enumerate(lines[:-1]):
                 if line.startswith(" *"):
                     self.assertEqual(len(line[2:].split()), len(lines[index + 1].split()), line)
 
-    def test_geometry_file_holds_metric_values_and_every_outline_point(self) -> None:
-        case = example_case()
-        lines = agf_text(case, SolverSettings(model="cascade"), "S1StatorCoarse").splitlines()
-        self.assertEqual(lines[3].split()[0], "1")
-        self.assertAlmostEqual(float(lines[5].split()[2]), case.exit_static_pressure_pa)
-        self.assertAlmostEqual(float(lines[9].split()[0]), case.pitch_m * 1e3)
-        self.assertEqual(int(lines[11].split()[0]), len(case.profile_m))
-        outline = np.array([[float(value) for value in line.split()] for line in lines[12:]])
-        np.testing.assert_allclose(outline, case.profile_m * 1e3, atol=1e-6)
+    def test_each_model_meshes_the_stream_tube_on_its_span_planes(self) -> None:
+        for model, planes in (("2d", 2), ("quasi_3d", 5)):
+            with self.subTest(model=model), tempfile.TemporaryDirectory() as directory:
+                stem = write_case_files(example_case(), COARSE_MESH, SolverSettings(model=model), Path(directory))
+                lines = (Path(directory) / f"{stem}.WAND").read_text().splitlines()
+                division = next(index for index, line in enumerate(lines) if line.split()[:2] == ["*MBLD", "KSPAN"])
+                self.assertEqual(int(lines[division + 1].split()[1]), planes)
+                self.assertIn("*ENDWALL", (Path(directory) / f"{stem}.AGF").read_text())
+        self.assertEqual(SolverSettings().model, "2d")
+        with self.assertRaises(ValueError):
+            SolverSettings(model="cascade")
 
     def test_case_files_share_one_stem(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -267,6 +270,26 @@ class MidspanCaseTests(unittest.TestCase):
             self.assertEqual(int(result.performance.iterations[-1]), 60)
             self.assertTrue(math.isfinite(result.loss_coefficient))
             self.assertGreater(len(result.surface.x_m), 2 * COARSE_MESH.blade_points - 10)
+
+
+class TwoStageCaseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        stage = replace(SELECTED_DESIGN.stages[0], vortex_exponent=FREE_VORTEX)
+        cls.solution = solve_turbine(TurbineDesign(stages=(stage, stage), expansion_shares=(0.5, 0.5)))
+        cls.cases = midspan_cases(cls.solution)
+
+    def test_every_stage_is_simulated_by_default(self) -> None:
+        self.assertEqual([case.name for case in self.cases], ["S1Stator", "S1Rotor", "S2Stator", "S2Rotor"])
+        self.assertEqual(len(midspan_cases(self.solution, stage_count=1)), 2)
+
+    def test_second_vane_takes_the_first_stage_exit_flow(self) -> None:
+        first_stage = self.solution.stages[0].final.meanline
+        second_vane = self.cases[2]
+        self.assertAlmostEqual(second_vane.inlet_total_pressure_pa, first_stage.P_03 * 1e5)
+        self.assertAlmostEqual(second_vane.inlet_total_temperature_k, first_stage.T_03)
+        self.assertAlmostEqual(second_vane.inlet_flow_angle_deg, first_stage.alpha_3, places=6)
+        self.assertLess(second_vane.inlet_total_pressure_pa, self.cases[0].inlet_total_pressure_pa)
 
 
 if __name__ == "__main__":

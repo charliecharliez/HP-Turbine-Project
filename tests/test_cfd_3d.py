@@ -13,7 +13,7 @@ sys.path.insert(0, str(SRC_DIRECTORY))
 
 from Helpers.turbine_solver import solve_turbine
 from Pipeline.CFD.blade_to_blade import midspan_cases
-from Pipeline.CFD.leo_files import (COARSE_MESH, STREAM_TUBE_SPAN_BAND, STREAM_TUBE_SPAN_PLANES, SolverSettings,
+from Pipeline.CFD.leo_files import (COARSE_MESH, STREAM_TUBE_SPAN_BAND, SolverSettings,
                                     stream_tube_case, write_case_files)
 from Pipeline.CFD.leo_results import read_mixed_out_stations, read_performance_history, read_surface
 from Pipeline.CFD.leo_runner import ads_cfd_available
@@ -101,15 +101,14 @@ class Row3DFileTests(unittest.TestCase):
         section_points = [line for line in lines if line.count("\t") == 2 and not line.startswith("*")]
         self.assertEqual(len(section_points), 3 * len(row.sections[0].x))
 
-    def test_stream_tube_is_the_default_model(self) -> None:
+    def test_stream_tube_walls_are_inviscid(self) -> None:
         from test_cfd_blade_to_blade import example_case
 
         with tempfile.TemporaryDirectory() as directory:
             stem = write_case_files(example_case(), COARSE_MESH, SolverSettings(), Path(directory))
-            setup = (Path(directory) / f"{stem}.WAND").read_text()
-            self.assertIn(f" {STREAM_TUBE_SPAN_PLANES}", setup)
-            self.assertIn("EWALTYPE", setup)
-            self.assertIn("*ENDWALL", (Path(directory) / f"{stem}.AGF").read_text())
+            lines = (Path(directory) / f"{stem}.WAND").read_text().splitlines()
+            division = next(index for index, line in enumerate(lines) if "EWALTYPE" in line)
+            self.assertEqual(lines[division + 1].split()[-1], "3")
 
 
 class CylindricalOutputTests(unittest.TestCase):

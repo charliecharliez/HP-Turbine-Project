@@ -1,4 +1,4 @@
-"""Reads Code Leo output files of a metric 2D cascade run into SI-unit records."""
+"""Reads Code Leo output files of a metric blade-to-blade run into SI-unit records."""
 from __future__ import annotations
 
 import math

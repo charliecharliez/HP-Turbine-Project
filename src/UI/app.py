@@ -24,16 +24,19 @@ from Runner.cfd_outputs import CFD_DIRECTORY_NAME, CFD_REPORT_NAME
 from Runner.main import SELECTED_DESIGN
 from UI.jobs import cfd_request, design_configuration, list_runs, read_json, run_directory, start_job
 
-CFD_PLOTS = (
+CFD_FLOW_PLOTS = (
     ("isentropic_mach", "Surface isentropic Mach number against the meanline"),
     ("mach_field", "Mach number field, finest mesh"),
     ("schlieren", "Numerical schlieren (shock system), finest mesh"),
+)
+CFD_NUMERICS_PLOTS = (
     ("convergence", "Residual and loss-coefficient histories"),
     ("mesh", "Coarse and fine meshes"),
     ("mesh_detail", "Leading- and trailing-edge mesh detail"),
     ("y_plus", "Wall y+"),
 )
-DEFAULT_CFD_WORKERS = 4  # every solve of one stage at once: two rows on two meshes
+CFD_MODEL_LABELS = {"2d": "2D blade-to-blade", "quasi_3d": "Quasi-3D stream tube, five span planes"}
+DEFAULT_CFD_WORKERS = 8  # every solve of a two-stage design at once: four rows on two meshes
 
 
 FIELDS = (
@@ -119,9 +122,11 @@ def boundary_panel() -> html.Div:
 def cfd_panel() -> html.Div:
     available = ads_cfd_available()
     note = (
-        "Solves the stage 1 vane and rotor at midspan on a coarse and a fine mesh after the design. The stream tube "
-        "follows the meanline blade height, so each row runs at its design inlet condition; at 12000 iterations "
-        "its solves take 10 to 30 minutes, the 2D cascade's about one."
+        "Solves every stage's vane and rotor at midspan on a coarse and a fine mesh after the design, in a stream "
+        "tube that follows the meanline blade height so each row runs at its design inlet condition. At 12000 "
+        "iterations a stage takes about 2 minutes with the 2D model and 3 to 5 with the quasi-3D model. Both give "
+        "the same inlet Mach, exit angle and exit Mach; the 2D losses read 0.01 to 0.03 high, so use the "
+        "quasi-3D model for loss values."
         if available else
         f"ADS CFD Code Leo was not found; install it or set {ADS_BIN_ENVIRONMENT_VARIABLE} to enable CFD."
     )
@@ -137,8 +142,7 @@ def cfd_panel() -> html.Div:
                 html.Span("Blade-to-blade model"),
                 dcc.Dropdown(
                     id="cfd-model",
-                    options=[{"label": "Quasi-3D stream tube", "value": "stream_tube"},
-                             {"label": "2D cascade, constant height", "value": "cascade"}],
+                    options=[{"label": label, "value": model} for model, label in CFD_MODEL_LABELS.items()],
                     value=SolverSettings().model,
                     clearable=False,
                 ),
@@ -331,14 +335,32 @@ def cfd_artifact_files(directory: Path) -> list[Path]:
     )
 
 
+def plot_card(source: str, caption: str, alt: str) -> html.Figure:
+    """A captioned plot thumbnail that opens the full-size image in a new tab."""
+    image = html.A(html.Img(src=source, alt=alt), href=source, target="_blank", title="Open full size")
+    return html.Figure([image, html.Figcaption(caption)], className="plot-card")
+
+
+def cfd_plot_grid(run_id: str, row: dict[str, Any], plots: tuple[tuple[str, str], ...]) -> html.Div:
+    cards: list[Any] = []
+    for name, caption in plots:
+        if name not in row["plots"]:
+            cards.append(html.P(f"{row['case']} {caption.lower()} is unavailable: every mesh diverged."))
+            continue
+        filename = Path(row["plots"][name]).name
+        cards.append(plot_card(f"/ui-cfd-artifact/{run_id}/{filename}", caption, f"{row['case']} {caption}"))
+    return html.Div(cards, className="plot-grid")
+
+
 def cfd_results(run_id: str, directory: Path) -> list[Any]:
     report_path = directory / CFD_DIRECTORY_NAME / CFD_REPORT_NAME
     if not report_path.exists():
         return []
     report = read_json(report_path)
+    model = report["settings"].get("model", "cascade")
     content: list[Any] = [
         html.H3("Midspan blade-to-blade CFD"),
-        html.P(f"{report['solver']} · {report['settings'].get('model', 'cascade').replace('_', ' ')} model · "
+        html.P(f"{report['solver']} · {CFD_MODEL_LABELS.get(model, model.replace('_', ' '))} model · "
                f"{report['settings']['iterations']} iterations per solve · all solves settled: {report['converged']}"),
         html.P("Meanline losses are the Kacker-Okapuu Y and kinetic loss xi without their secondary part; "
                "2D CFD has no endwalls."),
@@ -362,15 +384,11 @@ def cfd_results(run_id: str, directory: Path) -> list[Any]:
                    "Exit Mach", "Isentropic exit Mach", "Max y+"], rows),
             html.Ul([html.Li(warning) for warning in row.get("warnings", [])], className="warnings"),
         ])
-        for name, caption in CFD_PLOTS:
-            if name not in row["plots"]:
-                content.append(html.P(f"{row['case']} {caption.lower()} is unavailable: every mesh diverged."))
-                continue
-            filename = Path(row["plots"][name]).name
-            content.append(html.Div([
-                html.H5(caption),
-                html.Img(src=f"/ui-cfd-artifact/{run_id}/{filename}", alt=f"{row['case']} {caption}"),
-            ], className="geometry"))
+        content.append(cfd_plot_grid(run_id, row, CFD_FLOW_PLOTS))
+        content.append(html.Details([
+            html.Summary(f"{row['case']} mesh and convergence"),
+            cfd_plot_grid(run_id, row, CFD_NUMERICS_PLOTS),
+        ]))
     content.append(html.Details([
         html.Summary("CFD assumptions"),
         html.Ul([html.Li(item) for item in report["assumptions"]]),
@@ -478,6 +496,7 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
             dcc.Graph(figure=velocity_figure(stage), config={"displaylogo": False}),
             html.H4("Airfoil geometry"),
         ])
+        geometry_cards: list[Any] = []
         for kind in ("stator", "rotor"):
             if candidate_report_id is not None:
                 row = stage[f"{kind}_row"]
@@ -506,13 +525,14 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
                     f"/ui-artifact/{run_id}/{filename}" if candidate_report_id is None else
                     f"/ui-candidate-geometry/{run_id}/{candidate_report_id}/{filename}"
                 )
-                content.append(html.Div([
-                    html.H5(kind.title()),
-                    html.Img(src=image_url,
-                             alt=f"Stage {index} {kind} hub, midspan and tip airfoils"),
-                ], className="geometry"))
+                geometry_cards.append(plot_card(
+                    image_url,
+                    kind.title(),
+                    f"Stage {index} {kind} hub, midspan and tip airfoils",
+                ))
             else:
-                content.append(html.P(f"Stage {index} {kind} geometry plot is unavailable."))
+                geometry_cards.append(html.P(f"Stage {index} {kind} geometry plot is unavailable."))
+        content.append(html.Div(geometry_cards, className="plot-grid"))
         if candidate_report_id is None:
             content.append(html.Details([
                 html.Summary("Full stage results and loss breakdown"),

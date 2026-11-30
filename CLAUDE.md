@@ -8,10 +8,5 @@ It maybe helpful to use extra variable declarations or more lines if a single va
 
 The only acceptable comments are for: indicating dimensions/units of variables, categorization/dividing long code segments (assigning titles to said segments/categories are acceptable), and elaborating on what a variable is if the assigned name is not sufficiently descriptive. This applies to docstrings as well; they should be 1 or 2 sentences/lines at most.
 
-## Appending to ``CLAUDE.md`` (this file):
-This applies only to LLMs.
-Do not use notes in ``CLAUDE.md`` to justify code logic/workarounds.
-Nor should you use this to explain the code, as it would then turn this file into a liability once the content of this file is no longer in congruence with the actual source code.
-Any amendments made by Claude or any LLM should be under the LLM Notes section.
-
-## LLM Notes:
+This applies only to LLMs:
+Do not use notes in markdown files to justify code logic/workarounds.

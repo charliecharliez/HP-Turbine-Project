@@ -25,16 +25,23 @@ COMMON_ASSUMPTIONS = (
     "Adiabatic, uncooled walls; no coolant ejection or tip clearance.",
     "Loss compared against the Kacker-Okapuu coefficient without its secondary-loss part.",
 )
+STREAM_TUBE_ASSUMPTION = (
+    f"Midspan section in a stream tube between {STREAM_TUBE_SPAN_BAND[0]:.0%} and {STREAM_TUBE_SPAN_BAND[1]:.0%} of "
+    "the local meanline blade height, with inviscid walls; the height blends smoothly from its row-inlet to its "
+    "row-exit value across the blade and is constant upstream and downstream, so continuity follows the meanline."
+)
 MODEL_ASSUMPTIONS: dict[str, tuple[str, ...]] = {
-    "stream_tube": (
-        f"Quasi-3D stream tube between {STREAM_TUBE_SPAN_BAND[0]:.0%} and {STREAM_TUBE_SPAN_BAND[1]:.0%} of the "
-        "local meanline blade height, with inviscid walls; the height blends smoothly from its row-inlet to its "
-        "row-exit value across the blade and is constant upstream and downstream, so continuity follows the meanline.",
+    "2d": (
+        STREAM_TUBE_ASSUMPTION,
+        "2D blade-to-blade mesh: two span planes, the stream tube walls. Its loss coefficients read 0.01 to 0.03 "
+        "above the five-plane quasi-3D model's on the designs tested; inlet Mach, exit angle and exit Mach agree, "
+        "so use the quasi-3D model for loss values.",
         "Each row is solved on its own; vane-rotor interaction is not modelled.",
     ),
-    "cascade": (
-        "2D cascade of constant stream-tube height; the meanline blade-height change across each row "
-        "(meanline_height_ratio) is not modelled, so the CFD inlet Mach can differ from the meanline.",
+    "quasi_3d": (
+        STREAM_TUBE_ASSUMPTION,
+        "Quasi-3D mesh: five span planes, with results from the middle plane on the midspan stream surface.",
+        "Each row is solved on its own; vane-rotor interaction is not modelled.",
     ),
 }
 
@@ -228,9 +235,9 @@ def print_cfd_summary(study: CfdStudy) -> None:
 
 
 def run_cfd_stage(solution: TurbineSolution, directory: Path, settings: SolverSettings = SolverSettings(),
-                  meshes: Sequence[MeshResolution] = DEFAULT_MESHES, stage_count: int = 1,
+                  meshes: Sequence[MeshResolution] = DEFAULT_MESHES, stage_count: int | None = None,
                   workers: int = DEFAULT_WORKERS) -> CfdStudy:
-    """Solve the vane and rotor of the first stage_count stages at midspan on every mesh and record the results."""
+    """Solve the vane and rotor of the first stage_count stages (all when None) at midspan on every mesh and record the results."""
     cases = midspan_cases(solution, stage_count)
     study = run_study(cases, directory, meshes, settings, workers)
     plots = {row.case.name: write_row_plots(row, directory / "plots") for row in study.rows}
