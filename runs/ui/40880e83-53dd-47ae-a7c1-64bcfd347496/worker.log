@@ -1,0 +1,21 @@
+Geometry stage 1 stator hub: PASS
+Geometry stage 1 stator midspan: PASS
+Geometry stage 1 stator tip: PASS
+Geometry stage 1 rotor hub: PASS
+Geometry stage 1 rotor midspan: PASS
+Geometry stage 1 rotor tip: PASS
+============================== Midspan blade-to-blade CFD ==============================
+Row       Mesh     Conv.  Nodes  Inlet M        Y       xi  Exit angle   Exit M  M_is exit   max y+
+S1Stator  coarse     yes   5361    0.172   0.1688   0.0855       70.77    1.234      1.317     5.31
+S1Stator  fine       yes  11569    0.172   0.1608   0.0818       70.86    1.238      1.317     5.35
+S1Stator  meanln                   0.173   0.1191   0.0629       70.30    1.245      1.321         
+  Meanline Y and xi exclude the secondary loss; with it: Y 0.1804, xi 0.0905
+
+Row       Mesh     Conv.  Nodes  Inlet M        Y       xi  Exit angle   Exit M  M_is exit   max y+
+S1Rotor   coarse     yes   5361    0.549   0.2144   0.1251      -71.98    0.976      1.055     2.69
+S1Rotor   fine       yes  11569    0.550   0.2086   0.1221      -72.00    0.978      1.055     2.70
+S1Rotor   meanln                   0.659   0.0886   0.0572      -69.90    0.985      1.055         
+  Meanline Y and xi exclude the secondary loss; with it: Y 0.1915, xi 0.1132
+  Warning: CFD inlet Mach differs from the meanline by -0.109, so this row is not at its design inlet condition (meanline blade-height ratio across the row 1.77).
+
+CFD outputs: C:\HP-Turbine-Project\runs\ui\40880e83-53dd-47ae-a7c1-64bcfd347496\cfd\cfd_report.json

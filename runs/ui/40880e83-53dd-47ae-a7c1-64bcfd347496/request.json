@@ -1,0 +1,52 @@
+{
+  "kind": "design",
+  "design": {
+    "stage_count": 1,
+    "shaft_speed_rpm": 12710,
+    "first_share": 0.5,
+    "stage_1": {
+      "degree_of_reaction": 0.25,
+      "radius_2_m": 0.3745,
+      "radius_3_m": 0.3751,
+      "stator_exit_angle_deg": 70.3,
+      "rotor_exit_metal_angle_deg": -69.9,
+      "stator_midspan_aspect_ratio": 1,
+      "rotor_midspan_aspect_ratio": 1.2,
+      "stator_zweifel": 0.8,
+      "rotor_zweifel": 0.8,
+      "stator_kinetic_loss_fraction": 0.08,
+      "rotor_kinetic_loss_fraction": 0.1,
+      "vortex_law": "free_vortex"
+    },
+    "stage_2": {
+      "degree_of_reaction": 0.27,
+      "radius_2_m": 0.3732,
+      "radius_3_m": 0.3733,
+      "stator_exit_angle_deg": 70,
+      "rotor_exit_metal_angle_deg": -70,
+      "stator_midspan_aspect_ratio": 1,
+      "rotor_midspan_aspect_ratio": 1.2,
+      "stator_zweifel": 0.8,
+      "rotor_zweifel": 0.8,
+      "stator_kinetic_loss_fraction": 0.08,
+      "rotor_kinetic_loss_fraction": 0.1,
+      "vortex_law": "free_vortex"
+    }
+  },
+  "mode": "efficiency",
+  "generations": 10,
+  "sweep_values": {
+    "blade_speeds": "",
+    "shaft_speeds": "",
+    "radius_ratios": "",
+    "reactions": "0.2, 0.3, 0.4",
+    "stator_exit_angles": "",
+    "rotor_exit_angles": ""
+  },
+  "workers": -1,
+  "cfd": {
+    "iterations": 12000,
+    "workers": 4,
+    "model": "2d"
+  }
+}
