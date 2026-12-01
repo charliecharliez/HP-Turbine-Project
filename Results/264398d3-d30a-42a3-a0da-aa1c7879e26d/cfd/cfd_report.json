@@ -1,0 +1,279 @@
+{
+  "assumptions": [
+    "Midspan section in a stream tube between 45% and 55% of the local meanline blade height, with inviscid walls; the height blends smoothly from its row-inlet to its row-exit value across the blade and is constant upstream and downstream, so continuity follows the meanline.",
+    "2D blade-to-blade mesh: two span planes, the stream tube walls. Its loss coefficients read 0.01 to 0.03 above the five-plane quasi-3D model's on the designs tested; inlet Mach, exit angle and exit Mach agree, so use the quasi-3D model for loss values.",
+    "Each row is solved on its own; vane-rotor interaction is not modelled.",
+    "Rotor solved as a stationary cascade with midspan relative inlet total conditions and flow angle.",
+    "Constant radius: no centrifugal or Coriolis effects and no change of blade speed across the rotor.",
+    "Adiabatic, uncooled walls; no coolant ejection or tip clearance.",
+    "Loss compared against the Kacker-Okapuu coefficient without its secondary-loss part."
+  ],
+  "converged": true,
+  "diverged_runs": [],
+  "meshes": [
+    {
+      "blade_points": 65,
+      "downstream_points": 17,
+      "name": "coarse",
+      "pitchwise_points": 49,
+      "upstream_points": 17
+    },
+    {
+      "blade_points": 97,
+      "downstream_points": 25,
+      "name": "fine",
+      "pitchwise_points": 73,
+      "upstream_points": 25
+    }
+  ],
+  "rows": [
+    {
+      "case": "S1Stator",
+      "converged": true,
+      "finest_cfd_minus_meanline": {
+        "exit_flow_angle_deg": -1.5639999999999787,
+        "exit_mach": -0.01387596915607725,
+        "inlet_mach": 0.017278143420246778,
+        "isentropic_exit_mach": -0.0035146432816532958,
+        "kinetic_loss_coefficient_against_kacker_okapuu_without_secondary": 0.022415254352152525,
+        "loss_coefficient_against_kacker_okapuu_without_secondary": 0.04912719229138629
+      },
+      "grids": [
+        {
+          "case_directory": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\S1Stator\\coarse",
+          "converged": true,
+          "diverged": false,
+          "exit_flow_angle_deg": 68.6299,
+          "exit_mach": 1.22923,
+          "exit_static_pressure_pa": 727430.0,
+          "exit_total_pressure_pa": 1804350.0,
+          "final_density_residual": 0.0,
+          "final_energy_residual": 2e-05,
+          "inlet_flow_angle_deg": 3.4911e-10,
+          "inlet_mach": 0.190779,
+          "inlet_total_pressure_pa": 1990740.0,
+          "isentropic_exit_mach": 1.317091356472995,
+          "iterations": 15000,
+          "kinetic_loss_coefficient": 0.08746611665164594,
+          "loss_change_last_quarter": 0.0,
+          "loss_coefficient": 0.17307692307692307,
+          "mass_flow_imbalance": 9.14745700694429e-05,
+          "maximum_y_plus": 5.3278,
+          "mean_y_plus": 2.69163671875,
+          "mesh": {
+            "blade_points": 65,
+            "downstream_points": 17,
+            "name": "coarse",
+            "pitchwise_points": 49,
+            "upstream_points": 17
+          },
+          "node_count": 5361
+        },
+        {
+          "case_directory": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\S1Stator\\fine",
+          "converged": true,
+          "diverged": false,
+          "exit_flow_angle_deg": 68.736,
+          "exit_mach": 1.23225,
+          "exit_static_pressure_pa": 727454.0,
+          "exit_total_pressure_pa": 1810790.0,
+          "final_density_residual": 0.0,
+          "final_energy_residual": 1e-05,
+          "inlet_flow_angle_deg": 5.9923e-09,
+          "inlet_mach": 0.190554,
+          "inlet_total_pressure_pa": 1990740.0,
+          "isentropic_exit_mach": 1.3170670951813186,
+          "iterations": 15000,
+          "kinetic_loss_coefficient": 0.08426352781386459,
+          "loss_change_last_quarter": 0.0,
+          "loss_coefficient": 0.1661072834282254,
+          "mass_flow_imbalance": 0.0007326678267241139,
+          "maximum_y_plus": 5.3909,
+          "mean_y_plus": 2.6227020833333334,
+          "mesh": {
+            "blade_points": 97,
+            "downstream_points": 25,
+            "name": "fine",
+            "pitchwise_points": 73,
+            "upstream_points": 25
+          },
+          "node_count": 11569
+        }
+      ],
+      "inputs": {
+        "axial_chord_m": 0.014645744761656733,
+        "exit_static_pressure_pa": 727427.9334082097,
+        "frame": "absolute",
+        "gamma": 1.3058890179615037,
+        "inlet_flow_angle_deg": 0.0,
+        "inlet_mach": 0.17327585657975322,
+        "inlet_total_pressure_pa": 2000000.0,
+        "inlet_total_temperature_k": 1850,
+        "meanline_height_ratio": 1.0,
+        "meanline_prediction": {
+          "exit_flow_angle_deg": 70.29999999999998,
+          "exit_mach": 1.2461259691560773,
+          "isentropic_exit_mach": 1.3205817384629719,
+          "kacker_okapuu_loss_coefficient": 0.17826843279842627,
+          "kacker_okapuu_loss_coefficient_without_secondary": 0.1169800911368391,
+          "kinetic_loss_coefficient": 0.08956137628867866,
+          "kinetic_loss_coefficient_without_secondary": 0.06184827346171207
+        },
+        "molecular_weight_kg_kmol": 28.96529493417823,
+        "pitch_m": 0.018100406904144273,
+        "row_kind": "stator",
+        "stage_index": 1
+      },
+      "mesh_sensitivity_coarsest_to_finest": {
+        "exit_flow_angle_deg": 0.10609999999999786,
+        "exit_mach": 0.0030200000000000227,
+        "loss_coefficient": -0.006969639648697679
+      },
+      "plots": {
+        "convergence": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Stator_convergence.png",
+        "isentropic_mach": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Stator_isentropic_mach.png",
+        "mach_field": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Stator_mach_field.png",
+        "mesh": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Stator_mesh.png",
+        "mesh_detail": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Stator_mesh_detail.png",
+        "schlieren": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Stator_schlieren.png",
+        "y_plus": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Stator_y_plus.png"
+      },
+      "surface_data": [
+        "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\data\\S1Stator_coarse_surface.csv",
+        "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\data\\S1Stator_fine_surface.csv"
+      ],
+      "warnings": []
+    },
+    {
+      "case": "S1Rotor",
+      "converged": true,
+      "finest_cfd_minus_meanline": {
+        "exit_flow_angle_deg": -0.9660000000000082,
+        "exit_mach": -0.01686905816608497,
+        "inlet_mach": -0.06667288805372629,
+        "isentropic_exit_mach": -4.8344211525108705e-06,
+        "kinetic_loss_coefficient_against_kacker_okapuu_without_secondary": 0.0797626932932024,
+        "loss_coefficient_against_kacker_okapuu_without_secondary": 0.14901458985068963
+      },
+      "grids": [
+        {
+          "case_directory": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\S1Rotor\\coarse",
+          "converged": true,
+          "diverged": false,
+          "exit_flow_angle_deg": -70.8654,
+          "exit_mach": 0.969483,
+          "exit_static_pressure_pa": 487809.0,
+          "exit_total_pressure_pa": 868805.0,
+          "final_density_residual": 5e-05,
+          "final_energy_residual": 0.00033,
+          "inlet_flow_angle_deg": 50.4444,
+          "inlet_mach": 0.593004,
+          "inlet_total_pressure_pa": 958184.0,
+          "isentropic_exit_mach": 1.0556839877340412,
+          "iterations": 15000,
+          "kinetic_loss_coefficient": 0.1352103210500314,
+          "loss_change_last_quarter": 0.0,
+          "loss_coefficient": 0.23459301409988556,
+          "mass_flow_imbalance": -0.00017662851490750565,
+          "maximum_y_plus": 2.6654,
+          "mean_y_plus": 1.7434265624999998,
+          "mesh": {
+            "blade_points": 65,
+            "downstream_points": 17,
+            "name": "coarse",
+            "pitchwise_points": 49,
+            "upstream_points": 17
+          },
+          "node_count": 5361
+        },
+        {
+          "case_directory": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\S1Rotor\\fine",
+          "converged": true,
+          "diverged": false,
+          "exit_flow_angle_deg": -70.866,
+          "exit_mach": 0.969777,
+          "exit_static_pressure_pa": 487808.0,
+          "exit_total_pressure_pa": 868554.0,
+          "final_density_residual": 2e-05,
+          "final_energy_residual": 0.00013,
+          "inlet_flow_angle_deg": 50.4444,
+          "inlet_mach": 0.592943,
+          "inlet_total_pressure_pa": 958185.0,
+          "isentropic_exit_mach": 1.055686607354737,
+          "iterations": 15000,
+          "kinetic_loss_coefficient": 0.1356147946879197,
+          "loss_change_last_quarter": 0.0,
+          "loss_coefficient": 0.23540890777578755,
+          "mass_flow_imbalance": -0.0004946122593182441,
+          "maximum_y_plus": 2.6874,
+          "mean_y_plus": 1.7496651041666667,
+          "mesh": {
+            "blade_points": 97,
+            "downstream_points": 25,
+            "name": "fine",
+            "pitchwise_points": 73,
+            "upstream_points": 25
+          },
+          "node_count": 11569
+        }
+      ],
+      "inputs": {
+        "axial_chord_m": 0.03008555838328766,
+        "exit_static_pressure_pa": 487804.87804878055,
+        "frame": "rotor_relative",
+        "gamma": 1.312792848190099,
+        "inlet_flow_angle_deg": 50.444158750052075,
+        "inlet_mach": 0.6596158880537263,
+        "inlet_total_pressure_pa": 958115.7786968838,
+        "inlet_total_temperature_k": 1595.4091424472806,
+        "meanline_height_ratio": 1.7722511539987358,
+        "meanline_prediction": {
+          "exit_flow_angle_deg": -69.89999999999999,
+          "exit_mach": 0.986646058166085,
+          "isentropic_exit_mach": 1.0556914417758896,
+          "kacker_okapuu_loss_coefficient": 0.18866517117650933,
+          "kacker_okapuu_loss_coefficient_without_secondary": 0.08639431792509791,
+          "kinetic_loss_coefficient": 0.11169786733415288,
+          "kinetic_loss_coefficient_without_secondary": 0.0558521013947173
+        },
+        "molecular_weight_kg_kmol": 28.96529493417823,
+        "pitch_m": 0.025072583071521947,
+        "row_kind": "rotor",
+        "stage_index": 1
+      },
+      "mesh_sensitivity_coarsest_to_finest": {
+        "exit_flow_angle_deg": -0.0006000000000057071,
+        "exit_mach": 0.00029400000000001647,
+        "loss_coefficient": 0.0008158936759019852
+      },
+      "plots": {
+        "convergence": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Rotor_convergence.png",
+        "isentropic_mach": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Rotor_isentropic_mach.png",
+        "mach_field": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Rotor_mach_field.png",
+        "mesh": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Rotor_mesh.png",
+        "mesh_detail": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Rotor_mesh_detail.png",
+        "schlieren": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Rotor_schlieren.png",
+        "y_plus": "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\plots\\S1Rotor_y_plus.png"
+      },
+      "surface_data": [
+        "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\data\\S1Rotor_coarse_surface.csv",
+        "C:\\HP-Turbine-Project\\runs\\ui\\264398d3-d30a-42a3-a0da-aa1c7879e26d\\cfd\\data\\S1Rotor_fine_surface.csv"
+      ],
+      "warnings": [
+        "CFD inlet Mach differs from the meanline by -0.067, so this row is not at its design inlet condition (meanline blade-height ratio across the row 1.77)."
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "settings": {
+    "downstream_boundary_axial_chords": 2.0,
+    "iterations": 15000,
+    "model": "2d",
+    "span_planes": 2,
+    "turbulence_intensity": 0.05,
+    "turbulence_length_scale_m": 0.0001,
+    "upstream_boundary_axial_chords": -0.75,
+    "variable_gas_properties": true
+  },
+  "solver": "ADS CFD Code Leo, blade-to-blade at midspan, Wilcox k-omega 98"
+}

@@ -1,0 +1,8 @@
+ S1RotorCoarse-SECTION.DATA                                                     
+  
+ S1RotorCoarse_match
+ S1RotorCoarse
+ 6
+  K  SPL  RHL  PSL  QTL  ATL  PHL           0
+    1   0.00000   1.00000   1.00000   1.00000   0.88042   0.00000
+    2   1.00000   1.00000   1.00000   1.00000   0.88042   0.00000
