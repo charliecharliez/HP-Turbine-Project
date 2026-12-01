@@ -433,6 +433,63 @@ def cfd_artifact_files(directory: Path) -> list[Path]:
     )
 
 
+SECTION_COLORS = {"hub": "#2a78d6", "midspan": "#1baf7a", "tip": "#eb6834"}
+
+
+AIRFOIL_EXPORT = {"format": "png", "width": 1600, "height": 700, "scale": 2}  # px, slide-sized download
+ROW_KINDS = ("stator", "rotor")
+
+
+def section_status(row: dict[str, Any]) -> str:
+    failed = [
+        location for location in SPAN_LOCATIONS
+        if row["sections"][location].get("geometry_validation", {}).get("passed") is False
+    ]
+    return f"FAIL: {', '.join(failed)}" if failed else "all sections pass"
+
+
+def airfoil_overlay_figure(stage: dict[str, Any]) -> go.Figure | None:
+    """Stator and rotor hub, midspan and tip sections side by side with one shared legend; None without coordinates."""
+    rows = [stage.get(f"{kind}_row", {}) for kind in ROW_KINDS]
+    if not all(
+        row.get("sections", {}).get(location, {}).get("profile", {}).get("coordinates_axial_chords")
+        for row in rows for location in SPAN_LOCATIONS
+    ):
+        return None
+    titles = [f"{kind.title()} ({section_status(row)})" for kind, row in zip(ROW_KINDS, rows)]
+    figure = make_subplots(rows=1, cols=2, subplot_titles=titles, horizontal_spacing=0.08)
+    for column, row in enumerate(rows, start=1):
+        for location in SPAN_LOCATIONS:
+            section = row["sections"][location]
+            coordinates = section["profile"]["coordinates_axial_chords"]
+            x = [point[0] for point in coordinates]
+            y = [point[1] for point in coordinates]
+            color = SECTION_COLORS[location]
+            figure.add_trace(go.Scatter(
+                x=x, y=y, mode="lines", name=location.title(), legendgroup=location, showlegend=column == 1,
+                legendrank=SPAN_LOCATIONS.index(location), line={"color": color, "width": 2},
+            ), row=1, col=column)
+            pitch = section.get("pitch_m")
+            axial_chord = section.get("axial_chord_m")
+            if isinstance(pitch, (int, float)) and isinstance(axial_chord, (int, float)) and axial_chord > 0:
+                figure.add_trace(go.Scatter(
+                    x=x, y=[value + pitch / axial_chord for value in y], mode="lines",
+                    name="Periodic neighbor (dashed)", legendgroup="neighbor",
+                    showlegend=column == 1 and location == SPAN_LOCATIONS[0], legendrank=len(SPAN_LOCATIONS),
+                    line={"color": color, "width": 1, "dash": "dash"},
+                ), row=1, col=column)
+        axis_suffix = "" if column == 1 else str(column)
+        figure.update_xaxes(title_text="Axial x/c", row=1, col=column)
+        figure.update_yaxes(title_text="Tangential y/c", scaleanchor=f"x{axis_suffix}", scaleratio=1,
+                            row=1, col=column)
+    figure.update_layout(
+        title=f"Stage {stage.get('stage_index', 1)} airfoil sections: hub, midspan and tip", height=560,
+        legend={"orientation": "h", "x": 0.5, "xanchor": "center", "y": -0.15},
+        margin={"l": 50, "r": 20, "t": 70, "b": 80},
+    )
+    return figure
+
+
 def plot_card(source: str, caption: str, alt: str) -> html.Figure:
     """A captioned plot thumbnail that opens the full-size image in a new tab."""
     image = html.A(html.Img(src=source, alt=alt), href=source, target="_blank", title="Open full size")
@@ -600,6 +657,10 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
             html.H4("Airfoil geometry"),
         ])
         geometry_cards: list[Any] = []
+        overlay = airfoil_overlay_figure(stage)
+        if overlay is not None:
+            export = {**AIRFOIL_EXPORT, "filename": f"stage_{index}_airfoil_sections"}
+            content.append(dcc.Graph(figure=overlay, config={"displaylogo": False, "toImageButtonOptions": export}))
         for kind in ("stator", "rotor"):
             if candidate_report_id is not None:
                 row = stage[f"{kind}_row"]
@@ -623,6 +684,8 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
                     ]),
                 ])
             filename = f"stage_{index}_{kind}_geometry.png"
+            if overlay is not None:
+                continue
             if (directory / filename).is_file():
                 image_url = (
                     f"/ui-artifact/{run_id}/{filename}" if candidate_report_id is None else

@@ -28,24 +28,34 @@ def evaluate_row_geometry(row: BladeRow) -> RowGeometry:
     })
 
 
+SECTION_COLORS = {"hub": "#2a78d6", "midspan": "#1baf7a", "tip": "#eb6834"}
+
+
 def plot_row_geometry(row: BladeRow, geometry: RowGeometry, stage_index: int) -> Figure:
-    figure, axes = plt.subplots(1, 3, figsize=(15, 5), squeeze=False)
-    figure.suptitle(f"Stage {stage_index} {row.kind} airfoil sections")
-    for axis, (name, section) in zip(axes[0], row.sections.items()):
+    """Hub, midspan and tip sections overlaid in axial chords, each with its dashed periodic neighbour."""
+    figure, axis = plt.subplots(figsize=(8, 6))
+    axis.set_title(f"Stage {stage_index} {row.kind} airfoil sections: hub, midspan and tip")
+    axis.set_xlabel("Axial x/c")
+    axis.set_ylabel("Tangential y/c")
+    axis.set_aspect("equal", adjustable="datalim")
+    invalid_sections = []
+    for name, section in row.sections.items():
         result = geometry.sections[name]
         coordinates = result.coordinates
-        axis.set_title(f"{name.capitalize()} - {'PASS' if result.passed else 'FAIL'}")
-        axis.set_xlabel("Axial x/c")
-        axis.set_ylabel("Tangential y/c")
-        axis.set_aspect("equal", adjustable="datalim")
-        if coordinates.ndim == 2 and coordinates.shape[1:] == (2,) and np.isfinite(coordinates).all():
-            axis.plot(coordinates[:, 0], coordinates[:, 1], label="Airfoil")
-            if math.isfinite(section.pitch) and math.isfinite(section.axial_chord) and section.axial_chord > 0:
-                neighbor_y = coordinates[:, 1] + section.pitch / section.axial_chord
-                axis.plot(coordinates[:, 0], neighbor_y, linestyle="--", label="Periodic neighbor")
-            axis.legend()
-        else:
-            axis.text(0.5, 0.5, "Invalid coordinates", transform=axis.transAxes, ha="center")
+        if not (coordinates.ndim == 2 and coordinates.shape[1:] == (2,) and np.isfinite(coordinates).all()):
+            invalid_sections.append(name)
+            continue
+        color = SECTION_COLORS.get(name)
+        label = f"{name.capitalize()} - {'PASS' if result.passed else 'FAIL'}"
+        axis.plot(coordinates[:, 0], coordinates[:, 1], color=color, label=label)
+        if math.isfinite(section.pitch) and math.isfinite(section.axial_chord) and section.axial_chord > 0:
+            neighbor_y = coordinates[:, 1] + section.pitch / section.axial_chord
+            axis.plot(coordinates[:, 0], neighbor_y, color=color, linestyle="--", linewidth=0.9,
+                      label=f"{name.capitalize()} periodic neighbor")
+    if invalid_sections:
+        axis.text(0.5, 0.02, f"Invalid coordinates: {', '.join(invalid_sections)}", transform=axis.transAxes,
+                  ha="center", color="red")
+    axis.legend(fontsize=8)
     figure.tight_layout()
     return figure
 

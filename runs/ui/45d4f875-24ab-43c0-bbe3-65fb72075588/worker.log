@@ -1,0 +1,51 @@
+Traceback (most recent call last):
+  File "C:\HP-Turbine-Project\src\UI\jobs.py", line 546, in <module>
+    worker(sys.argv[1])
+  File "C:\HP-Turbine-Project\src\UI\jobs.py", line 529, in worker
+    result = execute_design(directory, request["design"], request.get("cfd"), progress=report_progress)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\UI\jobs.py", line 272, in execute_design
+    solution = solve_turbine(design, on_stage_complete=stage_complete if progress is not None else None)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Helpers\turbine_solver.py", line 202, in solve_turbine
+    stages = solve_stages_in_sequence(design, solve_stage, lambda solution: solution.final.meanline,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Helpers\turbine_solver.py", line 160, in solve_stages_in_sequence
+    result = solve(stage_in_turbine(stage, inlet, exit_pressure, stage_index))
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Helpers\stage_solver.py", line 501, in solve_stage
+    evaluations.append(evaluate_stage(evaluations[-1].inputs_with_predicted_losses(), design))
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Helpers\stage_solver.py", line 456, in evaluate_stage
+    spanwise_consistency=assess_spanwise_consistency(spanwise_flow, meanline),
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Pipeline\RadialEquilibrium\radial_equilibrium_solver.py", line 426, in assess_spanwise_consistency
+    states = tuple(flow.station_state(float(radius), station) for radius in radii)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Pipeline\RadialEquilibrium\radial_equilibrium_solver.py", line 426, in <genexpr>
+    states = tuple(flow.station_state(float(radius), station) for radius in radii)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Pipeline\RadialEquilibrium\radial_equilibrium_solver.py", line 303, in station_state
+    static_pressure = self.static_pressure(radius, station)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Pipeline\RadialEquilibrium\radial_equilibrium_solver.py", line 295, in static_pressure
+    integral, _ = quad(log_pressure_gradient, self.annulus[station].mean_radius, radius)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\danie\.venvs\hp-turbine\Lib\site-packages\scipy\integrate\_quadpack_py.py", line 479, in quad
+    retval = _quad(func, a, b, args, full_output, epsabs, epsrel, limit,
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\danie\.venvs\hp-turbine\Lib\site-packages\scipy\integrate\_quadpack_py.py", line 626, in _quad
+    return _quadpack._qagse(func,a,b,args,full_output,epsabs,epsrel,limit)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Pipeline\RadialEquilibrium\radial_equilibrium_solver.py", line 291, in log_pressure_gradient
+    * self.static_temperature(r, station)
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Pipeline\RadialEquilibrium\radial_equilibrium_solver.py", line 261, in static_temperature
+    return temperature_at(float(static_enthalpy))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Pipeline\RadialEquilibrium\radial_equilibrium_solver.py", line 258, in temperature_at
+    return AirState.from_enthalpy_pressure(float(enthalpy), static_pressure).temperature_k
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\HP-Turbine-Project\src\Pipeline\Meanline\gas_props.py", line 120, in from_enthalpy_pressure
+    CoolProp.PropsSI("T", "P", pressure_pa, "HMASS", enthalpy_j_kg, "Air")
+KeyboardInterrupt
