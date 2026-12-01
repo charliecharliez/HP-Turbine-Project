@@ -1,0 +1,41 @@
+DATE & TIME : 20261130  20:33:26
+ MEANVALUE-VERSION: 3.0
+ 
+ MEANLINE VALUE FOR THE CASE: 
+ S1RotorFine                                                                    
+  
+ AFTER       12000  NUMBER OF ITERATIONS
+ 
+   ROW    FLOW-UP     FLOW-DW       TT-UP       TT-DW       PT-UP       PT-DW       TR-UP       TR-DW       PR-UP       PR-DW     PT-LOSS  EFFICIENCY       PS-UP       PS-DW       SPEED    Mass-ADD      Tt-ADD  EFF-COOLED    BETA*-DW
+    #        KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2       Deg.K       Deg.K      KN/M^2      KN/M^2         %           %        KN/M^2      KN/M^2         RPM        KG/s       Deg.K         %          DEG
+    1      2.6987      2.7000   1594.5179   1594.5089    957.6335    886.6143   1594.5179   1594.5089    957.6335    886.6143      7.4137      0.0000    789.1217    490.8492      0.0000      0.0000      0.0000      0.0000    -72.0764
+ 
+  OVERALL PERFORMANCE
+ 
+   ITS    FLOW-UP     FLOW-DW       TT-UP       TT-DW       PT-UP       PT-DW       PS-UP       PS-DW      Enthalpy       PT   Efficiency       PT-PS   EFF-PT/PS    Mass-ADD      Tt-ADD  EFF-COOLED       Ga-UP       Ga-DW      Omg-UP      Omg_DW
+    #        KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2      KN/M^2      KN/M^2       Ratio       Ratio         %         RATIO         %          KG/s       Deg.K         %  
+12000      2.6987      2.7000   1594.5179   1594.5089    957.6335    886.6143    789.1217    490.8492      1.0000      1.0801      0.0000      1.9510      0.0000      0.0000      0.0000      0.0000      1.3093      1.3151      0.4214      0.1794
+  
+  H-DW-Is      H-DW         H-UP
+  kCal/hr-K-m^2     kCal/hr-K-m^2     kCal/hr-K-m^2
+  1.02720E+05  1.22517E+05  1.22518E+05
+ 
+ 
+  *************************************************
+ 
+ 
+ LEADING AND TRAILING EDGE DATA FROM INTERPOLATION
+ 
+   ROW    FLOW-LE     FLOW-TE       TT-LE       TT-TE       PT-LE       PT-TE       TR-LE       TR-TE       PR-LE       PR-TE     PT-LOSS  EFFICIENCY       PS-LE       PS-TE       SPEED    Mass-ADD      Tt-ADD  EFF-COOLED    BETA*-DW
+    #        KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2       Deg.K       Deg.K      KN/M^2      KN/M^2         %           %        KN/M^2      KN/M^2         RPM        KG/s       Deg.K         %          DEG
+    1      2.6984      2.6966   1594.5648   1594.5508    954.0262    887.1514   1594.5648   1594.5508    954.0262    887.1514      7.0060      0.0000    766.8907    488.9499      0.0000      0.0000      0.0000      0.0000    -72.1274
+ 
+ 
+  *************************************************
+ 
+    L  M-ABS       PT-ABS      TT-ABS      ALPHA*      PHI         Mass-Flow   Ps          Pt-rel      Cp          Ptloss      CX          CU          CW          WU          M-REL       Beta*       XHUB        RHUB        XTIP        RTIP   
+                   kPa         K           DEG         DEG         KG/s        kPa         kPa                     %           M/s         M/s         M/s         M/s                     DEG         MM          MM          MM          MM
+    1  5.50000E-1  9.57634E+2  1.59452E+3  5.04246E+1  7.79277E-7  2.69866E+0  7.89122E+2  9.57634E+2  9.86289E-1  0.0000E+00  2.65117E+2  3.20752E+2  3.60584E-6  3.20752E+2  5.50000E-1  5.04246E+1 -2.22846E+1  3.73903E+2 -2.22846E+1  3.76296E+2
+    2  5.57791E-1  9.54026E+2  1.59456E+3  5.03760E+1 -2.47983E-2  2.69839E+0  7.66891E+2  9.54026E+2  9.86292E-1  3.90500E-1  2.65527E+2  3.20693E+2 -1.14923E-1  3.20693E+2  5.57791E-1  5.03760E+1 -8.99627E-1  3.73904E+2 -9.05410E-1  3.76296E+2
+    3  9.85320E-1  8.87151E+2  1.59455E+3 -7.21274E+1  3.64540E-3  2.69661E+0  4.88950E+2  8.87151E+2  9.86291E-1  7.36896E+0  2.18179E+2 -6.76602E+2  1.38815E-2 -6.76602E+2  9.85320E-1 -7.21274E+1  3.18560E+1  3.72977E+2  3.18603E+1  3.77223E+2
+    4  9.82409E-1  8.86614E+2  1.59451E+3 -7.20764E+1 -2.64460E-5  2.69997E+0  4.90849E+2  8.86614E+2  9.86288E-1  7.41369E+0  2.18646E+2 -6.75986E+2 -1.00920E-4 -6.75986E+2  9.82409E-1 -7.20764E+1  5.94256E+1  3.72977E+2  5.94256E+1  3.77223E+2

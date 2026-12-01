@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import base64
+import functools
 import io
 import json
 import math
 import os
 import re
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +30,6 @@ from Pipeline.Airfoil.visualizer import build_app as build_airfoil_app
 from Pipeline.CFD.leo_files import SolverSettings
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, CFD_REPORT_NAME
-from Runner.main import SELECTED_DESIGN
 from UI.jobs import (
     ALL_CORES, candidate_design_values, cfd_request, design_configuration, list_runs, read_json, run_directory, start_job,
 )
@@ -48,12 +49,13 @@ CFD_MODEL_LABELS = {"2d": "2D blade-to-blade", "quasi_3d": "Quasi-3D stream tube
 DEFAULT_CFD_WORKERS = 8  # every solve of a two-stage design at once: four rows on two meshes
 
 
+DEFAULT_SHAFT_SPEED = 12710.0  # rpm
 FIELDS = (
-    ("degree_of_reaction", "Degree of reaction", 0.27, 0.01),
-    ("radius_2_m", "Stator-exit mean radius (m)", 0.3732, 0.0001),
-    ("radius_3_m", "Rotor-exit mean radius (m)", 0.3733, 0.0001),
-    ("stator_exit_angle_deg", "Stator-exit absolute flow angle (deg)", 70.0, 0.1),
-    ("rotor_exit_metal_angle_deg", "Rotor-exit relative flow angle (deg)", -70.0, 0.1),
+    ("degree_of_reaction", "Degree of reaction", 0.25, 0.01),
+    ("radius_2_m", "Stator-exit mean radius (m)", 0.3745, 0.0001),
+    ("radius_3_m", "Rotor-exit mean radius (m)", 0.3751, 0.0001),
+    ("stator_exit_angle_deg", "Stator-exit absolute flow angle (deg)", 70.3, 0.1),
+    ("rotor_exit_metal_angle_deg", "Rotor-exit relative flow angle (deg)", -69.9, 0.1),
     ("stator_midspan_aspect_ratio", "Stator midspan aspect ratio", 1.0, 0.1),
     ("rotor_midspan_aspect_ratio", "Rotor midspan aspect ratio", 1.2, 0.1),
     ("stator_zweifel", "Stator target Zweifel coefficient", 0.8, 0.05),
@@ -183,8 +185,7 @@ def make_layout(editor: Any) -> html.Div:
                             value=1, inline=True, className="stage-choice",
                         ),
                     ], className="field"),
-                    number_field("shaft-speed", "Shaft speed (rpm)",
-                                 SELECTED_DESIGN.stages[0].inputs.N_shaft, 10),
+                    number_field("shaft-speed", "Shaft speed (rpm)", DEFAULT_SHAFT_SPEED, 10),
                     html.Label([
                         html.Span("Stage 1 expansion share"),
                         dcc.Input(id="first-share", type="number", value=0.5, step=0.05, min=0, max=1),
@@ -329,13 +330,18 @@ def span_triangles(stage: dict[str, Any], location: str) -> tuple[VelocityTriang
     return triangles[0], triangles[1]
 
 
+MATPLOTLIB_LOCK = threading.Lock()  # matplotlib's font rendering is not thread-safe across server requests
+
+
+@functools.lru_cache(maxsize=64)
 def velocity_triangle_image(stator_exit: VelocityTriangle, rotor_exit: VelocityTriangle, title: str) -> str:
     """Combined station 2 and 3 diagram in the VelocityTriangle convention, as a PNG data URI."""
-    figure = Figure(figsize=TRIANGLE_FIGURE_SIZE, layout="constrained")
-    FigureCanvasAgg(figure)
-    VelocityTriangle.plot_combined(stator_exit, rotor_exit, ax=figure.add_subplot(), title=title)
-    buffer = io.BytesIO()
-    figure.savefig(buffer, format="png", dpi=TRIANGLE_DPI, bbox_inches="tight", pad_inches=0.15)
+    with MATPLOTLIB_LOCK:
+        figure = Figure(figsize=TRIANGLE_FIGURE_SIZE, layout="constrained")
+        FigureCanvasAgg(figure)
+        VelocityTriangle.plot_combined(stator_exit, rotor_exit, ax=figure.add_subplot(), title=title)
+        buffer = io.BytesIO()
+        figure.savefig(buffer, format="png", dpi=TRIANGLE_DPI, bbox_inches="tight", pad_inches=0.15)
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
@@ -538,6 +544,8 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
                 ["Reaction", stage["degree_of_reaction"]],
                 ["Flow coefficient", stage["flow_coefficient"]],
                 ["Loading coefficient", stage["loading_coefficient"]],
+                ["Stator blade count", stage.get("stator_row", {}).get("blade_count")],
+                ["Rotor blade count", stage.get("rotor_row", {}).get("blade_count")],
                 ["Specific work (J/kg)", stage["specific_work_j_kg"]],
                 ["Total-to-static efficiency", stage["total_to_static_efficiency"]],
                 ["Total-to-total efficiency", stage["total_to_total_efficiency"]],
