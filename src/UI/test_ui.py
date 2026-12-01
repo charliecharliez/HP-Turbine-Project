@@ -22,7 +22,8 @@ from dash import no_update
 
 from UI.app import (
     FIELDS, STAGE_FORM_KEYS, candidate_form_values, compare_runs, create_app, design_results,
-    optimization_results, render_run, selected_candidate_results, velocity_figure,
+    optimization_results, render_run, selected_candidate_results, span_triangles, velocity_figure,
+    velocity_triangle_figures,
 )
 from Helpers.design_models import ProgressCallback
 
@@ -260,6 +261,22 @@ class ResultTests(unittest.TestCase):
         self.assertEqual(list(figure.data[0].x), [0, 500])
         self.assertEqual(list(figure.data[1].x), [0, 100])
         self.assertEqual(list(figure.data[2].x), [100, 500])
+        self.assertIn("unavailable", str(velocity_triangle_figures(stage)))
+
+    def test_annotated_triangles_use_report_blade_speed_and_components(self) -> None:
+        stator_exit = {"blade_speed_m_s": 400, "absolute_axial_velocity_m_s": 200,
+                       "absolute_tangential_velocity_m_s": 500}
+        rotor_exit = {"blade_speed_m_s": 410, "absolute_axial_velocity_m_s": 180,
+                      "absolute_tangential_velocity_m_s": -60}
+        position = {"stator_exit": {"velocity_triangle": stator_exit},
+                    "rotor_exit": {"velocity_triangle": rotor_exit}}
+        stage = {"spanwise_profile": {"positions": {name: position for name in ("hub", "midspan", "tip")}}}
+        first, second = span_triangles(stage, "midspan")
+        self.assertEqual((first.U, first.C_m, first.C_u, first.station), (400, 200, 500, 2))
+        self.assertEqual((second.W_u, second.station), (-470, 3))
+        figures = velocity_triangle_figures(stage)
+        self.assertEqual(len(figures), 3)
+        self.assertTrue(figures[0].children[0].src.startswith("data:image/png;base64,"))
 
     def test_saved_run_comparison_loads_both_reports(self) -> None:
         with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):

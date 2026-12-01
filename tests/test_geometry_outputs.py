@@ -18,7 +18,11 @@ import matplotlib.pyplot as plt
 SRC_DIRECTORY = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
-from Pipeline.Airfoil.airfoil import Airfoil, BladeRow, BladeSection, ProfileShape, SectionFlow
+from Pipeline.Airfoil.airfoil import (
+    Airfoil, BladeRow, BladeSection, ProfileShape, SectionFlow, isentropic_area_ratio, row_total_pressure_ratio,
+    throat_exit_angle,
+)
+from Pipeline.Meanline.gas_props import AirState
 from Pipeline.Airfoil.camberline import Camberline
 from Pipeline.Airfoil.geometry_validation import GeometryCheck, _outline_checks, validate_section
 from Pipeline.Losses.losses_solver import RowKind
@@ -46,6 +50,35 @@ def example_row(kind: RowKind = "stator") -> BladeRow:
 
 def statuses(checks: tuple[GeometryCheck, ...]) -> dict[str, bool]:
     return {check.name: check.passed for check in checks}
+
+
+class ThroatContinuityTests(unittest.TestCase):
+    def test_lossless_throat_keeps_the_cosine_and_area_ratio_rules(self) -> None:
+        self.assertAlmostEqual(throat_exit_angle(0.5, 0.8, 1.3), 60.0)
+        supersonic_throat = math.cos(math.radians(70.0)) / isentropic_area_ratio(1.25, 1.3)
+        self.assertAlmostEqual(throat_exit_angle(supersonic_throat, 1.25, 1.3), 70.0)
+
+    def test_row_loss_shrinks_the_throat_by_the_total_pressure_ratio(self) -> None:
+        total_pressure_ratio = 0.91
+        lossless_throat = math.cos(math.radians(70.0)) / isentropic_area_ratio(1.25, 1.3)
+        lossy_throat = lossless_throat * total_pressure_ratio
+        self.assertAlmostEqual(throat_exit_angle(lossy_throat, 1.25, 1.3, total_pressure_ratio), 70.0)
+        self.assertAlmostEqual(throat_exit_angle(0.5 * total_pressure_ratio, 0.8, 1.3, total_pressure_ratio), 60.0)
+
+    def test_row_total_pressure_ratio_follows_the_entropy_rise(self) -> None:
+        inlet = AirState.from_temperature_pressure(1850.0, 20e5)
+        lossless_exit = AirState.isentropic_from_temperature_pressure(1850.0, 20e5, 8e5)
+        lossy_exit = AirState.from_enthalpy_pressure(lossless_exit.enthalpy_j_kg + 20e3, 8e5)
+        lossy_ratio = row_total_pressure_ratio(inlet, lossy_exit)
+        expected_ratio = math.exp(-(lossy_exit.entropy_j_kg_k - inlet.entropy_j_kg_k) / lossy_exit.gas_constant_j_kg_k)
+        self.assertAlmostEqual(row_total_pressure_ratio(inlet, lossless_exit), 1.0, places=6)
+        self.assertAlmostEqual(lossy_ratio, expected_ratio)
+        self.assertLess(lossy_ratio, 1.0)
+        self.assertEqual(row_total_pressure_ratio(None, lossy_exit), 1.0)
+
+    def test_section_flow_rejects_a_total_pressure_gain(self) -> None:
+        with self.assertRaises(ValueError):
+            SectionFlow(0.5, 0.3, 0.0, 70.0, 1.2, 1.3, 1.05)
 
 
 class GeometryValidationTests(unittest.TestCase):

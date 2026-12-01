@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import io
 import json
 import math
 import os
@@ -15,10 +17,13 @@ if str(SRC) not in sys.path:
 from dash import ALL, Dash, Input, Output, State, ctx, dcc, html, no_update
 from dash.exceptions import PreventUpdate
 from flask import abort, send_from_directory
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from Constraints.boundary_conditions import boundary_conditions
+from Helpers.velocity_triangle import VelocityTriangle
 from Pipeline.Airfoil.visualizer import build_app as build_airfoil_app
 from Pipeline.CFD.leo_files import SolverSettings
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
@@ -304,6 +309,52 @@ def velocity_figure(stage: dict[str, Any]) -> go.Figure:
     return figure
 
 
+SPAN_LOCATIONS = ("hub", "midspan", "tip")
+TRIANGLE_FIGURE_SIZE = (12.2, 6.5)  # in, the combined-triangle axes plus its legend
+TRIANGLE_DPI = 110
+
+
+def span_triangles(stage: dict[str, Any], location: str) -> tuple[VelocityTriangle, VelocityTriangle]:
+    """Stator-exit (2) and rotor-exit (3) triangles at one span, from the report's signed components."""
+    position = stage["spanwise_profile"]["positions"][location]
+    triangles = []
+    for key, station in (("stator_exit", 2), ("rotor_exit", 3)):
+        record = position[key]["velocity_triangle"]
+        triangles.append(VelocityTriangle(
+            U=record["blade_speed_m_s"],
+            C_m=record["absolute_axial_velocity_m_s"],
+            C_u=record["absolute_tangential_velocity_m_s"],
+            station=station,
+        ))
+    return triangles[0], triangles[1]
+
+
+def velocity_triangle_image(stator_exit: VelocityTriangle, rotor_exit: VelocityTriangle, title: str) -> str:
+    """Combined station 2 and 3 diagram in the VelocityTriangle convention, as a PNG data URI."""
+    figure = Figure(figsize=TRIANGLE_FIGURE_SIZE, layout="constrained")
+    FigureCanvasAgg(figure)
+    VelocityTriangle.plot_combined(stator_exit, rotor_exit, ax=figure.add_subplot(), title=title)
+    buffer = io.BytesIO()
+    figure.savefig(buffer, format="png", dpi=TRIANGLE_DPI, bbox_inches="tight", pad_inches=0.15)
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+def velocity_triangle_figures(stage: dict[str, Any]) -> list[Any]:
+    """Annotated diagrams per span; a saved report the diagrams cannot read gets a note instead of an error."""
+    figures: list[Any] = []
+    for location in SPAN_LOCATIONS:
+        try:
+            stator_exit, rotor_exit = span_triangles(stage, location)
+        except (KeyError, TypeError, ValueError) as error:
+            return [html.P(f"Annotated velocity triangles are unavailable for this report: {error}")]
+        title = f"{location.title()}: stator exit (2, solid) and rotor exit (3, dashed)"
+        figures.append(html.Figure([
+            html.Img(src=velocity_triangle_image(stator_exit, rotor_exit, title),
+                     alt=f"{location} velocity triangles at stations 2 and 3", style={"width": "100%"}),
+        ]))
+    return figures
+
+
 def format_value(value: Any) -> str:
     if isinstance(value, float):
         return f"{value:.5g}" if math.isfinite(value) else "Unavailable"
@@ -504,6 +555,9 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
             html.H4("Velocity triangles"),
             html.P("C: absolute velocity · W: rotor-relative velocity · U: blade speed"),
             dcc.Graph(figure=velocity_figure(stage), config={"displaylogo": False}),
+            html.H4("Annotated velocity triangles"),
+            html.P("Angles from meridional, + in the direction of U"),
+            *velocity_triangle_figures(stage),
             html.H4("Airfoil geometry"),
         ])
         geometry_cards: list[Any] = []
