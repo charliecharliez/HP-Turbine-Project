@@ -157,13 +157,13 @@ def cfd_panel() -> html.Div:
 def make_layout(editor: Any) -> html.Div:
     return html.Div([
         html.Header([
-            html.Div([html.P("ENGINEERING WORKSPACE", className="eyebrow"),
-                      html.H1("HP turbine design")]),
-            html.P("Input → Run → Results", className="header-note"),
+            html.Div([html.P("ME 533: Turbomachinery II", className="eyebrow"),
+                      html.H1("HP Turbine Design")]),
+            html.P("Andrew Fontanetta, Daniel Bennet, Charlie Zhu", className="header-note"),
         ], className="header"),
         html.Main([
             html.Section([
-                html.Div([html.Span("01", className="step"), html.H2("Design inputs")], className="section-title"),
+                html.Div([html.Span("01", className="step"), html.H2("Design Inputs")], className="section-title"),
                 boundary_panel(),
                 html.Div([
                     html.Label([
