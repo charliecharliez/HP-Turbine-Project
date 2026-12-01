@@ -1,0 +1,13 @@
+{
+  "id": "60358e6c-1487-499d-b6be-cbc9dc63252d",
+  "kind": "optimization",
+  "status": "completed",
+  "created": "2026-12-01T04:31:43.750105+00:00",
+  "pid": 18948,
+  "progress": {
+    "phase": "Preparing optimization results",
+    "completed": null,
+    "total": null
+  },
+  "finished": "2026-12-01T04:48:09.548765+00:00"
+}
