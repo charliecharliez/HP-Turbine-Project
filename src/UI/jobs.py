@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import traceback
+from dataclasses import asdict, fields
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from Helpers.design_models import ProgressCallback
+from Helpers.design_space import VariableBounds
 
 RUNS = ROOT / "runs" / "ui"
 ALL_CORES = -1  # SciPy's workers value for one process per available CPU core
@@ -338,6 +340,21 @@ def candidate_summary(candidate: Any) -> dict[str, Any]:
     return data
 
 
+def optimization_bounds(values: object) -> VariableBounds:
+    if not isinstance(values, dict):
+        raise ValueError("Optimizer search bounds must be an object")
+    names = {item.name for item in fields(VariableBounds)}
+    unknown = values.keys() - names
+    if unknown:
+        raise ValueError(f"Unknown optimizer search bounds: {', '.join(sorted(unknown))}")
+    bounds: dict[str, tuple[float, float]] = {}
+    for name, limits in values.items():
+        if not isinstance(limits, (list, tuple)) or len(limits) != 2:
+            raise ValueError(f"{name} must contain a lower and upper bound")
+        bounds[name] = (limits[0], limits[1])
+    return VariableBounds(**bounds)
+
+
 def execute_optimization(
     directory: Path, request: dict[str, Any], progress: ProgressCallback | None = None,
 ) -> dict[str, Any]:
@@ -358,7 +375,8 @@ def execute_optimization(
     workers = request.get("workers", 1)
     if workers not in (1, ALL_CORES) or isinstance(workers, bool):
         raise ValueError("Optimizer workers must be 1 or all cores")
-    space = DesignSpace(stage_count=len(design.stages), base_stage=design.stages[0])
+    bounds = optimization_bounds(request["bounds"]) if "bounds" in request else VariableBounds()
+    space = DesignSpace(stage_count=len(design.stages), base_stage=design.stages[0], bounds=bounds)
     modes = ("efficiency", "power") if mode == "pareto" else (mode,)
     results = [
         optimize_turbine(space, objective, seed=1, workers=workers, max_generations=generations, progress=progress)
@@ -401,6 +419,7 @@ def execute_optimization(
         "kind": "optimization",
         "mode": mode,
         "stage_count": space.stage_count,
+        "bounds": asdict(bounds),
         "generations_limit": generations,
         "searches": [
             {"mode": item.mode, "generations": item.generations, "evaluations": item.evaluations,

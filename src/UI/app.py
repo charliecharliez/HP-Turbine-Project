@@ -25,13 +25,15 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from Constraints.boundary_conditions import boundary_conditions
+from Helpers.design_space import VariableBounds
 from Helpers.velocity_triangle import VelocityTriangle
 from Pipeline.Airfoil.visualizer import build_app as build_airfoil_app
 from Pipeline.CFD.leo_files import SolverSettings
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, CFD_REPORT_NAME
 from UI.jobs import (
-    ALL_CORES, candidate_design_values, cfd_request, design_configuration, list_runs, read_json, run_directory, start_job,
+    ALL_CORES, candidate_design_values, cfd_request, design_configuration, list_runs, optimization_bounds, read_json,
+    run_directory, start_job,
 )
 
 CFD_FLOW_PLOTS = (
@@ -73,8 +75,36 @@ SWEEP_FIELDS = (
     ("rotor_exit_angles", "Rotor-exit angles (deg)", ""),
 )
 
+OPTIMIZER_BOUND_FIELDS = (
+    ("shaft_speed", "Shaft speed (rpm)"),
+    ("blade_speed", "Blade speed (m/s)"),
+    ("radius_ratio", "Rotor/stator mean radius ratio"),
+    ("reaction", "Degree of reaction"),
+    ("stator_exit_angle", "Stator-exit angle (deg)"),
+    ("rotor_exit_angle", "Rotor-exit angle (deg)"),
+    ("expansion_share", "Expansion share (two stages only)"),
+    ("stator_aspect_ratio", "Stator midspan aspect ratio (single stage only)"),
+    ("rotor_aspect_ratio", "Rotor midspan aspect ratio (single stage only)"),
+    ("stator_zweifel", "Stator target Zweifel (single stage only)"),
+    ("rotor_zweifel", "Rotor target Zweifel (single stage only)"),
+)
 
-def number_field(identifier: str, label: str, value: float, step: float, *, starts_row: bool = False) -> html.Label:
+
+def optimizer_range_fields() -> html.Details:
+    bounds = VariableBounds()
+    return html.Details([
+        html.Summary("Optimizer search ranges"),
+        html.P("Aspect ratio is blade height / true chord at midspan. Zweifel bounds must stay within 0.8–1.2. "
+               "For two stages, row geometry stays fixed at the stage 1 settings."),
+        html.Div([
+            number_field(f"optimizer-{key}-{end}", f"{label} {end}", value, "any")
+            for key, label in OPTIMIZER_BOUND_FIELDS
+            for end, value in zip(("minimum", "maximum"), getattr(bounds, key))
+        ], className="field-grid"),
+    ])
+
+
+def number_field(identifier: str, label: str, value: float, step: float | str, *, starts_row: bool = False) -> html.Label:
     return html.Label(
         [html.Span(label), dcc.Input(id=identifier, type="number", value=value, step=step)],
         className="field stage-geometry-start" if starts_row else "field",
@@ -200,9 +230,9 @@ def make_layout(editor: Any) -> html.Div:
                 ], className="actions"),
                 html.H3("Optimization"),
                 html.P(
-                    "Uses the current stage count, stage 1 vortex law and row geometry with "
-                    "the optimizer's existing search bounds. For two stages, stage 1 settings "
-                    "are the baseline for both rows; the optimizer varies the design variables. "
+                    "Uses the current stage count and stage 1 vortex law. For one stage, the optimizer "
+                    "varies each row's aspect ratio and Zweifel target. For two stages, row geometry "
+                    "remains fixed at the stage 1 settings. "
                     "Even a small search can take substantial time."
                 ),
                 html.Div([
@@ -225,6 +255,7 @@ def make_layout(editor: Any) -> html.Div:
                     value=["all"],
                 ),
                 html.Button("Run optimization", id="run-optimization", n_clicks=0),
+                optimizer_range_fields(),
             ], className="panel"),
             html.Section([
                 html.Div([html.Span("02", className="step"), html.H2("Results")], className="section-title"),
@@ -932,6 +963,8 @@ def create_app() -> Dash:
         State("optimization-all-cores", "value"),
         State("run-cfd", "value"), State("cfd-iterations", "value"), State("cfd-workers", "value"),
         State("cfd-model", "value"),
+        *[State(f"optimizer-{key}-{end}", "value")
+          for key, _ in OPTIMIZER_BOUND_FIELDS for end in ("minimum", "maximum")],
         *[State(f"sweep-{key}", "value") for key, _, _ in SWEEP_FIELDS], *field_states,
     )
     def manage_runs(
@@ -944,8 +977,11 @@ def create_app() -> Dash:
         if ctx.triggered_id in ("run-design", "run-sweep", "run-optimization"):
             keys = [item[0] for item in FIELDS] + ["vortex_law"]
             design = {"stage_count": count, "shaft_speed_rpm": speed, "first_share": first_share}
-            sweep_values = dict(zip((item[0] for item in SWEEP_FIELDS), values[:len(SWEEP_FIELDS)]))
-            stage_values = values[len(SWEEP_FIELDS):]
+            bounds_count = 2 * len(OPTIMIZER_BOUND_FIELDS)
+            range_values = values[:bounds_count]
+            sweep_values = dict(zip((item[0] for item in SWEEP_FIELDS),
+                                    values[bounds_count:bounds_count + len(SWEEP_FIELDS)]))
+            stage_values = values[bounds_count + len(SWEEP_FIELDS):]
             for index in (1, 2):
                 offset = (index - 1) * len(keys)
                 design[f"stage_{index}"] = dict(zip(keys, stage_values[offset:offset + len(keys)]))
@@ -958,6 +994,16 @@ def create_app() -> Dash:
                     "sweep_values": sweep_values,
                     "workers": ALL_CORES if "all" in (all_cores_choice or []) else 1,
                 }
+                if kind == "optimization":
+                    from Helpers.design_optimizer import DesignSpace
+
+                    bounds = {
+                        key: (range_values[2 * index], range_values[2 * index + 1])
+                        for index, (key, _) in enumerate(OPTIMIZER_BOUND_FIELDS)
+                    }
+                    validated_bounds = optimization_bounds(bounds)
+                    DesignSpace(stage_count=count, bounds=validated_bounds)
+                    request["bounds"] = bounds
                 if kind == "design":
                     request["cfd"] = cfd_request("cfd" in (cfd_choice or []), cfd_iterations, cfd_workers, cfd_model)
                 selected = start_job(request)

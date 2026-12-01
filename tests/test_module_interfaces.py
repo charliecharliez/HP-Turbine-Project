@@ -23,6 +23,7 @@ from Pipeline.Airfoil.airfoil import (
 from Constraints.boundary_conditions import boundary_conditions
 from Helpers.design_optimizer import (
     CandidateStatus,
+    design_key,
     export_final_selection_record,
     MODEL_FAILURE_PENALTY,
     DesignSpace,
@@ -51,7 +52,7 @@ from Pipeline.Losses.losses_solver import (
 from Runner.main import SELECTED_DESIGN
 from Pipeline.Meanline.gas_props import AirState, GAS
 from Pipeline.Meanline.solve_meanline import Inputs, StageInlet, solve_meanline
-from Pipeline.RadialEquilibrium.radial_equilibrium_solver import solve_radial_equilibrium
+from Pipeline.RadialEquilibrium.radial_equilibrium_solver import FREE_VORTEX, solve_radial_equilibrium
 from Helpers.stage_solver import (
     ENERGY_ABSOLUTE_TOLERANCE,
     ENERGY_RELATIVE_TOLERANCE,
@@ -729,6 +730,99 @@ class TurbineTests(unittest.TestCase):
 
 
 class OptimizerTests(unittest.TestCase):
+    def test_single_stage_search_decodes_independent_row_geometry(self) -> None:
+        base = StageDesign(stator=BladeRowDesign(aspect_ratio=1.0, zweifel=0.8),
+                           rotor=BladeRowDesign(aspect_ratio=1.2, zweifel=0.8))
+        bounds = VariableBounds(stator_aspect_ratio=(0.7, 1.3), rotor_aspect_ratio=(0.9, 1.5),
+                                stator_zweifel=(0.85, 1.05), rotor_zweifel=(0.9, 1.15))
+        space = DesignSpace(1, bounds=bounds, base_stage=base)
+        lower, upper = np.array(space.scipy_bounds()).T
+        self.assertEqual(len(lower), 10)
+        variables = (lower + upper) / 2
+        variables[6:] = [0.7, 1.5, 0.85, 1.15]
+        stage = space.decode(variables).stages[0]
+        self.assertEqual((stage.stator.aspect_ratio, stage.rotor.aspect_ratio), (0.7, 1.5))
+        self.assertEqual((stage.stator.zweifel, stage.rotor.zweifel), (0.85, 1.15))
+        self.assertEqual(stage.stator.shape, base.stator.shape)
+        self.assertEqual(stage.rotor.shape, base.rotor.shape)
+        for index in range(6, 10):
+            outside = variables.copy()
+            outside[index] = upper[index] + 0.01
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, f"design variable {index}"):
+                space.decode(outside)
+
+    def test_two_stage_row_geometry_remains_fixed(self) -> None:
+        base = StageDesign(stator=BladeRowDesign(aspect_ratio=0.9, zweifel=1.0),
+                           rotor=BladeRowDesign(aspect_ratio=1.4, zweifel=1.1))
+        bounds = VariableBounds(stator_aspect_ratio=(1.5, 1.6), rotor_zweifel=(0.8, 0.9))
+        space = DesignSpace(2, bounds=bounds, base_stage=base)
+        lower, upper = np.array(space.scipy_bounds()).T
+        self.assertEqual(len(lower), 11)
+        design = space.decode((lower + upper) / 2)
+        self.assertTrue(all(stage.stator == base.stator and stage.rotor == base.rotor for stage in design.stages))
+
+    def test_geometry_distinguishes_design_keys(self) -> None:
+        space = DesignSpace(1)
+        lower, upper = np.array(space.scipy_bounds()).T
+        variables = (lower + upper) / 2
+        original = design_key(space.decode(variables))
+        for index in range(6, 10):
+            changed = variables.copy()
+            changed[index] += 1e-8
+            with self.subTest(index=index):
+                self.assertNotEqual(original, design_key(space.decode(changed)))
+
+    def test_narrow_range_values_distinguish_design_keys(self) -> None:
+        bounds = VariableBounds(shaft_speed=(12000.0000001, 12000.0000002))
+        space = DesignSpace(1, bounds=bounds)
+        lower, upper = np.array(space.scipy_bounds()).T
+        first = (lower + upper) / 2
+        second = first.copy()
+        first[0], second[0] = lower[0], upper[0]
+        self.assertNotEqual(design_key(space.decode(first)), design_key(space.decode(second)))
+
+    def test_screening_uses_sampled_row_geometry(self) -> None:
+        space = DesignSpace(1, base_stage=StageDesign(vortex_exponent=FREE_VORTEX))
+        lower, upper = np.array(space.scipy_bounds()).T
+        variables = (lower + upper) / 2
+        variables[:6] = [12710, 499, 1.0016, 0.25, 70.3, -69.9]
+        efficiencies = []
+        for geometry in ([0.8, 1.0, 0.85, 0.9], [1.4, 1.5, 1.1, 1.15]):
+            variables[6:] = geometry
+            result = screen_turbine(space.decode(variables))
+            self.assertEqual(result.error, "")
+            self.assertIsNotNone(result.performance)
+            efficiencies.append(result.performance.total_to_static)
+        self.assertNotAlmostEqual(efficiencies[0], efficiencies[1], places=5)
+
+    def test_row_bounds_validate_model_limits(self) -> None:
+        for name, limits in (
+            ("stator_aspect_ratio", (0.0, 1.0)),
+            ("rotor_aspect_ratio", (-1.0, 1.0)),
+            ("stator_zweifel", (0.79, 1.1)),
+            ("rotor_zweifel", (0.9, 1.21)),
+            ("stator_zweifel", (1.0, 1.0)),
+            ("rotor_zweifel", (0.9, math.nan)),
+        ):
+            with self.subTest(name=name, limits=limits), self.assertRaisesRegex(ValueError, name):
+                VariableBounds(**{name: limits})
+
+    def test_narrow_custom_ranges_remain_valid_after_rounding(self) -> None:
+        bounds = VariableBounds(shaft_speed=(12001.0, 12002.0), reaction=(0.234, 0.236),
+                                stator_exit_angle=(70.21, 70.24), rotor_exit_angle=(-70.24, -70.21),
+                                expansion_share=(0.414, 0.586))
+        for count in (1, 2):
+            space = DesignSpace(count, bounds=bounds)
+            lower, upper = np.array(space.scipy_bounds()).T
+            for variables in (lower, upper):
+                design = space.decode(variables)
+                for stage in design.stages:
+                    self.assertTrue(bounds.shaft_speed[0] <= stage.inputs.N_shaft <= bounds.shaft_speed[1])
+                    self.assertTrue(bounds.reaction[0] <= stage.inputs.degree_of_reaction <= bounds.reaction[1])
+                    self.assertTrue(bounds.stator_exit_angle[0] <= stage.inputs.alpha_2 <= bounds.stator_exit_angle[1])
+                    self.assertTrue(bounds.rotor_exit_angle[0] <= stage.inputs.beta_3 <= bounds.rotor_exit_angle[1])
+                self.assertAlmostEqual(sum(design.expansion_shares), 1.0)
+
     def test_design_space_only_supports_one_or_two_stages(self) -> None:
         for stage_count in (0, 3, 1.0, True):
             with self.subTest(stage_count=stage_count), self.assertRaises(ValueError):

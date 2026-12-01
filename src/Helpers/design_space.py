@@ -15,6 +15,10 @@ class VariableBounds:
     stator_exit_angle: tuple[float, float] = (52.0, 78.0)  # deg
     rotor_exit_angle: tuple[float, float] = (-78.0, -52.0)  # deg
     expansion_share: tuple[float, float] = (0.3, 0.7)
+    stator_aspect_ratio: tuple[float, float] = (0.6, 1.6)
+    rotor_aspect_ratio: tuple[float, float] = (0.6, 1.6)
+    stator_zweifel: tuple[float, float] = (0.8, 1.2)
+    rotor_zweifel: tuple[float, float] = (0.8, 1.2)
 
     def __post_init__(self) -> None:
         for name in (
@@ -25,6 +29,10 @@ class VariableBounds:
             "stator_exit_angle",
             "rotor_exit_angle",
             "expansion_share",
+            "stator_aspect_ratio",
+            "rotor_aspect_ratio",
+            "stator_zweifel",
+            "rotor_zweifel",
         ):
             limits = getattr(self, name)
             if not isinstance(limits, tuple) or len(limits) != 2:
@@ -52,6 +60,13 @@ class VariableBounds:
             raise ValueError("rotor_exit_angle bounds must be within (-90, 90) degrees")
         if self.expansion_share[0] <= 0 or self.expansion_share[1] >= 1:
             raise ValueError("expansion_share bounds must be within (0, 1)")
+        for name in ("stator_aspect_ratio", "rotor_aspect_ratio"):
+            if getattr(self, name)[0] <= 0:
+                raise ValueError(f"{name} bounds must be positive")
+        for name in ("stator_zweifel", "rotor_zweifel"):
+            lower, upper = getattr(self, name)
+            if lower < 0.8 or upper > 1.2:
+                raise ValueError(f"{name} bounds must be within [0.8, 1.2]")
 
 
 @dataclass(frozen=True)

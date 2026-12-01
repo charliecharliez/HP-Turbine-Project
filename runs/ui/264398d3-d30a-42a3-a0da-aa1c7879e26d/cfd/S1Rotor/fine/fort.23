@@ -1,8 +1,0 @@
- S1RotorFine-SECTION.DATA                                                       
-  
- S1RotorFine_match
- S1RotorFine
- 6
-  K  SPL  RHL  PSL  QTL  ATL  PHL           0
-    1   0.00000   1.00000   1.00000   1.00000   0.88042   0.00000
-    2   1.00000   1.00000   1.00000   1.00000   0.88042   0.00000

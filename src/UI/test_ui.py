@@ -21,7 +21,7 @@ from UI import jobs
 from dash import no_update
 
 from UI.app import (
-    FIELDS, STAGE_FORM_KEYS, candidate_form_values, compare_runs, create_app, design_results,
+    FIELDS, OPTIMIZER_BOUND_FIELDS, STAGE_FORM_KEYS, candidate_form_values, compare_runs, create_app, design_results,
     optimization_results, render_run, selected_candidate_results, span_triangles, velocity_figure,
     velocity_triangle_figures,
 )
@@ -55,6 +55,63 @@ def sample_design(stage_count: int = 1) -> dict:
 
 
 class DesignInputTests(unittest.TestCase):
+    def test_optimizer_range_editor_and_submission(self) -> None:
+        app = create_app()
+        client = app.server.test_client()
+        layout = client.get("/_dash-layout").get_json()
+        key = next(key for key in app.callback_map if key.startswith("..run-selector.options"))
+        callback = app.callback_map[key]
+        outputs = [{"id": name, "property": prop} for name, prop in (
+            ("run-selector", "options"), ("run-selector", "value"), ("compare-a", "options"),
+            ("compare-b", "options"), ("submit-message", "children"),
+        )]
+        inputs = [{**item, "value": 0} for item in callback["inputs"]]
+        state = []
+        for item in callback["state"]:
+            component = find_component(layout, "id", item["id"])
+            self.assertIsNotNone(component, item["id"])
+            state.append({**item, "value": component["props"].get(item["property"])})
+        state_by_id = {item["id"]: item for item in state}
+        for name, _ in OPTIMIZER_BOUND_FIELDS:
+            self.assertIn(f"optimizer-{name}-minimum", state_by_id)
+            self.assertIn(f"optimizer-{name}-maximum", state_by_id)
+        state_by_id["optimizer-stator_aspect_ratio-minimum"]["value"] = 0.75
+        state_by_id["optimizer-stator_zweifel-maximum"]["value"] = 1.1
+        payload = {"output": key, "outputs": outputs, "inputs": inputs, "state": state,
+                   "changedPropIds": ["run-optimization.n_clicks"]}
+        with patch("UI.app.start_job", return_value="0123456789") as start, \
+                patch("UI.app.list_runs", return_value=[]):
+            response = client.post("/_dash-update-component", json=payload)
+            self.assertEqual(response.status_code, 200)
+            request = start.call_args.args[0]
+            self.assertEqual(request["bounds"]["stator_aspect_ratio"], (0.75, 1.6))
+            self.assertEqual(request["bounds"]["stator_zweifel"], (0.8, 1.1))
+            start.reset_mock()
+            state_by_id["optimizer-stator_zweifel-maximum"]["value"] = 1.3
+            response = client.post("/_dash-update-component", json=payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("stator_zweifel", str(response.get_json()))
+            start.assert_not_called()
+            payload["changedPropIds"] = ["run-design.n_clicks"]
+            response = client.post("/_dash-update-component", json=payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(start.call_args.args[0]["kind"], "design")
+            start.reset_mock()
+            payload["changedPropIds"] = ["run-sweep.n_clicks"]
+            response = client.post("/_dash-update-component", json=payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(start.call_args.args[0]["kind"], "sweep")
+            start.reset_mock()
+            payload["changedPropIds"] = ["run-optimization.n_clicks"]
+            state_by_id["stage-count"]["value"] = 2
+            state_by_id["optimizer-stator_zweifel-maximum"]["value"] = 1.1
+            state_by_id["optimizer-expansion_share-minimum"]["value"] = 0.1
+            state_by_id["optimizer-expansion_share-maximum"]["value"] = 0.2
+            response = client.post("/_dash-update-component", json=payload)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("expansion_share", str(response.get_json()))
+            start.assert_not_called()
+
     def test_aspect_ratio_starts_new_row_for_each_stage(self) -> None:
         layout = create_app().server.test_client().get("/_dash-layout").get_json()
         for index in (1, 2):
@@ -141,6 +198,37 @@ class CandidateInputTests(unittest.TestCase):
 
 
 class JobTests(unittest.TestCase):
+    def test_optimization_job_uses_and_saves_bounds_with_legacy_defaults(self) -> None:
+        from Helpers.design_space import VariableBounds
+
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            request = {"design": sample_design(), "mode": "efficiency", "generations": 1,
+                       "bounds": {"stator_aspect_ratio": [0.75, 1.4], "rotor_zweifel": [0.9, 1.1]}}
+
+            def search(space: Any, mode: str, **kwargs: Any) -> SimpleNamespace:
+                self.assertEqual(space.bounds.stator_aspect_ratio, (0.75, 1.4))
+                self.assertEqual(space.bounds.rotor_zweifel, (0.9, 1.1))
+                return SimpleNamespace(mode=mode, generations=1, evaluations=1, message="test",
+                                       verification_errors=(), candidates=(), verified=())
+
+            with patch("Helpers.design_optimizer.optimize_turbine", side_effect=search):
+                jobs.execute_optimization(directory, request)
+            saved = jobs.read_json(directory / "exploration.json")
+            self.assertEqual(saved["bounds"]["stator_aspect_ratio"], [0.75, 1.4])
+            self.assertEqual(saved["bounds"]["rotor_zweifel"], [0.9, 1.1])
+
+            del request["bounds"]
+            result = SimpleNamespace(mode="efficiency", generations=1, evaluations=1, message="test",
+                                     verification_errors=(), candidates=(), verified=())
+            with patch("Helpers.design_optimizer.optimize_turbine", return_value=result) as optimize:
+                jobs.execute_optimization(directory, request)
+            self.assertEqual(optimize.call_args.args[0].bounds, VariableBounds())
+
+            request["bounds"] = {"rotor_zweifel": [0.7, 1.1]}
+            with self.assertRaisesRegex(ValueError, "rotor_zweifel"):
+                jobs.execute_optimization(directory, request)
+
     def test_worker_preserves_progress_and_cfd_phase(self) -> None:
         with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
             run_id = str(uuid4())

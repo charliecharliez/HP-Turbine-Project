@@ -101,11 +101,15 @@ class DesignSpace:
             lower, upper = share_bounds
             share_bounds = (max(lower, 1.0 - upper), min(upper, 1.0 - lower))
         shares = [share_bounds] * (self.stage_count - 1)
-        return [bounds.shaft_speed, bounds.blade_speed, *per_stage * self.stage_count, *shares]
+        geometry = (
+            [bounds.stator_aspect_ratio, bounds.rotor_aspect_ratio, bounds.stator_zweifel, bounds.rotor_zweifel]
+            if self.stage_count == 1 else []
+        )
+        return [bounds.shaft_speed, bounds.blade_speed, *per_stage * self.stage_count, *shares, *geometry]
 
     def decode(self, variables: Sequence[float]) -> TurbineDesign:
         """Build a turbine from an in-range variable vector at practical resolution."""
-        expected_length = 2 + VARIABLES_PER_STAGE * self.stage_count + self.stage_count - 1
+        expected_length = len(self.scipy_bounds())
         if len(variables) != expected_length:
             raise ValueError(f"expected {expected_length} design variables, got {len(variables)}")
         candidate_bounds = self.scipy_bounds()
@@ -123,16 +127,17 @@ class DesignSpace:
                 )
             values.append(numeric_value)
 
-        shaft_speed = round(values[0], SHAFT_SPEED_DECIMALS)
+        shaft_speed = round_within_bounds(values[0], SHAFT_SPEED_DECIMALS, self.bounds.shaft_speed)
         blade_speed = values[1]
         stage_variables = np.reshape(
             values[2 : 2 + VARIABLES_PER_STAGE * self.stage_count],
             (self.stage_count, VARIABLES_PER_STAGE),
         )
-        leading_shares = [
-            round(share, SHARE_DECIMALS)
-            for share in values[2 + VARIABLES_PER_STAGE * self.stage_count :]
-        ]
+        share_index = 2 + VARIABLES_PER_STAGE * self.stage_count
+        leading_shares = (
+            [round_within_bounds(values[share_index], SHARE_DECIMALS, candidate_bounds[share_index])]
+            if self.stage_count == 2 else []
+        )
         omega = shaft_speed * 2 * math.pi / 60
 
         stages = []
@@ -145,15 +150,34 @@ class DesignSpace:
                 rotor_exit_radius = round_down(stator_exit_radius * radius_ratio, RADIUS_DECIMALS)
             inputs = replace(self.base_stage.inputs, N_shaft=shaft_speed, radius_2=stator_exit_radius,
                              radius_3=rotor_exit_radius,
-                             degree_of_reaction=round(float(reaction), REACTION_DECIMALS),
-                             alpha_2=round(float(alpha_2), ANGLE_DECIMALS),
-                             beta_3=round(float(beta_3), ANGLE_DECIMALS))
+                             degree_of_reaction=round_within_bounds(float(reaction), REACTION_DECIMALS,
+                                                                  self.bounds.reaction),
+                             alpha_2=round_within_bounds(float(alpha_2), ANGLE_DECIMALS,
+                                                         self.bounds.stator_exit_angle),
+                             beta_3=round_within_bounds(float(beta_3), ANGLE_DECIMALS,
+                                                        self.bounds.rotor_exit_angle))
             stage = replace(self.base_stage, inputs=inputs)
+            if self.stage_count == 1:
+                stator_aspect, rotor_aspect, stator_zweifel, rotor_zweifel = values[share_index:]
+                stage = replace(
+                    stage,
+                    stator=replace(stage.stator, aspect_ratio=stator_aspect, zweifel=stator_zweifel),
+                    rotor=replace(stage.rotor, aspect_ratio=rotor_aspect, zweifel=rotor_zweifel),
+                )
             if self.exit_flow_limits is not None:
                 stage = replace(stage, exit_flow_limits=self.exit_flow_limits)
             stages.append(stage)
 
-        shares = (*leading_shares, round(1.0 - math.fsum(leading_shares), SHARE_DECIMALS))
+        final_share = 1.0 - math.fsum(leading_shares)
+        if leading_shares and leading_shares[0] == round(leading_shares[0], SHARE_DECIMALS):
+            final_share = round(final_share, SHARE_DECIMALS)
+        if leading_shares:
+            lower, upper = self.bounds.expansion_share
+            if math.isclose(final_share, lower, rel_tol=0.0, abs_tol=1e-14):
+                final_share = lower
+            elif math.isclose(final_share, upper, rel_tol=0.0, abs_tol=1e-14):
+                final_share = upper
+        shares = (*leading_shares, final_share)
         if self.stage_count == 2 and any(
             not self.bounds.expansion_share[0] <= share <= self.bounds.expansion_share[1]
             for share in shares
@@ -167,12 +191,21 @@ def round_down(value: float, decimals: int) -> float:
     return math.floor(value * factor + 1e-9) / factor
 
 
+def round_within_bounds(value: float, decimals: int, bounds: tuple[float, float]) -> float:
+    rounded = round(value, decimals)
+    return rounded if bounds[0] <= rounded <= bounds[1] else value
+
+
 def design_key(design: TurbineDesign) -> tuple[float, ...]:
     stage_values = [(stage.inputs.N_shaft, stage.inputs.radius_2, stage.inputs.radius_3,
                      stage.inputs.degree_of_reaction, stage.inputs.alpha_2, stage.inputs.beta_3)
                     for stage in design.stages]
-    return tuple(round(value, 6) for values in stage_values for value in values) + tuple(
-        round(share, 6) for share in design.expansion_shares)
+    geometry = tuple(
+        value
+        for stage in design.stages
+        for value in (stage.stator.aspect_ratio, stage.rotor.aspect_ratio, stage.stator.zweifel, stage.rotor.zweifel)
+    )
+    return tuple(value for values in stage_values for value in values) + design.expansion_shares + geometry
 
 
 # ---------------------------------------------------------------------------
