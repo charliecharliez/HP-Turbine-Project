@@ -1,0 +1,15 @@
+{
+  "id": "264398d3-d30a-42a3-a0da-aa1c7879e26d",
+  "kind": "design",
+  "status": "completed",
+  "created": "2026-11-30T23:56:27.777524+00:00",
+  "pid": 23592,
+  "progress": {
+    "phase": "Preparing design reports and geometry",
+    "completed": null,
+    "total": null
+  },
+  "phase": "cfd",
+  "cfd_status": "converged",
+  "finished": "2026-12-01T00:03:03.689961+00:00"
+}

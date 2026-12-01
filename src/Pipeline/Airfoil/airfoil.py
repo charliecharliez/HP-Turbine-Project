@@ -14,7 +14,7 @@ from Pipeline.Airfoil.bezier import bezier_derivative, bezier_points
 from Pipeline.Airfoil.camberline import Camberline
 from Pipeline.Empirical.StaggerKO import beta_1_range, beta_2_range, get_stagger
 from Pipeline.Losses.losses_solver import AirfoilParams, RowKind, to_kacker_okapuu_angles, zweifel_pitch_chord
-from Pipeline.Meanline.gas_props import GAS
+from Pipeline.Meanline.gas_props import GAS, AirState
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import SpanwiseFlow
 
 __all__ = ["Airfoil", "AirfoilSide", "BladeRow", "BladeRowDesign", "BladeSection", "OffsetPoint",
@@ -384,6 +384,11 @@ class SectionFlow:
     exit_angle: float
     exit_mach: float
     gamma: float = 1.4
+    total_pressure_ratio: float = 1.0  # row-exit over throat total pressure in the row frame, exp(-row entropy rise / R)
+
+    def __post_init__(self) -> None:
+        if not 0 < self.total_pressure_ratio <= 1:
+            raise ValueError(f"total_pressure_ratio must be in (0, 1], got {self.total_pressure_ratio}")
 
 
 @dataclass(frozen=True)
@@ -512,10 +517,19 @@ def isentropic_area_ratio(mach: float, gamma: float) -> float:
     return stagnation_term ** ((gamma + 1) / (2 * (gamma - 1))) / mach
 
 
-def throat_exit_angle(throat_pitch: float, exit_mach: float, gamma: float) -> float:
-    """Unsigned exit flow angle [deg]: cos a = o/s subsonic, cos a = (o/s) A/A* past Mach 1."""
+def throat_exit_angle(throat_pitch: float, exit_mach: float, gamma: float,
+                      total_pressure_ratio: float = 1.0) -> float:
+    """Unsigned exit flow angle [deg] from throat-to-exit continuity: cos a = (o/s) (A/A* past Mach 1) / (P0_exit/P0_throat)."""
     area_ratio = isentropic_area_ratio(exit_mach, gamma) if exit_mach > 1 else 1.0
-    return math.degrees(math.acos(min(1.0, throat_pitch * area_ratio)))
+    return math.degrees(math.acos(min(1.0, throat_pitch * area_ratio / total_pressure_ratio)))
+
+
+def row_total_pressure_ratio(inlet_state: AirState | None, exit_state: AirState | None) -> float:
+    """Row-frame exit-to-inlet total pressure ratio at equal total enthalpy, from the row's entropy rise."""
+    if inlet_state is None or exit_state is None:
+        return 1.0
+    entropy_rise = max(0.0, exit_state.entropy_j_kg_k - inlet_state.entropy_j_kg_k)
+    return math.exp(-entropy_rise / exit_state.gas_constant_j_kg_k)
 
 
 # ================================================ profile measurements (in axial chords)
@@ -539,21 +553,24 @@ def measure_throat(airfoil: Airfoil, pitch: float) -> float:
 
 # ======================================================= spanwise flow -> blade rows
 def stator_section_flows(flow: SpanwiseFlow) -> list[SectionFlow]:
+    total_pressure_ratio = row_total_pressure_ratio(flow.inlet_air_state, flow.stator_exit_air_state)
     sections = []
     for span_fraction in SPAN_FRACTIONS.values():
         stator_exit = flow.at_span(span_fraction).stator_exit
         sections.append(SectionFlow(span_fraction, stator_exit.radius, flow.stator_inlet_angle,
-                                    stator_exit.absolute_angle, stator_exit.mach, stator_exit.gamma))
+                                    stator_exit.absolute_angle, stator_exit.mach, stator_exit.gamma,
+                                    total_pressure_ratio))
     return sections
 
 
 def rotor_section_flows(flow: SpanwiseFlow) -> list[SectionFlow]:
+    total_pressure_ratio = row_total_pressure_ratio(flow.stator_exit_air_state, flow.rotor_exit_air_state)
     sections = []
     for span_fraction in SPAN_FRACTIONS.values():
         span = flow.at_span(span_fraction)
         sections.append(SectionFlow(span_fraction, span.rotor_exit.radius, span.stator_exit.relative_angle,
                                     span.rotor_exit.relative_angle, span.rotor_exit.relative_mach,
-                                    span.rotor_exit.gamma))
+                                    span.rotor_exit.gamma, total_pressure_ratio))
     return sections
 
 
@@ -591,7 +608,8 @@ def solve_exit_metal_angle(flow: SectionFlow, pitch_axial_chord: float, shape: P
     def exit_angle_error(metal_angle_magnitude: float) -> float:
         airfoil = section_airfoil(flow, exit_direction * metal_angle_magnitude, shape)
         throat_pitch = measure_throat(airfoil, pitch_axial_chord) / pitch_axial_chord
-        return throat_exit_angle(throat_pitch, flow.exit_mach, flow.gamma) - abs(flow.exit_angle)
+        return (throat_exit_angle(throat_pitch, flow.exit_mach, flow.gamma, flow.total_pressure_ratio)
+                - abs(flow.exit_angle))
 
     try:
         bracket = sign_change_bracket(exit_angle_error, abs(flow.exit_angle), lowest_magnitude, highest_magnitude)
@@ -629,7 +647,7 @@ def blade_section(flow: SectionFlow, axial_chord: float, pitch: float, shape: Pr
         axial_chord=axial_chord,
         pitch=pitch,
         throat=throat,
-        throat_exit_angle=throat_exit_angle(throat / pitch, flow.exit_mach, flow.gamma),
+        throat_exit_angle=throat_exit_angle(throat / pitch, flow.exit_mach, flow.gamma, flow.total_pressure_ratio),
     )
 
 
