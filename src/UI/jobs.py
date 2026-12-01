@@ -22,6 +22,7 @@ if str(SRC) not in sys.path:
 from Helpers.design_models import ProgressCallback
 
 RUNS = ROOT / "runs" / "ui"
+ALL_CORES = -1  # SciPy's workers value for one process per available CPU core
 
 
 def write_json(path: Path, value: object) -> None:
@@ -159,6 +160,30 @@ def design_configuration(values: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"Stage {index}: {error}") from error
     TurbineDesign(stages=tuple(parsed_stages), expansion_shares=tuple(shares))
     return {"stage_count": count, "stages": stages, "expansion_shares": shares}
+
+
+def candidate_design_values(run_id: str, point_id: str) -> dict[str, Any]:
+    """Design-form inputs of a saved optimizer candidate, validated as a design run would be."""
+    from Runner.main import STAGE_INPUT_KEYS
+
+    exploration = read_json(run_directory(run_id) / "exploration.json")
+    candidate = next(
+        (item for item in exploration.get("candidates", []) if item.get("point_id") == point_id), None
+    )
+    if candidate is None or not isinstance(candidate.get("design"), dict):
+        raise ValueError(f"Candidate {point_id} has no saved design")
+    snapshot = candidate["design"]
+    stage_keys = STAGE_INPUT_KEYS - {"shaft_speed_rpm"}
+    stages = [{key: stage[key] for key in stage_keys} for stage in snapshot["stages"]]
+    values: dict[str, Any] = {
+        "stage_count": len(stages),
+        "shaft_speed_rpm": snapshot["stages"][0]["shaft_speed_rpm"],
+        "first_share": snapshot["expansion_shares"][0],
+    }
+    for index, stage in enumerate(stages, start=1):
+        values[f"stage_{index}"] = stage
+    design_configuration(values)
+    return values
 
 
 def validate_design(directory: Path, values: dict[str, Any]) -> Any:
@@ -330,10 +355,13 @@ def execute_optimization(
     generations = request["generations"]
     if isinstance(generations, bool) or not isinstance(generations, int) or generations < 1:
         raise ValueError("Generations must be a positive integer")
+    workers = request.get("workers", 1)
+    if workers not in (1, ALL_CORES) or isinstance(workers, bool):
+        raise ValueError("Optimizer workers must be 1 or all cores")
     space = DesignSpace(stage_count=len(design.stages), base_stage=design.stages[0])
     modes = ("efficiency", "power") if mode == "pareto" else (mode,)
     results = [
-        optimize_turbine(space, objective, seed=1, workers=1, max_generations=generations, progress=progress)
+        optimize_turbine(space, objective, seed=1, workers=workers, max_generations=generations, progress=progress)
         for objective in modes
     ]
     if progress is not None:

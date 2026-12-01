@@ -18,9 +18,11 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from UI import jobs
+from dash import no_update
+
 from UI.app import (
-    FIELDS, compare_runs, create_app, design_results, optimization_results, render_run,
-    selected_candidate_results, velocity_figure,
+    FIELDS, STAGE_FORM_KEYS, candidate_form_values, compare_runs, create_app, design_results,
+    optimization_results, render_run, selected_candidate_results, velocity_figure,
 )
 from Helpers.design_models import ProgressCallback
 
@@ -83,6 +85,58 @@ class DesignInputTests(unittest.TestCase):
         values["stage_1"]["vortex_law"] = None
         with self.assertRaisesRegex(ValueError, "vortex"):
             jobs.design_configuration(values)
+
+
+def save_optimization_candidate(directory: Path, values: dict, point_id: str) -> None:
+    from Runner.turbine_run_records import turbine_input_snapshot
+
+    design = jobs.validate_design(directory, values)
+    candidate = {"point_id": point_id, "design": turbine_input_snapshot(design, None)}
+    jobs.write_json(directory / "exploration.json", {"kind": "optimization", "candidates": [candidate]})
+
+
+class CandidateInputTests(unittest.TestCase):
+    def test_candidate_inputs_round_trip_into_a_design(self) -> None:
+        for stage_count in (1, 2):
+            with self.subTest(stage_count=stage_count), tempfile.TemporaryDirectory() as temporary, \
+                    patch.object(jobs, "RUNS", Path(temporary)):
+                run_id = str(uuid4())
+                directory = jobs.run_directory(run_id)
+                directory.mkdir()
+                original = sample_design(stage_count)
+                original["stage_1"]["degree_of_reaction"] = 0.34
+                original["stage_1"]["vortex_law"] = "exponential"
+                save_optimization_candidate(directory, original, "efficiency-1-12")
+
+                values = jobs.candidate_design_values(run_id, "efficiency-1-12")
+
+                self.assertEqual(jobs.design_configuration(values), jobs.design_configuration(original))
+                self.assertEqual(values["stage_1"]["vortex_law"], "exponential")
+                self.assertEqual("stage_2" in values, stage_count == 2)
+
+    def test_form_values_follow_the_form_outputs_and_keep_hidden_stage_two(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            directory = jobs.run_directory(run_id)
+            directory.mkdir()
+            save_optimization_candidate(directory, sample_design(1), "power-1-3")
+
+            form_values = candidate_form_values(run_id, "power-1-3")
+
+            stage_length = len(STAGE_FORM_KEYS)
+            self.assertEqual(form_values[:2], [1, 12790])
+            self.assertIs(form_values[2], no_update)
+            self.assertEqual(form_values[3:3 + stage_length][-1], "free_vortex")
+            self.assertTrue(all(value is no_update for value in form_values[3 + stage_length:]))
+
+    def test_unknown_candidate_is_explicit(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            directory = jobs.run_directory(run_id)
+            directory.mkdir()
+            save_optimization_candidate(directory, sample_design(1), "efficiency-1-12")
+            with self.assertRaisesRegex(ValueError, "efficiency-1-99"):
+                jobs.candidate_design_values(run_id, "efficiency-1-99")
 
 
 class JobTests(unittest.TestCase):

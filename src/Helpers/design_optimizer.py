@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import math
 import json
-from collections.abc import Callable, Sequence
+import os
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import Literal
+from typing import Literal, TypeVar
 from pathlib import Path
 
 import numpy as np
@@ -38,6 +40,8 @@ CONVERGENCE_TOLERANCE = 1e-4
 CANDIDATES_TO_VERIFY = 6
 FIRST_GUESS = Inputs(loss_kinetic_stator=0.08, loss_kinetic_rotor=0.10)
 OptimizationMode = Literal["efficiency", "power", "pareto"]
+T = TypeVar("T")
+R = TypeVar("R")
 
 
 class CandidateStatus(str, Enum):
@@ -317,6 +321,51 @@ def best_distinct_designs(space: DesignSpace, population: np.ndarray, energies: 
     return designs
 
 
+def map_in_processes(function: Callable[[T], R], items: Sequence[T], workers: int) -> Iterator[R]:
+    """Results of function over items in order, in parallel processes unless workers is 1 (-1 uses every core)."""
+    if workers == 1 or len(items) <= 1:
+        yield from map(function, items)
+        return
+    process_count = (os.cpu_count() or 1) if workers == -1 else workers
+    with ProcessPoolExecutor(max_workers=min(process_count, len(items))) as executor:
+        yield from executor.map(function, items)
+
+
+def screen_population_member(member: tuple[DesignSpace, int, tuple[float, ...]]) -> OptimizerCandidate:
+    space, index, variables = member
+    candidate_id = f"{space.stage_count}-{index + 1}"
+    try:
+        design = space.decode(variables)
+        screened = screen_turbine(design)
+    except MODEL_ERRORS as error:
+        return OptimizerCandidate(
+            candidate_id=candidate_id, stage_count=space.stage_count, status=CandidateStatus.FAILED,
+            efficiency=math.nan, power_w=math.nan, design=None, variables=variables,
+            error=f"{type(error).__name__}: {error}",
+        )
+    if screened.error or screened.performance is None:
+        status = CandidateStatus.FAILED
+        efficiency = math.nan
+        power_w = math.nan
+    else:
+        status = CandidateStatus.FEASIBLE if screened.feasible else CandidateStatus.INFEASIBLE
+        efficiency = screened.performance.total_to_static
+        power_w = screened.performance.power_w
+    return OptimizerCandidate(
+        candidate_id=candidate_id, stage_count=space.stage_count, status=status, efficiency=efficiency,
+        power_w=power_w, design=design, variables=variables, constraints=screened.constraints,
+        error=screened.error,
+    )
+
+
+def verify_design(design: TurbineDesign) -> tuple[TurbineSolution | None, str]:
+    """Full-loop solution of a design, or the model error that stopped it."""
+    try:
+        return solve_turbine(design), ""
+    except MODEL_ERRORS as error:
+        return None, f"{type(error).__name__}: {error}"
+
+
 def optimize_turbine(
     space: DesignSpace,
     mode: OptimizationMode,
@@ -351,60 +400,24 @@ def optimize_turbine(
     candidates: list[OptimizerCandidate] = []
     if progress is not None:
         progress(f"{mode.title()} final population screening", 0, len(search.population))
-    for index, variables in enumerate(search.population):
-        try:
-            design = space.decode(variables)
-            screened = screen_turbine(design)
-            if screened.error:
-                status = CandidateStatus.FAILED
-                efficiency = math.nan
-                power_w = math.nan
-            elif screened.performance is None:
-                status = CandidateStatus.FAILED
-                efficiency = math.nan
-                power_w = math.nan
-            elif not screened.feasible:
-                status = CandidateStatus.INFEASIBLE
-                efficiency = screened.performance.total_to_static
-                power_w = screened.performance.power_w
-            else:
-                status = CandidateStatus.FEASIBLE
-                efficiency = screened.performance.total_to_static
-                power_w = screened.performance.power_w
-            candidates.append(OptimizerCandidate(
-                candidate_id=f"{space.stage_count}-{index + 1}",
-                stage_count=space.stage_count,
-                status=status,
-                efficiency=efficiency,
-                power_w=power_w,
-                design=design,
-                variables=tuple(float(value) for value in variables),
-                constraints=screened.constraints,
-                error=screened.error,
-            ))
-        except (ValueError, ArithmeticError) as error:
-            candidates.append(OptimizerCandidate(
-                candidate_id=f"{space.stage_count}-{index + 1}",
-                stage_count=space.stage_count,
-                status=CandidateStatus.FAILED,
-                efficiency=math.nan,
-                power_w=math.nan,
-                design=None,
-                variables=tuple(float(value) for value in variables),
-                error=f"{type(error).__name__}: {error}",
-            ))
+    population = [(space, index, tuple(float(value) for value in variables))
+                  for index, variables in enumerate(search.population)]
+    for count, candidate in enumerate(map_in_processes(screen_population_member, population, workers), start=1):
+        candidates.append(candidate)
         if progress is not None:
-            progress(f"{mode.title()} final population screening", index + 1, len(search.population))
+            progress(f"{mode.title()} final population screening", count, len(population))
     selected = best_distinct_designs(space, search.population, search.population_energies, CANDIDATES_TO_VERIFY)
     if progress is not None:
         progress(f"{mode.title()} candidate verification", 0, len(selected))
-    for count, (design, efficiency) in enumerate(selected, start=1):
+    for design, efficiency in selected:
         screened_efficiency[design_key(design)] = efficiency
-        try:
-            solution = solve_turbine(design)
+    selected_designs = [design for design, _ in selected]
+    verifications = map_in_processes(verify_design, selected_designs, workers)
+    for count, (design, (solution, error)) in enumerate(zip(selected_designs, verifications), start=1):
+        if solution is not None:
             verified.append(solution)
-        except MODEL_ERRORS as error:
-            verification_errors.append((design, f"{type(error).__name__}: {error}"))
+        else:
+            verification_errors.append((design, error))
         if progress is not None:
             progress(f"{mode.title()} candidate verification", count, len(selected))
     candidates_by_key = {
