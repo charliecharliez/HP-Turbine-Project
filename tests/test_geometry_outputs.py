@@ -179,12 +179,14 @@ class GeometryOutputTests(unittest.TestCase):
         geometry = evaluate_row_geometry(self.stator)
         figure = plot_row_geometry(self.stator, geometry, 2)
         try:
-            self.assertEqual(len(figure.axes), 3)
-            for axis, (name, section) in zip(figure.axes, self.stator.sections.items()):
-                self.assertIn(name.capitalize(), axis.get_title())
-                self.assertEqual(axis.get_aspect(), 1.0)
-                np.testing.assert_array_equal(axis.lines[0].get_xydata(), geometry.sections[name].coordinates)
-                difference = axis.lines[1].get_xydata() - axis.lines[0].get_xydata()
+            self.assertEqual(len(figure.axes), 1)
+            axis = figure.axes[0]
+            self.assertEqual(axis.get_aspect(), 1.0)
+            for index, (name, section) in enumerate(self.stator.sections.items()):
+                outline, neighbor = axis.lines[2 * index], axis.lines[2 * index + 1]
+                self.assertIn(name.capitalize(), outline.get_label())
+                np.testing.assert_array_equal(outline.get_xydata(), geometry.sections[name].coordinates)
+                difference = neighbor.get_xydata() - outline.get_xydata()
                 np.testing.assert_allclose(difference[:, 1], section.pitch / section.axial_chord)
         finally:
             plt.close(figure)
@@ -216,9 +218,9 @@ class GeometryOutputTests(unittest.TestCase):
         def verify_live_plots() -> None:
             figures = [plt.figure(number) for number in plt.get_fignums()]
             self.assertEqual(len(figures), 2)
-            self.assertEqual(len(figures[0].axes), 3)
+            self.assertEqual(len(figures[0].axes), 1)
             self.assertEqual(figures[0].axes[0].get_xlabel(), "Axial x/c")
-            self.assertEqual(len(figures[0].axes[0].lines), 2)
+            self.assertEqual(len(figures[0].axes[0].lines), 6)
 
         with patch("Runner.geometry_outputs.plt.show", side_effect=verify_live_plots) as show:
             show_geometry_plots(SimpleNamespace(stages=(self.stage,)))

@@ -188,7 +188,8 @@ def _draw(triangles: list[VelocityTriangle], ax: Axes | None, title: str,
     x_lo, x_hi = min(xs), max(xs)
     depth = max(t.C_m for t in triangles)
     step = _DIMENSION_SPACING * max(x_hi - x_lo, depth)
-    first_row = 1.5  # steps between the lowest base and the first C_u dimension line
+    first_row = 0.8  # steps between the lowest base and the first C_u dimension line
+    row_spacing = 0.6  # steps between consecutive C_u dimension lines
 
     sides = [1 if t.C_u + t.W_u >= 0 else -1 for t in triangles]  # side each triangle leans to
     col_x: list[float] = []  # x of each C_m dimension line
@@ -197,11 +198,11 @@ def _draw(triangles: list[VelocityTriangle], ax: Axes | None, title: str,
         count[side] += 1
         edge = x_hi if side > 0 else x_lo
         col_x.append(edge + side * count[side] * step)
-    row_y = [-depth - (first_row + k) * step for k in range(len(triangles))]  # y of each C_u line
+    row_y = [-depth - (first_row + k * row_spacing) * step for k in range(len(triangles))]  # y of each C_u line
 
     x_min = min([x_lo, *col_x]) - step
     x_max = max([x_hi, *col_x]) + step
-    y_min = row_y[-1] - 0.8 * step
+    y_min = row_y[-1] - 0.5 * step
     y_max = 0.6 * step
 
     if ax is None:
@@ -220,7 +221,7 @@ def _draw(triangles: list[VelocityTriangle], ax: Axes | None, title: str,
                 solid_capstyle="butt")
         obstacles.append((points, _HIT_HAIRLINE))
 
-    hairline([(0, 0), (0, row_y[-1] - 0.4 * step)])
+    hairline([(0, 0), (0, row_y[-1] - 0.3 * step)])
 
     for i, t in enumerate(triangles):
         ls = _LINESTYLES[i]
@@ -243,7 +244,7 @@ def _draw(triangles: list[VelocityTriangle], ax: Axes | None, title: str,
 
         # C_u dimension
         y = row_y[i]
-        hairline([(t.C_u, -t.C_m), (t.C_u, y - 0.3 * step)])
+        hairline([(t.C_u, -t.C_m), (t.C_u, y - 0.2 * step)])
         if t.C_u != 0:
             _arrow(ax, (0, y), (t.C_u, y), _C_COLOR, ls, lw=1.0, head=8, zorder=3)
         obstacles.append((np.array([(0, y), (t.C_u, y)]), _HIT_DIMENSION))
