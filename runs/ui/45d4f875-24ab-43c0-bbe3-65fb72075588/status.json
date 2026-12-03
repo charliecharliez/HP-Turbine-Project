@@ -1,0 +1,14 @@
+{
+  "id": "45d4f875-24ab-43c0-bbe3-65fb72075588",
+  "kind": "design",
+  "status": "failed",
+  "created": "2026-12-01T03:20:47.835269+00:00",
+  "pid": 27776,
+  "progress": {
+    "phase": "Solving design stages",
+    "completed": 0,
+    "total": 1
+  },
+  "error": "Worker exited with code 3221225786 without finishing; see worker.log.",
+  "finished": "2026-12-01T03:21:27.224643+00:00"
+}

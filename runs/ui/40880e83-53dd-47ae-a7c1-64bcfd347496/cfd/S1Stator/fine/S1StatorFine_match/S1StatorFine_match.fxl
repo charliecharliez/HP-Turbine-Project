@@ -1,0 +1,74 @@
+ <Foil>
+   <Control>
+    <parameter name="title" value="S1StatorFine_match"/>
+     <parameter name="units" value="1"/>
+     <parameter name="cb_tmax" value="0"/>
+     <parameter name="nsupper" value="0"/>
+     <parameter name="nslower" value="0"/>
+     <parameter name="ncamber" value="0"/>
+     <parameter name="nblade" value="135"/>
+     <parameter name="nsection" value="2"/>
+     <parameter name="irotate" value="0"/>
+     <parameter name="iflip" value="0"/>
+     <parameter name="hratio" value="1.0"/>
+     <parameter name="istack" value="0"/>
+   </Control>
+   <Sections>
+     <Section>
+       <parameter name="id" value="           0 "/>
+       <parameter name="srcfxl" value=""/>
+       <parameter name="srcsectionno" value=""/>
+       <parameter name="xval_rot" value="0.0"/>
+       <parameter name="rtval_rot" value="0.0"/>
+       <parameter name="rot_amt" value="0.0"/>
+       <parameter name="xval_le" value="  8.6711813E-03 "/>
+       <parameter name="rtval_le" value=" -8.4640846E-02 "/>
+       <parameter name="rval_le" value="   373.3034     "/>
+       <parameter name="dia_le" value="   2.071563     "/>
+       <parameter name="phi_le" value="  0.0000000E+00 "/>
+       <parameter name="beta_le" value="   11.86499     "/>
+       <parameter name="wedge_le" value="   51.38714     "/>
+       <parameter name="abr_le" value="1.0"/>
+       <parameter name="xval_te" value="   13.97267     "/>
+       <parameter name="rtval_te" value="   19.54322     "/>
+       <parameter name="rval_te" value="   373.3034     "/>
+       <parameter name="dia_te" value="  0.4625645     "/>
+       <parameter name="phi_te" value="  0.0000000E+00 "/>
+       <parameter name="beta_te" value="   72.65395     "/>
+       <parameter name="wedge_te" value="   8.685214     "/>
+       <parameter name="abr_te" value="1.0"/>
+       <parameter name="cmp_file" value="|workspace_relative|\
+ S1StatorFine-01.TXT"/>
+       <parameter name="cmp_ity" value="5"/>
+       <parameter name="cmp_nbnod" value="193"/>
+     </Section>
+     <Section>
+       <parameter name="id" value="           1 "/>
+       <parameter name="srcfxl" value=""/>
+       <parameter name="srcsectionno" value=""/>
+       <parameter name="xval_rot" value="0.0"/>
+       <parameter name="rtval_rot" value="0.0"/>
+       <parameter name="rot_amt" value="0.0"/>
+       <parameter name="xval_le" value="  8.6711813E-03 "/>
+       <parameter name="rtval_le" value=" -8.4642358E-02 "/>
+       <parameter name="rval_le" value="   375.6966     "/>
+       <parameter name="dia_le" value="   2.071564     "/>
+       <parameter name="phi_le" value="  0.0000000E+00 "/>
+       <parameter name="beta_le" value="   11.86551     "/>
+       <parameter name="wedge_le" value="   51.38622     "/>
+       <parameter name="abr_le" value="1.0"/>
+       <parameter name="xval_te" value="   13.97268     "/>
+       <parameter name="rtval_te" value="   19.54321     "/>
+       <parameter name="rval_te" value="   375.6966     "/>
+       <parameter name="dia_te" value="  0.4625645     "/>
+       <parameter name="phi_te" value="  0.0000000E+00 "/>
+       <parameter name="beta_te" value="   72.65435     "/>
+       <parameter name="wedge_te" value="   8.684500     "/>
+       <parameter name="abr_te" value="1.0"/>
+       <parameter name="cmp_file" value="|workspace_relative|\
+ S1StatorFine-02.TXT"/>
+       <parameter name="cmp_ity" value="5"/>
+       <parameter name="cmp_nbnod" value="193"/>
+     </Section>
+   </Sections>
+ </Foil>

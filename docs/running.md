@@ -1,0 +1,161 @@
+# Running and recording the prototype
+
+Run the current single-stage meanline calculation without opening a plot:
+
+```powershell
+python src/Runner/run_meanline.py --output runs/baseline.json
+```
+
+The optional JSON configuration uses explicit unit-labelled keys; omitted keys retain the current meanline defaults.
+
+```json
+{
+  "degree_of_reaction": 0.3,
+  "shaft_speed_rpm": 13000,
+  "radius_2_m": 0.5,
+  "radius_3_m": 0.6,
+  "stator_exit_angle_deg": 71,
+  "rotor_exit_metal_angle_deg": 61,
+  "stator_kinetic_loss_fraction": 0.027,
+  "rotor_kinetic_loss_fraction": 0.054
+}
+```
+
+Run a configuration and write a record:
+
+```powershell
+python src/Runner/run_meanline.py --config config/meanline.json --output runs/candidate.json
+```
+
+The JSON record stores a schema version, run ID, the full boundary-condition and meanline input snapshot, assumptions, warnings, convergence status, and unit-labelled results. `succeeded` means the meanline mass-flow residual is within `1e-6 kg/s`; the result also records this tolerance. `non_converged` contains the solver output, leaves `result.hardware_limits` null, and returns a nonzero process status. If the solver or hardware checks reject invalid values with `ValueError`, the runner writes a `failed` record and re-raises the error. Invalid JSON, unknown fields, and malformed values are rejected before solving.
+
+For converged runs, `result.hardware_limits` reports the stage, measured value, limit, unit, and pass/fail for rotor inlet and exit mean blade speeds and rotor-exit AN². The AN² calculation uses exit annulus area in m² and shaft speed in rpm; values equal to the limits pass. If any check fails, the runner retains the result and `succeeded` solver status, prints `hardware_infeasible`, and returns a nonzero process status. The default configuration exceeds the mean blade-speed limit and is therefore hardware-infeasible.
+
+These runner checks apply to the current single-stage prototype. Direct calls to `solve_meanline` do not enforce them. Passing the checks does not certify other constraints, cooling, or overall design feasibility. The full turbine runner keeps the current one-stage reference design as its no-argument default:
+
+```powershell
+python src/Runner/main.py
+```
+
+For a comparison, select the stage count at the start of each run in a JSON configuration. `stage_count` must be 1 or 2 and must match the number of entries in `stages`. Omitted stage inputs use the current one-stage reference inputs. Two-stage runs default to an even expansion split; set `expansion_shares` explicitly when comparing a different split.
+
+```json
+{
+  "stage_count": 1,
+  "stages": [
+    {
+      "degree_of_reaction": 0.27,
+      "shaft_speed_rpm": 12790,
+      "radius_2_m": 0.3732,
+      "radius_3_m": 0.3733,
+      "stator_exit_angle_deg": 70,
+      "rotor_exit_metal_angle_deg": -70,
+      "stator_kinetic_loss_fraction": 0.08,
+      "rotor_kinetic_loss_fraction": 0.10,
+      "vortex_law": "free_vortex"
+    }
+  ]
+}
+```
+
+Save this as `config/single-stage.json` (create the `config/` directory if needed). Create `config/two-stage.json` with `"stage_count": 2`, two stage-input objects, and an `expansion_shares` array such as `[0.5, 0.5]`. Each stage needs an explicit `vortex_law` for noninteractive runs; supported values are `free_vortex`, `exponential`, and `first_power`. These are starting inputs; check each report's `feasible` field before comparing performance. Run both:
+
+```powershell
+python src/Runner/main.py --config config/single-stage.json
+python src/Runner/main.py --config config/two-stage.json
+```
+
+Optimization objective mode is an explicit run-start choice. Use
+`efficiency` for maximum total-to-static efficiency, `power` for maximum
+power output, or `pareto` for the efficiency-power Pareto frontier. The
+selected mode and stage count are retained in the optimizer run record.
+
+The default output directories are `runs/one-stage/` and `runs/two-stage/`, so the two designs can be inspected together without overwriting each other's files. Rerunning the same stage count replaces that folder's current reports. Pass `--output-directory` to choose another folder.
+
+Each schema-version-3 `turbine_report.json` records overall power, work, efficiencies, stage loading, expansion/work shares, row geometry, convergence, and per-stage/rig constraint results along with station-level geometry and velocity triangles. `turbine_report.csv` has one row per stage-qualified station. The runner also writes `turbine_run_record.json`, schema version 1, with a run ID, the effective design inputs and boundary conditions, assumptions, warnings, convergence status, checked constraints, performance summary, geometry-export status, and paths to the detailed reports.
+
+The run-record `status` describes solver execution: `succeeded` means the coupled solver converged, not that the design is feasible. Check `result.feasible` and each constraint's `passed` field; an infeasible design is retained in the reports and the CLI returns a nonzero status. `non_converged` records retain the computed result and also return nonzero. Solver failures and noninteractive runs without an explicit vortex-law selection write a `failed` record with an error and return nonzero. Invalid configuration is rejected before solving with a visible validation error. Failed geometry exports are recorded and return nonzero. Rerunning in the same output directory replaces that directory's current reports and run record; use a different `--output-directory` to preserve separate runs.
+
+Compare designs using the same inlet conditions and review each run's feasibility before comparing performance. More stages add stator and rotor rows and may affect mass and flow-path length, but the model does not calculate total mass or axial length. The program does not choose between the runs; cooling and metal-temperature feasibility are not assessed. The limited first-rotor hub-to-tip checks do not constitute the deferred AMBRA test proposal.
+
+The full runner writes `stage_<n>_<stator|rotor>_geometry.png` for every row, showing hub, midspan, and tip sections and their periodic neighbors. It also displays the plots when an interactive Matplotlib backend is available. For headless runs, set `MPLBACKEND=Agg`; PNGs and reports are still saved.
+
+Each passing midspan section is exported to `stage_<n>_<stator|rotor>_midspan.csv`, with two columns `x/c,y/c` in axial-chord units. Multiply either coordinate by the section's `axial_chord_m` in the JSON report to recover meters. The JSON includes sampling, coordinate frame, pitch, blade count, per-section checks, export status and filenames; the console lists failures. A failing midspan section is not exported, its previous G05 CSV is removed on rerun, and the runner returns a nonzero status. Geometry checks do not change the solver's feasibility flag or certify CFD readiness.
+
+For each stage, the console and JSON include hub/midspan/tip reaction, rotor
+specific work, gas static temperatures and absolute/rotor-relative Mach at
+stations 2 and 3. JSON also includes Mach classifications and the existing
+hub-reaction check. Radial consistency is reported separately from feasibility;
+Mach classifications are descriptive and gas temperature is not metal temperature.
+CSV span Mach and static-temperature columns correspond to the row's station;
+previously the Mach columns always contained rotor-exit values, including on
+station-2 rows. Reaction and work describe the span position across the rotor and
+are repeated on both rows. Added JSON/CSV fields retain schema version 3.
+
+## Midspan blade-to-blade CFD (ADS CFD Code Leo)
+
+The last pipeline step runs a blade-to-blade calculation of every stage's vane and rotor at midspan, at the design conditions of the solved design. It needs ADS CFD installed; the runner looks for `LEO.exe` in `C:\Program Files\ADS\bin`, or in the folder named by the `ADS_CFD_BIN` environment variable.
+
+```powershell
+python src/Runner/main.py --config config/single-stage.json --cfd
+```
+
+`--cfd` runs after the design reports are written and only when the midspan geometry passed validation. To rerun only the CFD of a design, with other options:
+
+```powershell
+python src/Runner/run_cfd.py --config config/single-stage.json --iterations 12000 --meshes coarse fine --stages 1 --model 2d
+```
+
+`--stages` limits the CFD to the first stages of the design; without it every stage is solved. All solves (two per stage per mesh) run at once by default; the license has run eight at once.
+
+Both write into `<output directory>/cfd/`:
+
+- `<case>/<mesh>/`: the Code Wand and Code Leo inputs (`.AGF`, `.WAND`, `.LEO`), solver logs and every ADS output file; cases are named `S<stage>Stator` and `S<stage>Rotor`.
+- `plots/<case>_{mesh,mesh_detail,mach_field,schlieren,isentropic_mach,y_plus,convergence}.png`: both meshes and their leading- and trailing-edge close-ups, the finest-mesh Mach field with the sonic line and its numerical schlieren (log of the density gradient) showing the trailing-edge shock system, surface isentropic Mach against the meanline inlet and isentropic exit Mach, wall y+, and RMS residual and loss histories.
+- `data/<case>_<mesh>_surface.csv`: suction- and pressure-side `x/axial chord`, isentropic Mach, static pressure and y+, for re-plotting in the report.
+- `cfd_report.json`: the case inputs traced to the design, meanline predictions, per-mesh results (node count, inlet Mach and angle, mixed-out loss Y and kinetic loss xi, exit angle, exit Mach, y+, residuals, mass-flow imbalance, convergence flag), the coarse-to-fine mesh sensitivity, finest-mesh CFD minus meanline differences, per-row warnings, and the modelling assumptions.
+
+Both models solve the midspan section in a thin stream tube, 45 % to 55 % of the local meanline blade height, between inviscid walls. The tube height blends smoothly from the row-inlet to the row-exit meanline blade height across the blade and is constant upstream and downstream, so continuity, and with it the inlet Mach, follows the meanline. They differ in the number of span planes (`--model`, or the UI's model selector):
+
+- `2d` (default): two span planes, the tube walls, which is the 2D blade-to-blade mesh and costs the same as a 2D cascade (about 2 minutes per stage at 12,000 iterations on coarse and fine meshes). Its inlet Mach, exit angle, exit Mach and surface Mach distribution match the five-plane model, but its loss coefficients read 0.01 to 0.03 higher (9 % to 16 % on the transonic one-stage reference design, 40 % to 70 % on a subsonic two-stage design), so take loss values from `quasi_3d`.
+- `quasi_3d`: five span planes, with results from the middle plane, for loss values (about 5 minutes per stage). Seventeen planes gave the same results with losses within 4 %.
+
+Code Wand builds 2, 5 or 7 span planes; other plane counts are rounded. A constant-height 2D cascade cannot follow a blade-height change (the reference rotor, height ratio 1.80, ran at an inlet Mach of 0.32 against 0.646), and Code Wand distorts the section when its 2D height-ratio input is not 1, so the 2D model uses the two-plane stream tube instead.
+
+A row whose CFD inlet Mach differs from the meanline by more than 0.05 gets a warning that it is not at its design inlet condition.
+
+The vane runs in the absolute frame from the stage inlet total conditions. The rotor runs as a stationary cascade with the midspan relative total pressure, relative total temperature and relative flow angle, which omits rotation effects; each row is solved on its own. The loss coefficient is the mixed-out `Y = (P01 - P02) / (P02 - P2)` between the domain boundaries; it is compared with the Kacker-Okapuu Y without its secondary-loss part, since a 2D calculation has no endwalls. The inlet turbulence is 5 % intensity with a 0.1 mm length scale; with a 1 mm length scale the fine-mesh rotor of the reference design diverged at its trailing edge. A run whose loss history or exit values turn non-finite is flagged `diverged` in the report (its values written as null) and leaves out its Mach-field plot; the other runs keep their results. A case counts as converged when Y varies by less than 0.001 over the last quarter of the run and the inlet and exit mass flows agree within 0.5 %. At the default 12000 iterations a cascade solve takes roughly 40 s to 2 min and a stream-tube solve roughly 10 to 30 min, each on one CPU core; all solves run at once by default, up to the number of cores (`--workers` lowers it).
+
+Run the verification suite with `python -m unittest discover -s tests -v`, or spread it across every CPU core:
+
+```powershell
+python tests/run_parallel.py                  # one process per test, slowest tests listed at the end
+python tests/run_parallel.py --by-class       # one process per test class, so each setUpClass runs once
+python tests/run_parallel.py cfd runner       # only tests whose id contains "cfd" or "runner"
+```
+
+`--workers N` limits the number of processes. The runner returns a nonzero status when any test fails and prints each failure's output. The project dependencies are listed in [requirements.txt](./requirements.txt).
+
+## Local browser interface
+
+Install the project dependencies, then start the Dash interface from the repository root:
+
+```powershell
+python src\UI\app.py
+```
+
+Open `http://127.0.0.1:8051` in a browser. Enter the design inputs and select **Run design**. Tick **Finish with midspan blade-to-blade CFD** first to run the vane and rotor CFD of every stage after the design, as `main.py --cfd` does; set the iterations per solve and how many solves run at once. The option is disabled when ADS CFD is not installed. The run status shows the CFD outcome (`converged`, `not converged`, `diverged` naming the runs that blew up, `skipped` when the geometry failed, or `failed`) separately from the design outcome, and the results add a CFD section with the comparison table and plots. Results include checked constraints, warnings, numerical values, spanwise velocity triangles, airfoil plots and links to available output files. The vortex law is selected explicitly for each stage; the angle labelled as the rotor-exit relative flow angle is the runner's `rotor_exit_metal_angle_deg` field.
+
+Optimization is directly below **Run design**. Open **Optimizer search ranges** to edit the inclusive minimum and maximum for each search variable. The single-stage search has ten variables: shaft speed, blade speed, radius ratio, reaction, the two exit angles, and separate stator and rotor midspan aspect ratios and Zweifel targets. Aspect ratio is blade height divided by true chord, with a default range of 0.6–1.6 for each row. Both Zweifel ranges default to 0.8–1.2 and can be narrowed within those model limits. The aspect-ratio bounds are exploratory, not validated structural or manufacturing limits.
+
+For two stages, the existing eleven-variable search remains unchanged: the stage 1 row geometry and vortex law are the baseline for both stages, and row aspect ratios and Zweifel targets are not varied. The expansion-share range applies only to two stages. The new row-geometry ranges apply only to one stage. Search ranges must be finite and ordered; invalid ranges are reported when starting optimization. Existing practical rounding of shaft speed, reaction, flow angles and expansion share is retained within the configured ranges. Each new optimization run saves its effective bounds in the search information.
+
+The efficiency–power plot shows only feasible, full-loop-verified, converged candidates. Click a labeled point to view its design results and blade geometry; candidates at exactly the same point are labeled together and their reports are shown together. Pareto labels include the search objective, and the population count is the combined final population, with per-search counts shown separately. The **Candidate details and search information** disclosure retains the complete search data. New optimization runs save candidate reports and geometry; older runs do not have these reports. Optimization does not run CFD. Cooling, metal-temperature feasibility and CFD validation remain unassessed.
+
+The optional tools include the existing single-stage grid sweep and the independent airfoil editor. Sweep fields accept comma-separated candidate values; blank fields use the current design value, and the grid evaluates every combination. Screened candidates are not necessarily full-loop verified.
+
+Each UI job runs in a separate process and stores its inputs, status and outputs in a unique folder beneath `runs\ui`. Saved jobs can be selected after restarting the app; two design reports can be compared. A worker log is available with each run. These local files are not automatically deleted.
+
+The selected active run shows progress for its current calculation phase. Counts cover completed design stages, sweep candidates, or optimization generations and candidates; an indeterminate bar indicates work with no known count. Optimization generations are shown against the configured maximum and may finish early. These phase counts are not an overall percentage or a time estimate. Optional CFD retains its separate status message and has no progress bar.
+
+Run the focused interface tests with `$env:PYTHONPATH='src'; python -m unittest UI.test_ui -v`.

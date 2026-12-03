@@ -1,0 +1,232 @@
+import csv
+import json
+import math
+import sys
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
+SRC_DIRECTORY = Path(__file__).resolve().parents[1] / "src"
+sys.path.insert(0, str(SRC_DIRECTORY))
+
+from Pipeline.Airfoil.airfoil import (
+    Airfoil, BladeRow, BladeSection, ProfileShape, SectionFlow, isentropic_area_ratio, row_total_pressure_ratio,
+    throat_exit_angle,
+)
+from Pipeline.Meanline.gas_props import AirState
+from Pipeline.Airfoil.camberline import Camberline
+from Pipeline.Airfoil.geometry_validation import GeometryCheck, _outline_checks, validate_section
+from Pipeline.Losses.losses_solver import RowKind
+from Runner.geometry_outputs import (
+    evaluate_row_geometry,
+    plot_row_geometry,
+    show_geometry_plots,
+    write_geometry_outputs,
+)
+from Runner.turbine_reports import _blade_section_snapshot
+
+
+def example_row(kind: RowKind = "stator") -> BladeRow:
+    shape = ProfileShape()
+    airfoil = Airfoil(Camberline(1.0, 25.0, 0.0, 60.0), shape.le_radius, shape.te_diam,
+                      shape.suction, shape.pressure)
+    pitch = 0.05
+    radius = 20 * pitch / (2 * math.pi)
+    flow = SectionFlow(0.5, radius, 0.0, 60.0, 0.5)
+    section = BladeSection(flow, airfoil, 0.05, pitch, 0.02, 60.0)
+    hub = replace(section, flow=replace(flow, span_fraction=0.0))
+    tip = replace(section, flow=replace(flow, span_fraction=1.0))
+    return BladeRow(kind, 20, 0.1, hub, section, tip, 2.0, 0.8, pitch, 1.0, 0.0)
+
+
+def statuses(checks: tuple[GeometryCheck, ...]) -> dict[str, bool]:
+    return {check.name: check.passed for check in checks}
+
+
+class ThroatContinuityTests(unittest.TestCase):
+    def test_lossless_throat_keeps_the_cosine_and_area_ratio_rules(self) -> None:
+        self.assertAlmostEqual(throat_exit_angle(0.5, 0.8, 1.3), 60.0)
+        supersonic_throat = math.cos(math.radians(70.0)) / isentropic_area_ratio(1.25, 1.3)
+        self.assertAlmostEqual(throat_exit_angle(supersonic_throat, 1.25, 1.3), 70.0)
+
+    def test_row_loss_shrinks_the_throat_by_the_total_pressure_ratio(self) -> None:
+        total_pressure_ratio = 0.91
+        lossless_throat = math.cos(math.radians(70.0)) / isentropic_area_ratio(1.25, 1.3)
+        lossy_throat = lossless_throat * total_pressure_ratio
+        self.assertAlmostEqual(throat_exit_angle(lossy_throat, 1.25, 1.3, total_pressure_ratio), 70.0)
+        self.assertAlmostEqual(throat_exit_angle(0.5 * total_pressure_ratio, 0.8, 1.3, total_pressure_ratio), 60.0)
+
+    def test_row_total_pressure_ratio_follows_the_entropy_rise(self) -> None:
+        inlet = AirState.from_temperature_pressure(1850.0, 20e5)
+        lossless_exit = AirState.isentropic_from_temperature_pressure(1850.0, 20e5, 8e5)
+        lossy_exit = AirState.from_enthalpy_pressure(lossless_exit.enthalpy_j_kg + 20e3, 8e5)
+        lossy_ratio = row_total_pressure_ratio(inlet, lossy_exit)
+        expected_ratio = math.exp(-(lossy_exit.entropy_j_kg_k - inlet.entropy_j_kg_k) / lossy_exit.gas_constant_j_kg_k)
+        self.assertAlmostEqual(row_total_pressure_ratio(inlet, lossless_exit), 1.0, places=6)
+        self.assertAlmostEqual(lossy_ratio, expected_ratio)
+        self.assertLess(lossy_ratio, 1.0)
+        self.assertEqual(row_total_pressure_ratio(None, lossy_exit), 1.0)
+
+    def test_section_flow_rejects_a_total_pressure_gain(self) -> None:
+        with self.assertRaises(ValueError):
+            SectionFlow(0.5, 0.3, 0.0, 70.0, 1.2, 1.3, 1.05)
+
+
+class GeometryValidationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.row = example_row()
+
+    def test_generated_section_passes_and_rejects_inconsistent_pitch(self) -> None:
+        self.assertTrue(validate_section(self.row.midspan, self.row.blade_count).passed)
+        section = replace(self.row.midspan, pitch=self.row.midspan.pitch * 1.01)
+        checks = statuses(validate_section(section, self.row.blade_count).checks)
+        self.assertFalse(checks["pitch_consistency"])
+        self.assertTrue(checks["periodic_clearance"])
+
+    def test_invalid_physical_scale_is_reported(self) -> None:
+        for value in (0.0, float("nan")):
+            section = replace(self.row.midspan)
+            object.__setattr__(section, "axial_chord", value)
+            with self.subTest(axial_chord=value):
+                result = validate_section(section, self.row.blade_count)
+                self.assertFalse(statuses(result.checks)["coordinate_scale"])
+                self.assertFalse(statuses(result.checks)["periodic_clearance"])
+
+    def test_nonfinite_coordinates_remain_reportable(self) -> None:
+        coordinates = self.row.midspan.airfoil.coordinates()
+        coordinates[5, 0] = float("nan")
+        with patch.object(Airfoil, "coordinates", return_value=coordinates):
+            result = validate_section(self.row.midspan, self.row.blade_count)
+        snapshot = _blade_section_snapshot(self.row.midspan, result)
+        self.assertIsNone(snapshot["profile"]["coordinates_axial_chords"][5][0])
+        json.dumps(snapshot, allow_nan=False)
+
+    def test_open_crossing_degenerate_and_nonfinite_outlines_fail(self) -> None:
+        examples = (
+            ([(0, 0), (1, 0), (1, 1), (0, 1)], "closed_outline"),
+            ([(0, 0), (2, 2), (0, 2), (2, 0), (0, 0)], "self_intersection"),
+            ([(0, 0), (1, 0), (2, 0), (0, 0)], "nondegenerate_area"),
+            ([(0, 0), (1, 0), (float("nan"), 1), (0, 0)], "finite_coordinates"),
+            ([(0, 0), (2, 0), (1, 0), (1, 1), (0, 0)], "self_intersection"),
+        )
+        for points, failing_check in examples:
+            with self.subTest(failing_check=failing_check):
+                self.assertFalse(statuses(_outline_checks(np.array(points, dtype=float)))[failing_check])
+
+    def test_neighbor_overlap_and_small_positive_clearance(self) -> None:
+        square = np.array([(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)], dtype=float)
+        for normalized_pitch, expected in ((0.5, False), (1.0, False), (1.0001, True)):
+            pitch = normalized_pitch * self.row.midspan.axial_chord
+            radius = self.row.blade_count * pitch / (2 * math.pi)
+            flow = replace(self.row.midspan.flow, radius=radius)
+            section = replace(self.row.midspan, pitch=pitch, flow=flow)
+            with self.subTest(pitch=normalized_pitch), patch.object(Airfoil, "coordinates", return_value=square):
+                result = validate_section(section, self.row.blade_count)
+                self.assertEqual(statuses(result.checks)["periodic_clearance"], expected)
+
+    def test_disconnected_trailing_edge_blocks_export(self) -> None:
+        original_arc = Airfoil.trailing_edge_arc
+
+        def disconnected(airfoil: Airfoil, n_points: int = 30) -> np.ndarray:
+            return original_arc(airfoil, n_points) + np.array([0.01, 0.0])
+
+        with patch.object(Airfoil, "trailing_edge_arc", disconnected):
+            result = validate_section(self.row.midspan, self.row.blade_count)
+        self.assertFalse(result.passed)
+        self.assertFalse(statuses(result.checks)["surface_joins"])
+
+    def test_non_tangent_trailing_edge_is_reported(self) -> None:
+        from Pipeline.Airfoil import geometry_validation
+
+        original_derivative = geometry_validation.bezier_derivative
+        endpoint = self.row.midspan.airfoil.suction_side(2)[-1]
+        radial = endpoint - self.row.midspan.airfoil.te_circle.center
+
+        def altered_derivative(control_points: np.ndarray, parameters: list[float]) -> np.ndarray:
+            derivatives = original_derivative(control_points, parameters)
+            derivatives[-1] = radial
+            return derivatives
+
+        with patch.object(geometry_validation, "bezier_derivative", altered_derivative):
+            result = validate_section(self.row.midspan, self.row.blade_count)
+        self.assertFalse(statuses(result.checks)["surface_tangency"])
+
+    def test_sharp_trailing_edge_is_accepted(self) -> None:
+        airfoil = replace(self.row.midspan.airfoil, te_diam=0.0)
+        section = replace(self.row.midspan, airfoil=airfoil)
+        result = validate_section(section, self.row.blade_count)
+        self.assertTrue(result.passed)
+        self.assertTrue(statuses(result.checks)["surface_joins"])
+        self.assertTrue(statuses(result.checks)["surface_tangency"])
+
+
+class GeometryOutputTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.stator = example_row()
+        self.rotor = example_row("rotor")
+        self.stage = SimpleNamespace(final=SimpleNamespace(stator=self.stator, rotor=self.rotor))
+
+    def test_plot_uses_all_section_outlines_and_periodic_pitch(self) -> None:
+        geometry = evaluate_row_geometry(self.stator)
+        figure = plot_row_geometry(self.stator, geometry, 2)
+        try:
+            self.assertEqual(len(figure.axes), 1)
+            axis = figure.axes[0]
+            self.assertEqual(axis.get_aspect(), 1.0)
+            for index, (name, section) in enumerate(self.stator.sections.items()):
+                outline, neighbor = axis.lines[2 * index], axis.lines[2 * index + 1]
+                self.assertIn(name.capitalize(), outline.get_label())
+                np.testing.assert_array_equal(outline.get_xydata(), geometry.sections[name].coordinates)
+                difference = neighbor.get_xydata() - outline.get_xydata()
+                np.testing.assert_allclose(difference[:, 1], section.pitch / section.axial_chord)
+        finally:
+            plt.close(figure)
+
+    def test_two_stage_outputs_match_source_and_invalid_export_removes_stale_file(self) -> None:
+        invalid_section = replace(self.rotor.midspan, pitch=self.rotor.midspan.pitch * 1.01)
+        invalid_rotor = replace(self.rotor, midspan=invalid_section)
+        second_stage = SimpleNamespace(final=SimpleNamespace(stator=self.stator, rotor=invalid_rotor))
+        solution = SimpleNamespace(stages=(self.stage, second_stage))
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            stale = output / "stage_2_rotor_midspan.csv"
+            stale.write_text("stale", encoding="utf-8")
+            records = write_geometry_outputs(solution, output)
+            self.assertFalse(stale.exists())
+            self.assertIsNone(records[(2, "rotor")].csv_filename)
+            for (stage_index, kind), record in records.items():
+                self.assertTrue((output / record.plot_filename).is_file())
+                if record.csv_filename is None:
+                    continue
+                with (output / record.csv_filename).open(encoding="utf-8", newline="") as stream:
+                    reader = csv.reader(stream)
+                    self.assertEqual(next(reader), ["x/c", "y/c"])
+                    coordinates = np.array([[float(value) for value in row] for row in reader])
+                np.testing.assert_array_equal(coordinates, record.sections["midspan"].coordinates)
+                self.assertEqual(record.csv_filename, f"stage_{stage_index}_{kind}_midspan.csv")
+
+    def test_saved_plots_are_shown_interactively(self) -> None:
+        def verify_live_plots() -> None:
+            figures = [plt.figure(number) for number in plt.get_fignums()]
+            self.assertEqual(len(figures), 2)
+            self.assertEqual(len(figures[0].axes), 1)
+            self.assertEqual(figures[0].axes[0].get_xlabel(), "Axial x/c")
+            self.assertEqual(len(figures[0].axes[0].lines), 6)
+
+        with patch("Runner.geometry_outputs.plt.show", side_effect=verify_live_plots) as show:
+            show_geometry_plots(SimpleNamespace(stages=(self.stage,)))
+        show.assert_called_once()
+        self.assertEqual(plt.get_fignums(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
