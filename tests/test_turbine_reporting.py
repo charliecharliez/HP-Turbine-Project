@@ -290,6 +290,10 @@ class TurbineReportingTests(unittest.TestCase):
                                 side.epsilon_chord_ratio,
                             )
                             self.assertEqual(
+                                reported_side["line_start_chord_ratio"],
+                                side.line_start_chord_ratio,
+                            )
+                            self.assertEqual(
                                 reported_side["interior_points"],
                                 [
                                     {

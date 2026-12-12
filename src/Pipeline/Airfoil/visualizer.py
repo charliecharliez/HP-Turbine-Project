@@ -8,8 +8,8 @@ import numpy as np
 import plotly.graph_objects as go
 from dash import Dash, Input, Output, callback, dcc, html, no_update
 
-from Pipeline.Airfoil.airfoil import Airfoil, AirfoilSide, OffsetPoint
-from Pipeline.Airfoil.bezier import bezier_points
+from Pipeline.Airfoil.airfoil import Airfoil, AirfoilSide, ProfileShape
+from Pipeline.Airfoil.bezier import bezier_curvature, bezier_points
 from Pipeline.Airfoil.camberline import Camberline
 
 NORMALISED_AXIAL_CHORD = 1.0
@@ -37,34 +37,26 @@ _CHORD_RATIO_MARKS = (0.2, 0.5, 0.8)
 
 
 def _side_sliders(side: str, subscript: str, defaults: AirfoilSide) -> tuple[SliderSpec, ...]:
-    interior_point = defaults.interior_points[0]
     return (
         SliderSpec(f"{side}-alpha", "LE angle", "α", subscript, defaults.alpha,
                    -60.0, 60.0, 0.5, _SIDE_ANGLE_MARKS, "°"),
         SliderSpec(f"{side}-alpha_chord_ratio", "α point", "x/c", "", defaults.alpha_chord_ratio,
                    0.01, 0.99, 0.01, _CHORD_RATIO_MARKS),
-        SliderSpec(f"{side}-interior_chord_ratio", "Interior point", "x/c", "",
-                   interior_point.chord_ratio, 0.01, 0.99, 0.01, _CHORD_RATIO_MARKS),
-        SliderSpec(f"{side}-interior_offset", "Interior point", "d", "", interior_point.offset,
-                   -0.2, 0.5, 0.0025, (-0.2, 0.0, 0.2, 0.4)),
         SliderSpec(f"{side}-epsilon_chord_ratio", "ε point", "x/c", "",
                    defaults.epsilon_chord_ratio, 0.01, 0.99, 0.01, _CHORD_RATIO_MARKS),
-        SliderSpec(f"{side}-epsilon", "TE angle", "ε", subscript, defaults.epsilon,
+        SliderSpec(f"{side}-line_start_chord_ratio", "Straight TE line start", "x/c", "",
+                   defaults.line_start_chord_ratio, 0.01, 0.99, 0.01, _CHORD_RATIO_MARKS),
+        SliderSpec(f"{side}-epsilon", "TE line angle", "ε", subscript, defaults.epsilon,
                    -60.0, 60.0, 0.5, _SIDE_ANGLE_MARKS, "°"),
     )
 
 
-DEFAULT_SUCTION_SIDE = AirfoilSide(alpha=25.0, epsilon=8.0, alpha_chord_ratio=0.10,
-                                   epsilon_chord_ratio=0.80,
-                                   interior_points=(OffsetPoint(0.35, 0.35),))
-DEFAULT_PRESSURE_SIDE = AirfoilSide(alpha=5.0, epsilon=2.0, alpha_chord_ratio=0.10,
-                                    epsilon_chord_ratio=0.80,
-                                    interior_points=(OffsetPoint(0.50, -0.08),))
+DEFAULT_SHAPE = ProfileShape()
 
 EDGE_SLIDERS = (
-    SliderSpec("le_radius", "LE points", "d", "LE", 0.1, 0.0, 0.3, 0.0025,
+    SliderSpec("le_radius", "LE points", "d", "LE", DEFAULT_SHAPE.le_radius, 0.0, 0.3, 0.0025,
                (0.0, 0.05, 0.1, 0.15)),
-    SliderSpec("te_diam", "TE circle diameter", "D", "TE", 0.03, 0.0, 0.1, 0.001,
+    SliderSpec("te_diam", "TE circle diameter", "D", "TE", DEFAULT_SHAPE.te_diam, 0.0, 0.1, 0.001,
                (0.0, 0.05, 0.1)),
 )
 
@@ -76,8 +68,8 @@ CAMBERLINE_SLIDERS = (
     SliderSpec("stagger", "Stagger angle", "γ", "", 50.0, -85.0, 85.0, 0.5,
                _METAL_ANGLE_MARKS, "°"),
 )
-SUCTION_SIDE_SLIDERS = _side_sliders(SUCTION, "ss", DEFAULT_SUCTION_SIDE)
-PRESSURE_SIDE_SLIDERS = _side_sliders(PRESSURE, "ps", DEFAULT_PRESSURE_SIDE)
+SUCTION_SIDE_SLIDERS = _side_sliders(SUCTION, "ss", DEFAULT_SHAPE.suction)
+PRESSURE_SIDE_SLIDERS = _side_sliders(PRESSURE, "ps", DEFAULT_SHAPE.pressure)
 _ALL_SLIDERS = CAMBERLINE_SLIDERS + EDGE_SLIDERS + SUCTION_SIDE_SLIDERS + PRESSURE_SIDE_SLIDERS
 
 # Style
@@ -94,6 +86,8 @@ _REFERENCE_LENGTH = 0.45  # axial references and exit tangent extension, in axia
 _METAL_ARC_RADIUS = 0.18  # in axial chords
 _STAGGER_ARC_RADIUS = 0.32  # in axial chords
 _ARC_LABEL_GAP = 0.07  # between an arc and its symbol, in axial chords
+_CURVATURE_SAMPLES = 200  # per side
+_CURVATURE_VIEW_START = 0.15  # x/c from which the curvature axis range is set, leaving the LE peak off scale
 
 _PAGE_STYLE = {"display": "flex", "flexWrap": "wrap", "gap": "24px", "padding": "16px",
                "fontFamily": _FONT_FAMILY, "color": _INK, "backgroundColor": _SURFACE}
@@ -116,12 +110,13 @@ _ERROR_STYLE = {"fontSize": "13px", "color": _INK, "lineHeight": 1.45, "margin":
 # ===================================================================== layout
 def build_app(embedded: bool = False) -> Dash:
     app = Dash(__name__, title="Airfoil construction")
-    description = ("Each side is a Bezier curve from the camber LE to a TE apex shared by both "
-                   "sides, beyond the camber TE along β₂. Its other control points sit on camber "
-                   "normals at a chord ratio x/c, offset by d. α and ε set the first and last legs "
-                   "against the camber tangents. A circle of diameter D_TE, tangent to both sides "
-                   "and through the camber TE, rounds off the apex. Angles in degrees; lengths in "
-                   "axial chords.")
+    description = ("Each side is a Bezier curve from the camber LE to a junction, then a straight "
+                   "line that leaves the camber TE tangent at ε and touches a circle of diameter "
+                   "D_TE through the camber TE. The ε point, two evenly spaced points and the junction "
+                   "all sit on that line, so the curvature and its slope both fall to zero where the "
+                   "line starts. The LE and α "
+                   "points sit on camber normals; α sets the first leg against the camber tangent. "
+                   "Angles in degrees; lengths in axial chords.")
     side_columns = html.Div([
         _slider_section("Suction side", SUCTION_SIDE_SLIDERS),
         _slider_section("Pressure side", PRESSURE_SIDE_SLIDERS),
@@ -141,9 +136,12 @@ def build_app(embedded: bool = False) -> Dash:
         side_columns,
         html.Div(id="airfoil-readout"),
     ], style=controls_style)
-    graph = dcc.Graph(id="airfoil-figure", style={"height": "88vh"},
-                      config={"displaylogo": False}, responsive=True if embedded else "auto")
-    app.layout = html.Div([controls, html.Div(graph, style=graph_style)],
+    responsive = True if embedded else "auto"
+    airfoil_graph = dcc.Graph(id="airfoil-figure", style={"height": "60vh"},
+                              config={"displaylogo": False}, responsive=responsive)
+    curvature_graph = dcc.Graph(id="curvature-figure", style={"height": "28vh"},
+                                config={"displaylogo": False}, responsive=responsive)
+    app.layout = html.Div([controls, html.Div([airfoil_graph, curvature_graph], style=graph_style)],
                           className="airfoil-editor", style=page_style)
     return app
 
@@ -164,12 +162,13 @@ def _slider(spec: SliderSpec) -> html.Div:
 # ================================================================== callbacks
 @callback(
     Output("airfoil-figure", "figure"),
+    Output("curvature-figure", "figure"),
     Output("airfoil-readout", "children"),
     *[Input(spec.slider_id, "value") for spec in _ALL_SLIDERS],
 )
-def update_airfoil(*slider_values: float | None) -> tuple[go.Figure, list[html.Div | html.P]]:
+def update_airfoil(*slider_values: float | None) -> tuple[go.Figure, go.Figure, list[html.Div | html.P]]:
     if None in slider_values:
-        return no_update, no_update
+        return no_update, no_update, no_update
 
     values = dict(zip((spec.slider_id for spec in _ALL_SLIDERS), slider_values))
     camberline_parameters = {spec.slider_id: values[spec.slider_id] for spec in CAMBERLINE_SLIDERS}
@@ -181,19 +180,20 @@ def update_airfoil(*slider_values: float | None) -> tuple[go.Figure, list[html.D
                           _airfoil_side(values, SUCTION), _airfoil_side(values, PRESSURE))
     except ValueError as error:
         message = "No airfoil for these parameters; see the note beside the sliders."
-        return _message_figure(message), [html.P(str(error), style=_ERROR_STYLE), stagger_range]
-    return _airfoil_figure(airfoil), _readout(airfoil.camberline) + [stagger_range]
+        readout = [html.P(str(error), style=_ERROR_STYLE), stagger_range]
+        return _message_figure(message), _message_figure(""), readout
+    readout = _readout(airfoil.camberline) + [stagger_range]
+    return _airfoil_figure(airfoil), _curvature_figure(airfoil), readout
 
 
 def _airfoil_side(values: dict[str, float], side: str) -> AirfoilSide:
     def value(name: str) -> float:
         return values[f"{side}-{name}"]
 
-    interior_point = OffsetPoint(value("interior_chord_ratio"), value("interior_offset"))
     return AirfoilSide(alpha=value("alpha"), epsilon=value("epsilon"),
                        alpha_chord_ratio=value("alpha_chord_ratio"),
                        epsilon_chord_ratio=value("epsilon_chord_ratio"),
-                       interior_points=(interior_point,))
+                       line_start_chord_ratio=value("line_start_chord_ratio"))
 
 
 # ==================================================================== readout
@@ -230,7 +230,7 @@ def _airfoil_figure(airfoil: Airfoil) -> go.Figure:
     _add_camber_control_polygon(figure, camberline)
     _add_camberline(figure, camberline)
     _add_side_control_polygons(figure, airfoil)
-    _add_sharp_trailing_edge(figure, airfoil)
+    _add_trailing_edge_wedge(figure, airfoil)
     _add_sides(figure, airfoil)
     _apply_layout(figure)
     return figure
@@ -326,10 +326,10 @@ def _add_side_control_polygons(figure: go.Figure, airfoil: Airfoil) -> None:
         ("PS control polygon", airfoil.pressure_control_points, _PRESSURE_COLOR, "square"),
     )
     for name, points, color, symbol in polygons:
-        interior_count = len(points) - 5
+        interior_count = len(points) - 7
         point_names = ["camber LE", "LE point", "α point",
                        *[f"interior point {index + 1}" for index in range(interior_count)],
-                       "ε point", "TE apex"]
+                       "ε point", "line point 1", "line point 2", "junction"]
         marker_sizes = [0] + [9] * (len(points) - 1)
         figure.add_trace(go.Scatter(
             x=points[:, 0], y=points[:, 1], mode="lines+markers", name=name,
@@ -341,17 +341,21 @@ def _add_side_control_polygons(figure: go.Figure, airfoil: Airfoil) -> None:
         ))
 
 
-def _add_sharp_trailing_edge(figure: go.Figure, airfoil: Airfoil) -> None:
-    circle = airfoil.te_circle
-    trimmed_ends = ((airfoil.suction_control_points, circle.suction_parameter),
-                    (airfoil.pressure_control_points, circle.pressure_parameter))
-    x_values: list[float | None] = []
-    y_values: list[float | None] = []
-    for control_points, tangent_parameter in trimmed_ends:
-        segment = bezier_points(control_points, np.linspace(tangent_parameter, 1.0, 24))
-        x_values += [*segment[:, 0], None]
-        y_values += [*segment[:, 1], None]
-    figure.add_trace(go.Scatter(x=x_values, y=y_values, mode="lines",
+def _add_trailing_edge_wedge(figure: go.Figure, airfoil: Airfoil) -> None:
+    """Both straight TE lines carried past the circle to where they meet, if they meet downstream."""
+    suction_te, pressure_te = airfoil.suction_te_point, airfoil.pressure_te_point
+    suction_direction = suction_te - airfoil.suction_control_points[-1]
+    pressure_direction = pressure_te - airfoil.pressure_control_points[-1]
+    directions = np.column_stack((suction_direction, -pressure_direction))
+    if abs(np.linalg.det(directions)) < 1e-12:
+        return
+    suction_reach, pressure_reach = np.linalg.solve(directions, pressure_te - suction_te)
+    if suction_reach <= 0 or pressure_reach <= 0:
+        return
+
+    apex = suction_te + suction_reach * suction_direction
+    wedge = np.vstack((suction_te, apex, pressure_te))
+    figure.add_trace(go.Scatter(x=wedge[:, 0], y=wedge[:, 1], mode="lines",
                                 name="Sharp TE before rounding",
                                 line={"color": _MUTED_INK, "width": 1, "dash": "dot"},
                                 hoverinfo="skip"))
@@ -383,6 +387,58 @@ def _apply_layout(figure: go.Figure) -> None:
         legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
         margin={"l": 64, "r": 16, "t": 64, "b": 56},
     )
+
+
+# ============================================================ curvature figure
+def _curvature_figure(airfoil: Airfoil) -> go.Figure:
+    """Curvature times chord against x/c along both sides, positive where a side turns with the flow."""
+    camberline = airfoil.camberline
+    turning_direction = math.copysign(1.0, camberline.exit_metal_angle - camberline.inlet_metal_angle)
+    parameters = np.linspace(0.0, 1.0, _CURVATURE_SAMPLES)
+    sides = (
+        ("Suction side", airfoil.suction_control_points, airfoil.suction_te_point, _SUCTION_COLOR),
+        ("Pressure side", airfoil.pressure_control_points, airfoil.pressure_te_point, _PRESSURE_COLOR),
+    )
+    traces = []
+    rear_curvatures = []
+    junction_ratios = []
+    for name, control_points, te_point, color in sides:
+        bezier_curvatures = turning_direction * airfoil.chord_length * bezier_curvature(control_points, parameters)
+        side_points = np.vstack((bezier_points(control_points, parameters), te_point))
+        chord_ratios = _chord_ratios(camberline, side_points)
+        curvatures = np.append(bezier_curvatures, 0.0)
+        rear_curvatures.append(curvatures[chord_ratios >= _CURVATURE_VIEW_START])
+        junction_ratios.append(chord_ratios[-2])
+        traces.append(go.Scatter(
+            x=chord_ratios, y=curvatures, mode="lines", name=name, line={"color": color, "width": 2},
+            hovertemplate=f"x/c %{{x:.3f}}, κ·c %{{y:.3f}}<extra>{name}</extra>",
+        ))
+    traces.append(go.Scatter(
+        x=junction_ratios, y=[0.0, 0.0], mode="markers", name="Junctions", showlegend=False,
+        marker={"size": 9, "color": [color for *_, color in sides], "symbol": "diamond",
+                "line": {"color": _SURFACE, "width": 1.5}},
+        hovertemplate="Junction at x/c %{x:.3f}<extra></extra>",
+    ))
+    rear_curvatures = np.concatenate(rear_curvatures)
+    lowest, highest = rear_curvatures.min(), rear_curvatures.max()
+    padding = 0.1 * max(highest - lowest, 1.0)
+    axis_style = {"gridcolor": _GRID, "showline": True, "linecolor": _HAIRLINE, "ticks": "outside",
+                  "tickcolor": _HAIRLINE, "tickfont": {"color": _MUTED_INK}}
+    layout = {
+        "xaxis": {"title": "x / c", "range": [0.0, 1.0], "zeroline": False, **axis_style},
+        "yaxis": {"title": "κ·c  (+ turning with the flow)", "range": [lowest - padding, highest + padding],
+                  "zeroline": True, "zerolinecolor": _HAIRLINE, **axis_style},
+        "plot_bgcolor": _SURFACE, "paper_bgcolor": _SURFACE, "hovermode": "closest",
+        "font": {"family": _FONT_FAMILY, "color": _INK, "size": 13},
+        "legend": {"orientation": "h", "yanchor": "bottom", "y": 1.02, "xanchor": "left", "x": 0},
+        "margin": {"l": 64, "r": 16, "t": 32, "b": 48},
+    }
+    return go.Figure(data=traces, layout=layout)
+
+
+def _chord_ratios(camberline: Camberline, points: np.ndarray) -> np.ndarray:
+    chord_direction = camberline.trailing_edge / camberline.chord
+    return points @ chord_direction / camberline.chord
 
 
 def _message_figure(message: str) -> go.Figure:

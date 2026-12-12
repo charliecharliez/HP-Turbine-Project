@@ -35,6 +35,7 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 - Support for custom vortex law selection in batch mode.
 
 ### Changed
+- Airfoil trailing edge: each side's Bezier now ends at a junction (`line_start_chord_ratio`), then a straight line at ε from the camber TE tangent runs to the trailing-edge circle. The ε point, two evenly spaced points and the junction lie on that line, so the curvature and its slope along the surface are both continuous and zero where the line starts. The circle sits one radius upstream of the camber TE, which replaces the TE-apex root solve. Default profiles drop the interior points, and geometry validation adds `line_junction_tangency` and `line_junction_curvature`. The airfoil editor plots κ·c against x/c.
 - The constant-height 2D cascade model is replaced by the two-plane stream tube (`2d`), which runs the rotor at its design inlet Mach at the same cost; the quasi-3D model uses 5 span planes instead of 17.
 - The CFD step (`main.py --cfd`, `run_cfd.py`, UI) now solves every stage of a two-stage design, not only the first; `run_cfd.py --stages` can still limit it.
 - **Report schema version 3:** Station IDs now use `(stage_index, local_station)` format per DESIGN_CONVENTIONS.md. Breaking change from earlier schema.

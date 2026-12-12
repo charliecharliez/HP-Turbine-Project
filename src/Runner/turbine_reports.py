@@ -284,6 +284,7 @@ def _airfoil_side_snapshot(side: AirfoilSide) -> JsonObject:
         "epsilon_deg": side.epsilon,
         "alpha_chord_ratio": side.alpha_chord_ratio,
         "epsilon_chord_ratio": side.epsilon_chord_ratio,
+        "line_start_chord_ratio": side.line_start_chord_ratio,
         "interior_points": [
             {
                 "chord_ratio": point.chord_ratio,
