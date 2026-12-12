@@ -58,10 +58,10 @@ FIELDS = (
     ("radius_3_m", "Rotor-exit mean radius (m)", 0.3751, 0.0001),
     ("stator_exit_angle_deg", "Stator-exit absolute flow angle (deg)", 70.3, 0.1),
     ("rotor_exit_metal_angle_deg", "Rotor-exit relative flow angle (deg)", -69.9, 0.1),
-    ("stator_midspan_aspect_ratio", "Stator midspan aspect ratio", 1.0, 0.1),
-    ("rotor_midspan_aspect_ratio", "Rotor midspan aspect ratio", 1.2, 0.1),
-    ("stator_zweifel", "Stator target Zweifel coefficient", 0.8, 0.05),
-    ("rotor_zweifel", "Rotor target Zweifel coefficient", 0.8, 0.05),
+    ("stator_midspan_aspect_ratio", "Stator midspan aspect ratio", 1.0, 0.01),
+    ("rotor_midspan_aspect_ratio", "Rotor midspan aspect ratio", 1.2, 0.01),
+    ("stator_zweifel", "Stator target Zweifel coefficient", 0.8, 0.01),
+    ("rotor_zweifel", "Rotor target Zweifel coefficient", 0.8, 0.01),
     ("stator_kinetic_loss_fraction", "Initial stator kinetic loss", 0.08, 0.01),
     ("rotor_kinetic_loss_fraction", "Initial rotor kinetic loss", 0.10, 0.01),
 )
@@ -97,7 +97,8 @@ def optimizer_range_fields() -> html.Details:
         html.P("Aspect ratio is blade height / true chord at midspan. Zweifel bounds must stay within 0.8–1.2. "
                "For two stages, row geometry stays fixed at the stage 1 settings."),
         html.Div([
-            number_field(f"optimizer-{key}-{end}", f"{label} {end}", value, "any")
+            number_field(f"optimizer-{key}-{end}", f"{label} {end}", value,
+                         0.01 if key.endswith(("aspect_ratio", "zweifel")) else "any")
             for key, label in OPTIMIZER_BOUND_FIELDS
             for end, value in zip(("minimum", "maximum"), getattr(bounds, key))
         ], className="field-grid"),
@@ -305,40 +306,6 @@ def make_layout(editor: Any) -> html.Div:
         dcc.Store(id="displayed-run"),
         dcc.Interval(id="refresh", interval=2000),
     ])
-
-
-def velocity_figure(stage: dict[str, Any]) -> go.Figure:
-    locations = ("hub", "midspan", "tip")
-    stations = (("stator_exit", 2), ("rotor_exit", 3))
-    titles = [f"{location.title()} · station {number}" for location in locations for _, number in stations]
-    figure = make_subplots(rows=3, cols=2, subplot_titles=titles)
-    colors = {"C absolute": "#2876bd", "W relative": "#d35b2d", "U blade": "#12876a"}
-    for row, location in enumerate(locations, start=1):
-        for column, (key, _) in enumerate(stations, start=1):
-            triangle = stage["spanwise_profile"]["positions"][location][key]["velocity_triangle"]
-            axial = triangle["absolute_axial_velocity_m_s"]
-            absolute = triangle["absolute_tangential_velocity_m_s"]
-            relative = triangle["relative_tangential_velocity_m_s"]
-            vectors = (
-                ("C absolute", [0, absolute], [0, -axial]),
-                ("W relative", [0, relative], [0, -axial]),
-                ("U blade", [relative, absolute], [-axial, -axial]),
-            )
-            for name, x, y in vectors:
-                figure.add_trace(go.Scatter(
-                    x=x, y=y, mode="lines+markers", name=name,
-                    line={"color": colors[name], "width": 3},
-                    marker={"size": [0, 7]},
-                    legendgroup=name, showlegend=row == 1 and column == 1,
-                    hovertemplate=f"{name}<br>tangential %{{x:.2f}} m/s<br>axial %{{y:.2f}} m/s<extra></extra>",
-                ), row=row, col=column)
-            figure.update_xaxes(title_text="Tangential (m/s)", row=row, col=column)
-            axis_number = (row - 1) * 2 + column
-            xaxis = "x" if axis_number == 1 else f"x{axis_number}"
-            figure.update_yaxes(title_text="−Axial (m/s)", scaleanchor=xaxis, scaleratio=1,
-                                row=row, col=column)
-    figure.update_layout(height=950, margin={"l": 50, "r": 30, "t": 55, "b": 45})
-    return figure
 
 
 SPAN_LOCATIONS = ("hub", "midspan", "tip")
@@ -648,15 +615,13 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
                  stage["rotor_loss"]["pressure_loss_components"].get(name)]
                 for name in sorted(loss_names)
             ]),
-            html.H4("Velocity triangles"),
-            html.P("C: absolute velocity · W: rotor-relative velocity · U: blade speed"),
-            dcc.Graph(figure=velocity_figure(stage), config={"displaylogo": False}),
             html.H4("Annotated velocity triangles"),
             html.P("Angles from meridional, + in the direction of U"),
             *velocity_triangle_figures(stage),
             html.H4("Airfoil geometry"),
         ])
         geometry_cards: list[Any] = []
+        channel_cards: list[Any] = []
         overlay = airfoil_overlay_figure(stage)
         if overlay is not None:
             export = {**AIRFOIL_EXPORT, "filename": f"stage_{index}_airfoil_sections"}
@@ -684,21 +649,33 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
                     ]),
                 ])
             filename = f"stage_{index}_{kind}_geometry.png"
-            if overlay is not None:
-                continue
-            if (directory / filename).is_file():
-                image_url = (
-                    f"/ui-artifact/{run_id}/{filename}" if candidate_report_id is None else
-                    f"/ui-candidate-geometry/{run_id}/{candidate_report_id}/{filename}"
+            if overlay is None:
+                if (directory / filename).is_file():
+                    image_url = (
+                        f"/ui-artifact/{run_id}/{filename}" if candidate_report_id is None else
+                        f"/ui-candidate-geometry/{run_id}/{candidate_report_id}/{filename}"
+                    )
+                    geometry_cards.append(plot_card(
+                        image_url,
+                        kind.title(),
+                        f"Stage {index} {kind} hub, midspan and tip airfoils",
+                    ))
+                else:
+                    geometry_cards.append(html.P(f"Stage {index} {kind} geometry plot is unavailable."))
+            channel_filename = f"stage_{index}_{kind}_channel.png"
+            if (directory / channel_filename).is_file():
+                channel_url = (
+                    f"/ui-artifact/{run_id}/{channel_filename}" if candidate_report_id is None else
+                    f"/ui-candidate-geometry/{run_id}/{candidate_report_id}/{channel_filename}"
                 )
-                geometry_cards.append(plot_card(
-                    image_url,
-                    kind.title(),
-                    f"Stage {index} {kind} hub, midspan and tip airfoils",
+                channel_cards.append(plot_card(
+                    channel_url,
+                    f"{kind.title()} annulus channel",
+                    f"Stage {index} {kind} meridional annulus channel",
                 ))
-            else:
-                geometry_cards.append(html.P(f"Stage {index} {kind} geometry plot is unavailable."))
         content.append(html.Div(geometry_cards, className="plot-grid"))
+        if channel_cards:
+            content.extend([html.H4("Annulus channel geometry"), html.Div(channel_cards, className="plot-grid")])
         if candidate_report_id is None:
             content.append(html.Details([
                 html.Summary("Full stage results and loss breakdown"),
@@ -916,6 +893,7 @@ def render_run(run_id: str | None) -> Any:
         if status.get("cfd_message"):
             content.append(html.P(status["cfd_message"], className="error"))
         if status["status"] in ("queued", "running") and status.get("phase") == "cfd":
+            content.append(progress_view(status.get("progress")))
             content.append(html.P("The design is solved; midspan CFD is running in a background process."))
         elif status["status"] in ("queued", "running"):
             content.append(progress_view(status.get("progress")))
@@ -986,7 +964,7 @@ def create_app() -> Dash:
 
     @app.server.get("/ui-candidate-geometry/<run_id>/<report_id>/<filename>")
     def candidate_geometry(run_id: str, report_id: str, filename: str) -> Any:
-        if not re.fullmatch(r"stage_[12]_(stator|rotor)_geometry\.png", filename):
+        if not re.fullmatch(r"stage_[12]_(stator|rotor)_(geometry|channel)\.png", filename):
             abort(404)
         try:
             directory = run_directory(run_id)

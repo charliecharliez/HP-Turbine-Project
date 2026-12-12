@@ -198,6 +198,7 @@ def _row_snapshot(row: BladeRow, geometry: RowGeometry) -> JsonObject:
         "geometry_output": {
             "midspan_csv": geometry.csv_filename,
             "plot_png": geometry.plot_filename,
+            "channel_plot_png": geometry.channel_plot_filename,
             "midspan_export_status": (
                 "written" if geometry.csv_filename is not None
                 else "blocked" if not geometry.sections["midspan"].passed

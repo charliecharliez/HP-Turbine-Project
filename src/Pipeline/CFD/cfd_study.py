@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -97,7 +97,8 @@ def case_directory(directory: Path, case: BladeToBladeCase, mesh: MeshResolution
 
 def run_study(cases: Sequence[BladeToBladeCase], directory: Path,
               meshes: Sequence[MeshResolution] = DEFAULT_MESHES,
-              settings: SolverSettings = SolverSettings(), workers: int = DEFAULT_WORKERS) -> CfdStudy:
+              settings: SolverSettings = SolverSettings(), workers: int = DEFAULT_WORKERS,
+              on_solve_complete: Callable[[int, int], None] | None = None) -> CfdStudy:
     """Solve every case on every mesh, running up to workers solver processes at once."""
     if len(meshes) < 1:
         raise ValueError("at least one mesh is required")
@@ -111,6 +112,11 @@ def run_study(cases: Sequence[BladeToBladeCase], directory: Path,
     jobs = [(case, mesh) for case in cases for mesh in meshes]
     with ThreadPoolExecutor(max_workers=min(workers, len(jobs))) as executor:
         futures = [executor.submit(solve, case, mesh) for case, mesh in jobs]
+        if on_solve_complete is not None:
+            on_solve_complete(0, len(futures))
+        for completed, _ in enumerate(as_completed(futures), start=1):
+            if on_solve_complete is not None:
+                on_solve_complete(completed, len(futures))
         results = [future.result() for future in futures]
 
     rows = []

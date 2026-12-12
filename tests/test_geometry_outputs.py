@@ -26,8 +26,10 @@ from Pipeline.Meanline.gas_props import AirState
 from Pipeline.Airfoil.camberline import Camberline
 from Pipeline.Airfoil.geometry_validation import GeometryCheck, _outline_checks, validate_section
 from Pipeline.Losses.losses_solver import RowKind
+from Pipeline.CFD.row_geometry_3d import FlowPath
 from Runner.geometry_outputs import (
     evaluate_row_geometry,
+    plot_row_channel,
     plot_row_geometry,
     show_geometry_plots,
     write_geometry_outputs,
@@ -174,6 +176,21 @@ class GeometryOutputTests(unittest.TestCase):
         self.stator = example_row()
         self.rotor = example_row("rotor")
         self.stage = SimpleNamespace(final=SimpleNamespace(stator=self.stator, rotor=self.rotor))
+        flow_path = FlowPath(0.0, 0.05, 0.06, 0.11, 0.30, 0.40, 0.29, 0.43)
+        flow_path_patch = patch("Runner.geometry_outputs.stage_flow_path", return_value=flow_path)
+        flow_path_patch.start()
+        self.addCleanup(flow_path_patch.stop)
+
+    def test_channel_plot_spans_each_rows_axial_extent_between_hub_and_tip(self) -> None:
+        for kind, (start, end) in (("stator", (0.0, 0.05)), ("rotor", (0.06, 0.11))):
+            figure = plot_row_channel(self.stage, kind, 1)
+            try:
+                axis = figure.axes[0]
+                tip_line, _, hub_line = axis.lines[:3]
+                np.testing.assert_allclose([tip_line.get_xdata()[0], tip_line.get_xdata()[-1]], [start, end])
+                self.assertTrue(np.all(tip_line.get_ydata() > hub_line.get_ydata()))
+            finally:
+                plt.close(figure)
 
     def test_plot_uses_all_section_outlines_and_periodic_pitch(self) -> None:
         geometry = evaluate_row_geometry(self.stator)
@@ -205,6 +222,7 @@ class GeometryOutputTests(unittest.TestCase):
             self.assertIsNone(records[(2, "rotor")].csv_filename)
             for (stage_index, kind), record in records.items():
                 self.assertTrue((output / record.plot_filename).is_file())
+                self.assertTrue((output / record.channel_plot_filename).is_file())
                 if record.csv_filename is None:
                     continue
                 with (output / record.csv_filename).open(encoding="utf-8", newline="") as stream:
@@ -217,7 +235,7 @@ class GeometryOutputTests(unittest.TestCase):
     def test_saved_plots_are_shown_interactively(self) -> None:
         def verify_live_plots() -> None:
             figures = [plt.figure(number) for number in plt.get_fignums()]
-            self.assertEqual(len(figures), 2)
+            self.assertEqual(len(figures), 4)
             self.assertEqual(len(figures[0].axes), 1)
             self.assertEqual(figures[0].axes[0].get_xlabel(), "Axial x/c")
             self.assertEqual(len(figures[0].axes[0].lines), 6)

@@ -22,7 +22,7 @@ from dash import no_update
 
 from UI.app import (
     FIELDS, OPTIMIZER_BOUND_FIELDS, STAGE_FORM_KEYS, candidate_form_values, compare_runs, create_app, design_results,
-    optimization_results, render_run, selected_candidate_results, span_triangles, velocity_figure,
+    optimization_results, render_run, selected_candidate_results, span_triangles,
     velocity_triangle_figures,
 )
 from Helpers.design_models import ProgressCallback
@@ -315,7 +315,7 @@ class JobTests(unittest.TestCase):
 
 
 class ResultTests(unittest.TestCase):
-    def test_progress_is_shown_for_selected_calculation_but_not_cfd(self) -> None:
+    def test_progress_is_shown_for_selected_calculation_and_cfd(self) -> None:
         with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
             run_id = str(uuid4())
             directory = jobs.run_directory(run_id)
@@ -329,27 +329,16 @@ class ResultTests(unittest.TestCase):
             self.assertIn("Screening sweep candidates: 2 of 5", rendered)
             self.assertIn("Progress(", rendered)
             status["phase"] = "cfd"
+            status["progress"] = {"phase": "Running CFD solves", "completed": 1, "total": 4}
             jobs.write_json(directory / "status.json", status)
             rendered = str(render_run(run_id))
             self.assertIn("midspan CFD is running", rendered)
-            self.assertNotIn("Progress(", rendered)
+            self.assertIn("Running CFD solves: 1 of 4", rendered)
+            status["progress"] = {"phase": "Screening sweep candidates", "completed": 2, "total": 5}
             status.pop("phase")
             status["progress"]["completed"] = 6
             jobs.write_json(directory / "status.json", status)
             self.assertIn("Invalid run progress counts", str(render_run(run_id)))
-
-    def test_triangles_use_selected_report_velocity_components(self) -> None:
-        triangle = {"absolute_axial_velocity_m_s": 200, "absolute_tangential_velocity_m_s": 500,
-                    "relative_tangential_velocity_m_s": 100}
-        position = {"stator_exit": {"velocity_triangle": triangle},
-                    "rotor_exit": {"velocity_triangle": triangle}}
-        stage = {"spanwise_profile": {"positions": {name: position for name in ("hub", "midspan", "tip")}}}
-        figure = velocity_figure(stage)
-        self.assertEqual(len(figure.data), 18)
-        self.assertEqual(list(figure.data[0].x), [0, 500])
-        self.assertEqual(list(figure.data[1].x), [0, 100])
-        self.assertEqual(list(figure.data[2].x), [100, 500])
-        self.assertIn("unavailable", str(velocity_triangle_figures(stage)))
 
     def test_annotated_triangles_use_report_blade_speed_and_components(self) -> None:
         stator_exit = {"blade_speed_m_s": 400, "absolute_axial_velocity_m_s": 200,

@@ -198,6 +198,7 @@ def validate_design(directory: Path, values: dict[str, Any]) -> Any:
 
 
 CFD_MODELS = ("2d", "quasi_3d")
+CFD_PROGRESS_PHASE = "Running CFD solves"
 
 
 def cfd_request(enabled: bool, iterations: Any, workers: Any, model: Any = "2d") -> dict[str, Any] | None:
@@ -223,7 +224,10 @@ def mark_phase(directory: Path, phase: str) -> None:
     write_json(status_path, status)
 
 
-def execute_cfd(directory: Path, solution: Any, geometry_passed: bool, options: dict[str, Any]) -> dict[str, Any]:
+def execute_cfd(
+    directory: Path, solution: Any, geometry_passed: bool, options: dict[str, Any],
+    progress: ProgressCallback | None = None,
+) -> dict[str, Any]:
     """Midspan CFD of the solved design; its failure is recorded without discarding the design results."""
     from Pipeline.CFD.leo_files import SolverSettings
     from Runner.cfd_outputs import CFD_DIRECTORY_NAME, run_cfd_stage
@@ -231,12 +235,17 @@ def execute_cfd(directory: Path, solution: Any, geometry_passed: bool, options: 
     if not geometry_passed:
         return {"cfd_status": "skipped", "cfd_message": "CFD skipped: the midspan geometry failed validation."}
     mark_phase(directory, "cfd")
+
+    def solve_complete(completed: int, total: int) -> None:
+        progress(CFD_PROGRESS_PHASE, completed, total)
+
     try:
         study = run_cfd_stage(
             solution,
             directory / CFD_DIRECTORY_NAME,
             settings=SolverSettings(iterations=options["iterations"], model=options.get("model", "2d")),
             workers=options["workers"],
+            on_solve_complete=solve_complete if progress is not None else None,
         )
     except Exception as error:
         traceback.print_exc()
@@ -304,7 +313,7 @@ def execute_design(
         outcome = "completed"
     result: dict[str, Any] = {"status": outcome}
     if cfd is not None:
-        result.update(execute_cfd(directory, solution, geometry_passed, cfd))
+        result.update(execute_cfd(directory, solution, geometry_passed, cfd, progress))
     return result
 
 

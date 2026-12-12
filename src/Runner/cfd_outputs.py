@@ -4,7 +4,7 @@ from __future__ import annotations
 import csv
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from Helpers.design_models import JsonObject, JsonValue
@@ -236,10 +236,10 @@ def print_cfd_summary(study: CfdStudy) -> None:
 
 def run_cfd_stage(solution: TurbineSolution, directory: Path, settings: SolverSettings = SolverSettings(),
                   meshes: Sequence[MeshResolution] = DEFAULT_MESHES, stage_count: int | None = None,
-                  workers: int = DEFAULT_WORKERS) -> CfdStudy:
+                  workers: int = DEFAULT_WORKERS, on_solve_complete: Callable[[int, int], None] | None = None) -> CfdStudy:
     """Solve the vane and rotor of the first stage_count stages (all when None) at midspan on every mesh and record the results."""
     cases = midspan_cases(solution, stage_count)
-    study = run_study(cases, directory, meshes, settings, workers)
+    study = run_study(cases, directory, meshes, settings, workers, on_solve_complete)
     plots = {row.case.name: write_row_plots(row, directory / "plots") for row in study.rows}
     for row in study.rows:
         for grid in row.grids:
