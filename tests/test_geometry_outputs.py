@@ -19,10 +19,11 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
 from Pipeline.Airfoil.airfoil import (
-    Airfoil, BladeRow, BladeSection, ProfileShape, SectionFlow, isentropic_area_ratio, row_total_pressure_ratio,
-    throat_exit_angle,
+    Airfoil, AirfoilSide, BladeRow, BladeSection, ProfileShape, SectionFlow, isentropic_area_ratio,
+    row_total_pressure_ratio, throat_exit_angle,
 )
 from Pipeline.Meanline.gas_props import AirState
+from Pipeline.Airfoil.bezier import bezier_curvature, bezier_curvature_slope, bezier_derivative
 from Pipeline.Airfoil.camberline import Camberline
 from Pipeline.Airfoil.geometry_validation import GeometryCheck, _outline_checks, validate_section
 from Pipeline.Losses.losses_solver import RowKind
@@ -147,20 +148,27 @@ class GeometryValidationTests(unittest.TestCase):
         self.assertFalse(statuses(result.checks)["surface_joins"])
 
     def test_non_tangent_trailing_edge_is_reported(self) -> None:
-        from Pipeline.Airfoil import geometry_validation
+        airfoil = self.row.midspan.airfoil
+        circle = airfoil.te_circle
+        turn = math.radians(10.0)
+        rotation = np.array([[math.cos(turn), -math.sin(turn)], [math.sin(turn), math.cos(turn)]])
+        point_off_tangency = circle.center + rotation @ (airfoil.suction_te_point - circle.center)
 
-        original_derivative = geometry_validation.bezier_derivative
-        endpoint = self.row.midspan.airfoil.suction_side(2)[-1]
-        radial = endpoint - self.row.midspan.airfoil.te_circle.center
-
-        def altered_derivative(control_points: np.ndarray, parameters: list[float]) -> np.ndarray:
-            derivatives = original_derivative(control_points, parameters)
-            derivatives[-1] = radial
-            return derivatives
-
-        with patch.object(geometry_validation, "bezier_derivative", altered_derivative):
+        with patch.object(Airfoil, "suction_te_point", property(lambda _: point_off_tangency)):
             result = validate_section(self.row.midspan, self.row.blade_count)
-        self.assertFalse(statuses(result.checks)["surface_tangency"])
+        checks = statuses(result.checks)
+        self.assertTrue(checks["surface_joins"])
+        self.assertFalse(checks["surface_tangency"])
+
+    def test_bezier_bent_off_its_straight_line_is_reported(self) -> None:
+        airfoil = self.row.midspan.airfoil
+        bent_control_points = airfoil.suction_control_points.copy()
+        epsilon_point_normal = airfoil.camberline.suction_normals(airfoil.suction.epsilon_chord_ratio)[0]
+        bent_control_points[-4] += 0.01 * epsilon_point_normal
+        object.__setattr__(airfoil, "suction_control_points", bent_control_points)
+        checks = statuses(validate_section(self.row.midspan, self.row.blade_count).checks)
+        self.assertTrue(checks["line_junction_tangency"])
+        self.assertFalse(checks["line_junction_curvature"])
 
     def test_sharp_trailing_edge_is_accepted(self) -> None:
         airfoil = replace(self.row.midspan.airfoil, te_diam=0.0)
@@ -169,6 +177,52 @@ class GeometryValidationTests(unittest.TestCase):
         self.assertTrue(result.passed)
         self.assertTrue(statuses(result.checks)["surface_joins"])
         self.assertTrue(statuses(result.checks)["surface_tangency"])
+
+
+class StraightTrailingEdgeTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.airfoil = example_row().midspan.airfoil
+        self.sides = (
+            (self.airfoil.suction, self.airfoil.suction_control_points, self.airfoil.suction_te_point,
+             self.airfoil.suction_side()),
+            (self.airfoil.pressure, self.airfoil.pressure_control_points, self.airfoil.pressure_te_point,
+             self.airfoil.pressure_side()),
+        )
+
+    def test_bezier_meets_its_straight_line_with_zero_curvature_and_curvature_slope(self) -> None:
+        for _, control_points, te_point, _ in self.sides:
+            line = te_point - control_points[-1]
+            end_derivative = bezier_derivative(control_points, 1.0)[0]
+            np.testing.assert_allclose(end_derivative / np.linalg.norm(end_derivative),
+                                       line / np.linalg.norm(line), atol=1e-12)
+            self.assertAlmostEqual(float(bezier_curvature(control_points, 1.0)[0]), 0.0, places=10)
+            self.assertAlmostEqual(float(bezier_curvature_slope(control_points, 1.0)[0]), 0.0, places=8)
+
+    def test_straight_lines_touch_the_trailing_edge_circle_at_angle_epsilon(self) -> None:
+        circle = self.airfoil.te_circle
+        te_tangent = self.airfoil.camberline.unit_tangents(1.0)[0]
+        for side, control_points, te_point, side_points in self.sides:
+            radial = te_point - circle.center
+            line = te_point - control_points[-1]
+            line_angle = math.degrees(math.acos(line @ te_tangent / np.linalg.norm(line)))
+            self.assertAlmostEqual(float(np.linalg.norm(radial)), circle.radius)
+            self.assertAlmostEqual(float(radial @ line), 0.0)
+            self.assertAlmostEqual(line_angle, abs(side.epsilon))
+            np.testing.assert_allclose(side_points[-1], te_point)
+
+    def test_point_count_does_not_depend_on_the_geometry(self) -> None:
+        shape = ProfileShape()
+        counts = set()
+        for camberline in (Camberline(1.0, 25.0, 0.0, 60.0), Camberline(1.0, -33.0, 53.0, -68.0)):
+            for te_diam in (0.0, 0.03, 0.2):
+                airfoil = Airfoil(camberline, shape.le_radius, te_diam, shape.suction, shape.pressure)
+                counts.add(len(airfoil.coordinates(100, 30)))
+        self.assertEqual(counts, {100 + 28 + 100})
+
+    def test_straight_line_must_start_after_the_epsilon_point(self) -> None:
+        with self.assertRaises(ValueError):
+            AirfoilSide(alpha=25.0, epsilon=8.0, alpha_chord_ratio=0.10, epsilon_chord_ratio=0.70,
+                        line_start_chord_ratio=0.60)
 
 
 class GeometryOutputTests(unittest.TestCase):

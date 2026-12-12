@@ -6,11 +6,12 @@ from dataclasses import dataclass
 import numpy as np
 from matplotlib.path import Path
 
-from Pipeline.Airfoil.airfoil import BladeSection
-from Pipeline.Airfoil.bezier import bezier_derivative
+from Pipeline.Airfoil.airfoil import Airfoil, BladeSection
+from Pipeline.Airfoil.bezier import bezier_curvature, bezier_curvature_slope, bezier_derivative
 
 POSITION_TOLERANCE = 1e-8  # axial chords
 TANGENT_TOLERANCE = 1e-5  # sine of angle
+CURVATURE_TOLERANCE = 1e-6  # curvature times chord, and its slope along the surface times chord squared
 PITCH_RELATIVE_TOLERANCE = 1e-9
 PROFILE_POINTS_PER_SIDE = 100
 TRAILING_EDGE_ARC_POINTS = 30
@@ -140,15 +141,10 @@ def _join_checks(section: BladeSection) -> tuple[GeometryCheck, ...]:
         "surface_joins", join_error <= POSITION_TOLERANCE, join_error, POSITION_TOLERANCE,
         "Maximum leading-edge origin and surface-to-trailing-edge position mismatch in axial chords.",
     )]
-    suction_derivatives = bezier_derivative(
-        airfoil.suction_control_points, [0.0, airfoil.te_circle.suction_parameter]
-    )
-    pressure_derivatives = bezier_derivative(
-        airfoil.pressure_control_points, [0.0, airfoil.te_circle.pressure_parameter]
-    )
     errors: list[float] = []
     if airfoil.le_radius > 0:
-        first, second = suction_derivatives[0], pressure_derivatives[0]
+        first = bezier_derivative(airfoil.suction_control_points, 0.0)[0]
+        second = bezier_derivative(airfoil.pressure_control_points, 0.0)[0]
         norm = float(np.linalg.norm(first) * np.linalg.norm(second))
         if norm <= 0 or not math.isfinite(norm) or float(np.dot(first, second)) >= 0:
             errors.append(math.inf)
@@ -158,18 +154,20 @@ def _join_checks(section: BladeSection) -> tuple[GeometryCheck, ...]:
         arc_start = arc[0] - airfoil.te_circle.center
         arc_middle = arc[1] - airfoil.te_circle.center
         arc_direction = float(_cross(arc_start, arc_middle))
-        for derivative, endpoint, expected_direction in (
-            (suction_derivatives[-1], suction[-1], 1.0),
-            (pressure_derivatives[-1], pressure[-1], -1.0),
+        suction_line = airfoil.suction_te_point - airfoil.suction_control_points[-1]
+        pressure_line = airfoil.pressure_te_point - airfoil.pressure_control_points[-1]
+        for line_direction, endpoint, expected_direction in (
+            (suction_line, suction[-1], 1.0),
+            (pressure_line, pressure[-1], -1.0),
         ):
             radial = endpoint - airfoil.te_circle.center
-            norm = float(np.linalg.norm(derivative) * np.linalg.norm(radial))
+            norm = float(np.linalg.norm(line_direction) * np.linalg.norm(radial))
             arc_tangent = math.copysign(1.0, arc_direction) * np.array([-radial[1], radial[0]])
             if (norm <= 0 or not math.isfinite(norm) or arc_direction == 0
-                    or expected_direction * float(np.dot(derivative, arc_tangent)) <= 0):
+                    or expected_direction * float(np.dot(line_direction, arc_tangent)) <= 0):
                 errors.append(math.inf)
             else:
-                errors.append(abs(float(np.dot(derivative, radial))) / norm)
+                errors.append(abs(float(np.dot(line_direction, radial))) / norm)
     tangent_error = max(errors, default=0.0)
     checks.append(GeometryCheck(
         "surface_tangency", math.isfinite(tangent_error) and tangent_error <= TANGENT_TOLERANCE,
@@ -177,6 +175,40 @@ def _join_checks(section: BladeSection) -> tuple[GeometryCheck, ...]:
         "Maximum tangent mismatch at rounded edges; sharp edges are exempt.",
     ))
     return tuple(checks)
+
+
+def _line_junction_checks(airfoil: Airfoil) -> tuple[GeometryCheck, ...]:
+    """Tangent, curvature and curvature-slope continuity where each side's Bezier meets its straight TE line."""
+    tangent_errors: list[float] = []
+    curvature_errors: list[float] = []
+    for control_points, te_point in ((airfoil.suction_control_points, airfoil.suction_te_point),
+                                     (airfoil.pressure_control_points, airfoil.pressure_te_point)):
+        end_derivative = bezier_derivative(control_points, 1.0)[0]
+        line_direction = te_point - control_points[-1]
+        norm = float(np.linalg.norm(end_derivative) * np.linalg.norm(line_direction))
+        if norm <= 0 or not math.isfinite(norm) or float(np.dot(end_derivative, line_direction)) <= 0:
+            tangent_errors.append(math.inf)
+        else:
+            tangent_errors.append(abs(float(_cross(end_derivative, line_direction))) / norm)
+        end_curvature = abs(float(bezier_curvature(control_points, 1.0)[0])) * airfoil.chord_length
+        end_curvature_slope = abs(float(bezier_curvature_slope(control_points, 1.0)[0])) * airfoil.chord_length**2
+        curvature_errors.append(max(end_curvature, end_curvature_slope))
+
+    tangent_error = max(tangent_errors)
+    curvature_error = max(curvature_errors)
+    return (
+        GeometryCheck(
+            "line_junction_tangency", math.isfinite(tangent_error) and tangent_error <= TANGENT_TOLERANCE,
+            tangent_error if math.isfinite(tangent_error) else None, TANGENT_TOLERANCE,
+            "Maximum tangent mismatch where a side's Bezier meets its straight TE line.",
+        ),
+        GeometryCheck(
+            "line_junction_curvature", math.isfinite(curvature_error) and curvature_error <= CURVATURE_TOLERANCE,
+            curvature_error if math.isfinite(curvature_error) else None, CURVATURE_TOLERANCE,
+            "Maximum of |curvature| x chord and |curvature slope| x chord squared where the Bezier meets "
+            "its straight TE line, which has neither.",
+        ),
+    )
 
 
 def validate_section(section: BladeSection, blade_count: int) -> SectionGeometry:
@@ -190,6 +222,7 @@ def validate_section(section: BladeSection, blade_count: int) -> SectionGeometry
         "Positive axial chord in meters and a unit-axial-chord profile.",
     ))
     checks.extend(_join_checks(section))
+    checks.extend(_line_junction_checks(section.airfoil))
     pitch_valid = (
         isinstance(blade_count, int) and not isinstance(blade_count, bool) and blade_count > 0
         and math.isfinite(section.flow.radius) and section.flow.radius > 0

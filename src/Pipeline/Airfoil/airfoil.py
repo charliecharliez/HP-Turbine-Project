@@ -7,10 +7,10 @@ from functools import cached_property
 
 import numpy as np
 from matplotlib.path import Path
-from scipy.optimize import brentq, minimize, minimize_scalar, root
+from scipy.optimize import brentq, minimize, minimize_scalar
 from scipy.spatial import KDTree
 
-from Pipeline.Airfoil.bezier import bezier_derivative, bezier_points
+from Pipeline.Airfoil.bezier import bezier_curve, bezier_points
 from Pipeline.Airfoil.camberline import Camberline
 from Pipeline.Empirical.StaggerKO import beta_1_range, beta_2_range, get_stagger
 from Pipeline.Losses.losses_solver import AirfoilParams, RowKind, to_kacker_okapuu_angles, zweifel_pitch_chord
@@ -25,6 +25,7 @@ _SUCTION_SIDE = 1.0  # sign along the camber suction normals
 _PRESSURE_SIDE = -1.0
 _OUTLINE_POINTS_PER_SIDE = 2000  # resolution of the outline for the inscribed-circle search
 _SEARCH_GRID_SIZE = 60  # grid points per axis seeding the inscribed-circle search
+_LENGTH_SAMPLES = 200  # Bezier samples measuring the curved length of a side
 
 
 # Lengths in the units of the camberline's axial chord; angles in deg, + away from the camberline.
@@ -39,12 +40,13 @@ class OffsetPoint:
 
 @dataclass(frozen=True)
 class AirfoilSide:
-    """Control points of one side: alpha point, interior points and epsilon point."""
+    """Control points of one side: alpha point, interior points, epsilon point and the start of its straight TE line."""
 
     alpha: float  # deg, camber LE tangent to the line from the LE point to the alpha point
-    epsilon: float  # deg, camber TE tangent to the line from the TE apex to the epsilon point
+    epsilon: float  # deg, camber TE tangent to the straight TE line
     alpha_chord_ratio: float
-    epsilon_chord_ratio: float
+    epsilon_chord_ratio: float  # where the Bezier first meets the straight TE line
+    line_start_chord_ratio: float  # where the Bezier ends and the straight TE line carries on to the TE circle
     interior_points: tuple[OffsetPoint, ...] = ()  # between the alpha and epsilon points
 
     def __post_init__(self) -> None:
@@ -56,51 +58,49 @@ class AirfoilSide:
         chord_ratios = self.chord_ratios
         if not (0 < chord_ratios[0] and chord_ratios[-1] < 1 and np.all(np.diff(chord_ratios) > 0)):
             raise ValueError(
-                f"Chord ratios must increase strictly from the alpha point to the epsilon point "
+                f"Chord ratios must increase strictly from the alpha point to the line start "
                 f"within (0, 1), got {[round(ratio, 4) for ratio in chord_ratios]}"
             )
 
     @property
     def chord_ratios(self) -> list[float]:
-        """Chord ratios of the alpha, interior and epsilon points, in order."""
+        """Chord ratios of the alpha, interior, epsilon and line-start points, in order."""
         interior_ratios = [point.chord_ratio for point in self.interior_points]
-        return [self.alpha_chord_ratio, *interior_ratios, self.epsilon_chord_ratio]
+        return [self.alpha_chord_ratio, *interior_ratios, self.epsilon_chord_ratio, self.line_start_chord_ratio]
 
 
 @dataclass(frozen=True)
 class TrailingEdgeCircle:
-    """Circle tangent to both sides that rounds off the sharp TE apex, passing through the camber TE."""
+    """Circle one radius upstream of the camber TE along the exit metal angle, so it passes through the camber TE."""
 
     center: np.ndarray
     radius: float
-    suction_parameter: float  # Bezier parameter of the suction-side tangent point
-    pressure_parameter: float  # Bezier parameter of the pressure-side tangent point
 
 
-# Each side is a Bezier curve from the camber LE to a TE apex common to both sides, which lies beyond
-# the camber TE along the exit metal angle. Every control point in between lies on a camber normal,
-# offset by its d to that side. A circle tangent to both sides and through the camber TE rounds off
-# the apex; each side ends at its tangent point.
+# Each side is a Bezier curve from the camber LE to a junction, then a straight line to its tangent point on
+# the trailing-edge circle, leaving the camber TE tangent at epsilon. The Bezier's last four control points
+# (epsilon point, two evenly spaced line points, junction) lie on that line, so its curvature and the slope
+# of its curvature both fall to zero at the junction. Every other control point lies on a camber normal,
+# offset by its d to that side.
 @dataclass(frozen=True)
 class Airfoil:
-    """Suction and pressure sides as Bezier curves offset orthogonally from a camberline."""
+    """Suction and pressure sides as Bezier curves offset from a camberline, each ending in a straight TE line."""
 
     camberline: Camberline
     le_radius: float  # d of both sides' control points beside the camber LE
     te_diam: float  # diameter of the trailing-edge circle
     suction: AirfoilSide
     pressure: AirfoilSide
-    te_extension: float = field(init=False)  # TE apex distance beyond the camber TE
-    te_circle: TrailingEdgeCircle = field(init=False)
+    suction_control_points: np.ndarray = field(init=False, compare=False, repr=False)
+    pressure_control_points: np.ndarray = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         for name in ("le_radius", "te_diam"):
             length = getattr(self, name)
             if length < 0:
                 raise ValueError(f"{name} must not be negative, got {length}")
-        te_extension, te_circle = self._solve_trailing_edge()
-        object.__setattr__(self, "te_extension", te_extension)
-        object.__setattr__(self, "te_circle", te_circle)
+        object.__setattr__(self, "suction_control_points", self._control_points(self.suction, _SUCTION_SIDE))
+        object.__setattr__(self, "pressure_control_points", self._control_points(self.pressure, _PRESSURE_SIDE))
 
     @cached_property
     def chord_length(self) -> float:
@@ -142,65 +142,65 @@ class Airfoil:
                            options={"xatol": 1e-9, "fatol": 1e-12})
         return refined.x, inscribed_radius(refined.x)
 
-    # ============================================================ control points
+    # ============================================================= trailing edge
     @cached_property
-    def suction_control_points(self) -> np.ndarray:
-        return self._control_points(self.suction, _SUCTION_SIDE, self.te_extension)
-
-    @cached_property
-    def pressure_control_points(self) -> np.ndarray:
-        return self._control_points(self.pressure, _PRESSURE_SIDE, self.te_extension)
-
-    @property
-    def te_apex(self) -> np.ndarray:
-        return self._te_apex(self.te_extension)
-
-    def _te_apex(self, te_extension: float) -> np.ndarray:
+    def te_circle(self) -> TrailingEdgeCircle:
+        radius = self.te_diam / 2
         te_tangent = self.camberline.unit_tangents(1.0)[0]
-        return self.camberline.trailing_edge + te_extension * te_tangent
+        return TrailingEdgeCircle(self.camberline.trailing_edge - radius * te_tangent, radius)
 
-    def _control_points(self, side: AirfoilSide, side_sign: float,
-                        te_extension: float) -> np.ndarray:
+    @cached_property
+    def suction_te_point(self) -> np.ndarray:
+        """Where the suction side's straight TE line touches the trailing-edge circle."""
+        tangent_point, _ = _epsilon_line(self.camberline, self.te_circle, self.suction.epsilon, _SUCTION_SIDE)
+        return tangent_point
+
+    @cached_property
+    def pressure_te_point(self) -> np.ndarray:
+        """Where the pressure side's straight TE line touches the trailing-edge circle."""
+        tangent_point, _ = _epsilon_line(self.camberline, self.te_circle, self.pressure.epsilon, _PRESSURE_SIDE)
+        return tangent_point
+
+    # ============================================================ control points
+    def _control_points(self, side: AirfoilSide, side_sign: float) -> np.ndarray:
         camberline = self.camberline
-        chord_ratios = np.array([0.0, *side.chord_ratios, 1.0])
+        chord_ratios = np.array([0.0, *side.chord_ratios])
         feet = camberline.points_at_chordratios(chord_ratios)  # camber points under each control point
         normals = side_sign * camberline.suction_normals(chord_ratios)
-        le_tangent, te_tangent = camberline.unit_tangents(np.array([0.0, 1.0]))
+        le_tangent = camberline.unit_tangents(0.0)[0]
+        te_point, upstream = _epsilon_line(camberline, self.te_circle, side.epsilon, side_sign)
 
         le_point = feet[0] + self.le_radius * normals[0]
-        te_apex = self._te_apex(te_extension)
         alpha_line = _rotate_toward(le_tangent, normals[0], side.alpha)
-        epsilon_line = _rotate_toward(-te_tangent, normals[-1], side.epsilon)
         alpha_point = _meet_camber_normal(le_point, alpha_line, feet[1], normals[1])
-        epsilon_point = _meet_camber_normal(te_apex, epsilon_line, feet[-2], normals[-2])
         interior_points = [foot + point.offset * normal for point, foot, normal
                            in zip(side.interior_points, feet[2:-2], normals[2:-2])]
-        return np.vstack((feet[0], le_point, alpha_point, *interior_points, epsilon_point,
-                          te_apex))
+        epsilon_point = _meet_camber_normal(te_point, upstream, feet[-2], normals[-2])
+        junction = _meet_camber_normal(te_point, upstream, feet[-1], normals[-1])
+        line_points = epsilon_point + np.outer([1 / 3, 2 / 3], junction - epsilon_point)
+        return np.vstack((feet[0], le_point, alpha_point, *interior_points, epsilon_point, *line_points,
+                          junction))
 
     # ================================================================== surfaces
     def suction_side(self, n_points: int = 100) -> np.ndarray:
-        """Suction side from the camber LE to its tangent point on the trailing-edge circle."""
-        parameters = np.linspace(0.0, self.te_circle.suction_parameter, n_points)
-        return bezier_points(self.suction_control_points, parameters)
+        """Suction side from the camber LE along its Bezier and straight TE line to the trailing-edge circle."""
+        return _side_points(self.suction_control_points, self.suction_te_point, n_points)
 
     def pressure_side(self, n_points: int = 100) -> np.ndarray:
-        """Pressure side from the camber LE to its tangent point on the trailing-edge circle."""
-        parameters = np.linspace(0.0, self.te_circle.pressure_parameter, n_points)
-        return bezier_points(self.pressure_control_points, parameters)
+        """Pressure side from the camber LE along its Bezier and straight TE line to the trailing-edge circle."""
+        return _side_points(self.pressure_control_points, self.pressure_te_point, n_points)
 
     def trailing_edge_arc(self, n_points: int = 30) -> np.ndarray:
-        """Arc of the trailing-edge circle from the suction to the pressure tangent point, round the apex side."""
+        """Arc of the trailing-edge circle from the suction to the pressure tangent point, through the camber TE."""
         circle = self.te_circle
-        suction_end = self.suction_side(2)[-1]
-        pressure_end = self.pressure_side(2)[-1]
-        start_angle = _polar_angle(suction_end - circle.center)
-        end_angle = _polar_angle(pressure_end - circle.center)
-        apex_angle = _polar_angle(self.te_apex - circle.center)
+        start_angle = _polar_angle(self.suction_te_point - circle.center)
+        end_angle = _polar_angle(self.pressure_te_point - circle.center)
+        camber_te_angle = _polar_angle(self.camberline.trailing_edge - circle.center)
 
         counterclockwise_sweep = (end_angle - start_angle) % (2 * math.pi)
-        apex_on_counterclockwise_arc = (apex_angle - start_angle) % (2 * math.pi) < counterclockwise_sweep
-        sweep = counterclockwise_sweep if apex_on_counterclockwise_arc else counterclockwise_sweep - 2 * math.pi
+        camber_te_angle_from_start = (camber_te_angle - start_angle) % (2 * math.pi)
+        camber_te_on_counterclockwise_arc = camber_te_angle_from_start < counterclockwise_sweep
+        sweep = counterclockwise_sweep if camber_te_on_counterclockwise_arc else counterclockwise_sweep - 2 * math.pi
         angles = start_angle + np.linspace(0.0, sweep, n_points)
         return circle.center + circle.radius * np.column_stack((np.cos(angles), np.sin(angles)))
 
@@ -215,74 +215,15 @@ class Airfoil:
         pressure_side_reversed = self.pressure_side(n_points_per_side)[::-1]
         return np.vstack((suction_side, trailing_edge_arc, pressure_side_reversed))
 
-    # ============================================================= trailing edge
-    def _solve_trailing_edge(self) -> tuple[float, TrailingEdgeCircle]:
-        """TE apex distance and the circle tangent to both sides there that passes through the camber TE."""
-        radius = self.te_diam / 2
-        camber_te = self.camberline.trailing_edge
-        if radius == 0:
-            return 0.0, TrailingEdgeCircle(camber_te, 0.0, 1.0, 1.0)
 
-        suction_at_zero, suction_rate = self._control_points_linear_in_extension(self.suction,
-                                                                                 _SUCTION_SIDE)
-        pressure_at_zero, pressure_rate = self._control_points_linear_in_extension(self.pressure,
-                                                                                   _PRESSURE_SIDE)
-        te_tangent = self.camberline.unit_tangents(1.0)[0]
-        toward_suction = self.camberline.suction_normals(1.0)[0]
-
-        def circle_center(lateral_parameter: float) -> np.ndarray:
-            to_camber_te = _downstream_direction(te_tangent, toward_suction, lateral_parameter)
-            return camber_te - radius * to_camber_te
-
-        def residuals(unknowns: np.ndarray) -> np.ndarray:
-            te_extension, suction_parameter, pressure_parameter, lateral_parameter = unknowns
-            suction_points = suction_at_zero + te_extension * suction_rate
-            pressure_points = pressure_at_zero + te_extension * pressure_rate
-            suction_center = _inward_offset(suction_points, suction_parameter, -toward_suction, radius)
-            pressure_center = _inward_offset(pressure_points, pressure_parameter, toward_suction, radius)
-            center = circle_center(lateral_parameter)
-            return np.concatenate((suction_center - center, pressure_center - center))
-
-        initial_guess = self._straight_wedge_estimate(radius, suction_at_zero, suction_rate,
-                                                      pressure_at_zero, pressure_rate)
-        solution = root(residuals, initial_guess)
-        te_extension, suction_parameter, pressure_parameter, lateral_parameter = solution.x
-        if not (solution.success and te_extension >= 0 and 0 < suction_parameter < 1
-                and 0 < pressure_parameter < 1):
-            raise ValueError("No trailing-edge circle of this diameter fits between the suction and "
-                             "pressure sides through the camber TE; reduce te_diam")
-        circle = TrailingEdgeCircle(circle_center(lateral_parameter), radius, float(suction_parameter),
-                                    float(pressure_parameter))
-        return float(te_extension), circle
-
-    def _control_points_linear_in_extension(self, side: AirfoilSide,
-                                            side_sign: float) -> tuple[np.ndarray, np.ndarray]:
-        """Control points at zero TE extension and their rate of change with it; both are exact."""
-        unit_extension = self.camberline.axial_chord
-        at_zero = self._control_points(side, side_sign, 0.0)
-        at_unit = self._control_points(side, side_sign, unit_extension)
-        return at_zero, (at_unit - at_zero) / unit_extension
-
-    def _straight_wedge_estimate(self, radius: float, suction_at_zero: np.ndarray,
-                                 suction_rate: np.ndarray, pressure_at_zero: np.ndarray,
-                                 pressure_rate: np.ndarray) -> np.ndarray:
-        """TE extension, tangent-point parameters and lateral parameter if both sides were their straight epsilon lines."""
-        half_wedge = math.radians(self.suction.epsilon + self.pressure.epsilon) / 2
-        bisector_skew = math.radians(self.suction.epsilon - self.pressure.epsilon) / 2
-        if not abs(math.sin(bisector_skew)) < math.sin(half_wedge):
-            raise ValueError("Both epsilon_ss and epsilon_ps must be positive to fit a trailing-edge "
-                             "circle through the camber TE")
-
-        apex_to_center = radius / math.sin(half_wedge)
-        skew_ratio = math.sin(bisector_skew) / math.sin(half_wedge)
-        te_extension = apex_to_center * math.cos(bisector_skew) - radius * math.sqrt(1 - skew_ratio**2)
-        apex_to_tangent_point = radius / math.tan(half_wedge)
-        suction_points = suction_at_zero + te_extension * suction_rate
-        pressure_points = pressure_at_zero + te_extension * pressure_rate
-        return np.array([te_extension,
-                         _parameter_before_end(suction_points, apex_to_tangent_point),
-                         _parameter_before_end(pressure_points, apex_to_tangent_point),
-                         math.atanh(-skew_ratio)])
+def _epsilon_line(camberline: Camberline, te_circle: TrailingEdgeCircle, epsilon: float,
+                  side_sign: float) -> tuple[np.ndarray, np.ndarray]:
+    """Tangent point on the trailing-edge circle and upstream unit direction of one side's straight TE line."""
+    te_tangent = camberline.unit_tangents(1.0)[0]
+    te_normal = side_sign * camberline.suction_normals(1.0)[0]
+    upstream = _rotate_toward(-te_tangent, te_normal, epsilon)
+    toward_tangent_point = _rotate_toward(te_normal, te_tangent, epsilon)
+    return te_circle.center + te_circle.radius * toward_tangent_point, upstream
 
 
 def _rotate_toward(direction: np.ndarray, normal: np.ndarray, angle: float) -> np.ndarray:
@@ -296,32 +237,34 @@ def _meet_camber_normal(origin: np.ndarray, direction: np.ndarray, foot: np.ndar
     line_and_normal = np.column_stack((direction, -normal))
     distance_along_line, _ = np.linalg.solve(line_and_normal, foot - origin)
     if distance_along_line <= 0:
-        raise ValueError("An alpha or epsilon line points away from the camber normal at its "
-                         "chord ratio; reduce the angle or move the point")
+        raise ValueError("An alpha line or straight TE line misses the camber normal at its chord ratio; "
+                         "reduce the angle, move the point or reduce te_diam")
     return origin + distance_along_line * direction
 
 
-def _inward_offset(control_points: np.ndarray, parameter: float, inward: np.ndarray,
-                   distance: float) -> np.ndarray:
-    """Point at distance along the curve normal that faces the inward direction."""
-    point = bezier_points(control_points, parameter)[0]
-    tangent = bezier_derivative(control_points, parameter)[0]
-    normal = np.array([-tangent[1], tangent[0]]) / np.linalg.norm(tangent)
-    return point + distance * math.copysign(1.0, normal @ inward) * normal
+def _side_points(control_points: np.ndarray, line_end: np.ndarray, n_points: int) -> np.ndarray:
+    """n_points along a Bezier and then the straight line from its end to line_end, shared by length."""
+    junction = control_points[-1]
+    curve_length = _polyline_length(bezier_curve(control_points, _LENGTH_SAMPLES))
+    line_length = float(np.linalg.norm(line_end - junction))
+    curve_share = curve_length / (curve_length + line_length)
+
+    fractions = np.linspace(0.0, 1.0, n_points)
+    on_curve = fractions <= curve_share
+    curve_points = bezier_points(control_points, fractions[on_curve] / curve_share)
+    line_fractions = (fractions[~on_curve] - curve_share) / (1.0 - curve_share)
+    line_points = junction + line_fractions[:, np.newaxis] * (line_end - junction)
+    return np.vstack((curve_points, line_points))
 
 
-def _parameter_before_end(control_points: np.ndarray, distance: float) -> float:
-    """Bezier parameter roughly the given distance before the curve's end, along its last leg."""
-    degree = len(control_points) - 1
-    last_leg = float(np.linalg.norm(control_points[-1] - control_points[-2]))
-    return float(np.clip(1.0 - distance / (degree * last_leg), 0.5, 0.999))
+def _polyline_length(points: np.ndarray) -> float:
+    return float(np.linalg.norm(np.diff(points, axis=0), axis=1).sum())
 
 
-def _downstream_direction(tangent: np.ndarray, normal: np.ndarray,
-                          lateral_parameter: float) -> np.ndarray:
-    """Unit vector whose tangent component stays positive; tanh(lateral_parameter) is its normal component."""
-    normal_component = math.tanh(lateral_parameter)
-    return math.sqrt(1 - normal_component**2) * tangent + normal_component * normal
+def _distance_to_segment(point: np.ndarray, start: np.ndarray, end: np.ndarray) -> float:
+    segment = end - start
+    fraction = float(np.clip((point - start) @ segment / (segment @ segment), 0.0, 1.0))
+    return float(np.linalg.norm(point - start - fraction * segment))
 
 
 def _polar_angle(vector: np.ndarray) -> float:  # rad
@@ -346,10 +289,10 @@ class ProfileShape:
 
     le_radius: float = 0.1
     te_diam: float = 0.03
-    suction: AirfoilSide = AirfoilSide(alpha=25.0, epsilon=8.0, alpha_chord_ratio=0.10, epsilon_chord_ratio=0.80,
-                                       interior_points=(OffsetPoint(0.35, 0.35),))
-    pressure: AirfoilSide = AirfoilSide(alpha=5.0, epsilon=2.0, alpha_chord_ratio=0.10, epsilon_chord_ratio=0.80,
-                                        interior_points=(OffsetPoint(0.50, -0.08),))
+    suction: AirfoilSide = AirfoilSide(alpha=35.0, epsilon=3.0, alpha_chord_ratio=0.10, epsilon_chord_ratio=0.30,
+                                       line_start_chord_ratio=0.70)
+    pressure: AirfoilSide = AirfoilSide(alpha=5, epsilon=8.0, alpha_chord_ratio=0.10, epsilon_chord_ratio=0.30,
+                                        line_start_chord_ratio=0.90)
 
 
 @dataclass(frozen=True)
@@ -537,18 +480,22 @@ def measure_throat(airfoil: Airfoil, pitch: float) -> float:
     """Shortest distance from the trailing-edge circle to the suction side of the neighbouring blade one pitch away."""
     camberline = airfoil.camberline
     turning_direction = math.copysign(1.0, camberline.exit_metal_angle - camberline.inlet_metal_angle)
-    neighbour_suction_points = airfoil.suction_control_points + np.array([0.0, turning_direction * pitch])
+    neighbour_shift = np.array([0.0, turning_direction * pitch])
+    neighbour_suction_points = airfoil.suction_control_points + neighbour_shift
+    neighbour_junction = neighbour_suction_points[-1]
+    neighbour_te_point = airfoil.suction_te_point + neighbour_shift
     circle = airfoil.te_circle
 
-    def gap(parameters: np.ndarray | float) -> np.ndarray:
+    def curve_gap(parameters: np.ndarray | float) -> np.ndarray:
         points = bezier_points(neighbour_suction_points, parameters)
         return np.linalg.norm(points - circle.center, axis=1) - circle.radius
 
-    parameters = np.linspace(0.0, circle.suction_parameter, THROAT_SAMPLES)
-    nearest = int(np.argmin(gap(parameters)))
+    parameters = np.linspace(0.0, 1.0, THROAT_SAMPLES)
+    nearest = int(np.argmin(curve_gap(parameters)))
     bracket = (parameters[max(nearest - 1, 0)], parameters[min(nearest + 1, THROAT_SAMPLES - 1)])
-    refined = minimize_scalar(lambda parameter: float(gap(parameter)[0]), bounds=bracket, method="bounded")
-    return float(refined.fun)
+    refined = minimize_scalar(lambda parameter: float(curve_gap(parameter)[0]), bounds=bracket, method="bounded")
+    line_gap = _distance_to_segment(circle.center, neighbour_junction, neighbour_te_point) - circle.radius
+    return min(float(refined.fun), line_gap)
 
 
 # ======================================================= spanwise flow -> blade rows
