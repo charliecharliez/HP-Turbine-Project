@@ -155,8 +155,29 @@ def boundary_panel() -> html.Div:
         ),
         html.P(
             f"Limits: mean blade speed {bc.max_mean_blade_speed:g} m/s; "
-            f"rotor AN² {bc.max_AN2:.2g} m² rpm². "
-            "Cooling and metal-temperature feasibility are not assessed."
+            f"rotor AN² {bc.max_AN2:.2g} m² rpm²; metal {bc.max_metal_temperature:g} K. "
+            f"Coolant: compressor delivery at {bc.T_0_coolant:g} K, {bc.P_0_coolant:g} bar."
+        ),
+    ], className="notice")
+
+
+def cooling_panel() -> html.Div:
+    return html.Div([
+        dcc.Checklist(
+            id="design-cooling",
+            options=[
+                {"label": f" Cool every row: coolant sized to hold the metal at "
+                          f"{boundary_conditions.max_metal_temperature:g} K (m* method with film cooling)",
+                 "value": "cooled"},
+                {"label": " Compare with the same design solved uncooled (one extra solve, about 1–2 minutes)",
+                 "value": "compare"},
+            ],
+            value=["cooled", "compare"],
+        ),
+        html.P(
+            "Cooled runs include each row's heat pickup, Hartsel mixing loss and rotor pumping work, and check that "
+            "the coolant supply pressure reaches each row's inlet total pressure. Uncooled runs report cooling and "
+            "metal temperature as not checked. Optimization uses the same cooling choice."
         ),
     ], className="notice")
 
@@ -224,6 +245,7 @@ def make_layout(editor: Any) -> html.Div:
                 ], className="field-grid"),
                 stage_fields(1),
                 stage_fields(2),
+                cooling_panel(),
                 cfd_panel(),
                 html.Div([
                     html.Button("Run design", id="run-design", n_clicks=0, className="primary"),
@@ -231,7 +253,7 @@ def make_layout(editor: Any) -> html.Div:
                 ], className="actions"),
                 html.H3("Optimization"),
                 html.P(
-                    "Uses the current stage count and stage 1 vortex law. For one stage, the optimizer "
+                    "Uses the current stage count, stage 1 vortex law and cooling choice. For one stage, the optimizer "
                     "varies each row's aspect ratio and Zweifel target. For two stages, row geometry "
                     "remains fixed at the stage 1 settings. "
                     "Even a small search can take substantial time."
@@ -518,6 +540,80 @@ def cfd_results(run_id: str, directory: Path) -> list[Any]:
     return content
 
 
+COOLANT_ROW_COLUMNS = (
+    ("Coolant (kg/s)", "coolant_mass_flow_kg_s"),
+    ("% of 30 kg/s", "main_flow_percentage"),
+    ("Limiting gas temperature (K)", "limiting_gas_temperature_k"),
+    ("Coolant temperature, row frame (K)", "coolant_temperature_k"),
+    ("Peak m*", "peak_mass_ratio"),
+    ("h_g (W/m² K)", "heat_transfer_coefficient_w_m2_k"),
+    ("Stanton number", "stanton_number"),
+    ("Wetted area (m²)", "wetted_area_m2"),
+    ("Supply P_c/P_0", "supply_pressure_ratio"),
+    ("Mixing loss Y", "mixing_pressure_loss_coefficient"),
+    ("Jet speed (m/s)", "ejection_speed_m_s"),
+)
+
+
+def coolant_rows_table(rows: list[dict[str, Any]]) -> Any:
+    body = [[label, *[row[key] for row in rows]] for label, key in COOLANT_ROW_COLUMNS]
+    body.append(["Historical % (ME533, context only)",
+                 *[f"{row['historical_percentage_range'][0]:g}–{row['historical_percentage_range'][1]:g}"
+                   for row in rows]])
+    body.append(["m* above historical 2.8", *[row["exceeds_historical_mass_ratio"] for row in rows]])
+    return table(["Quantity", *[f"Stage {row['stage_index']} {row['row_kind']}" for row in rows]], body)
+
+
+def stage_cooling_view(cooling: dict[str, Any] | None) -> list[Any]:
+    if not cooling:
+        return [html.H4("Cooling"), html.P("Uncooled stage: cooling and metal temperature not checked.")]
+    return [
+        html.H4("Cooling"),
+        coolant_rows_table(cooling["rows"]),
+        table(["Quantity", "Value"], [
+            ["Vane coolant heat pickup (J/kg)", cooling["vane_heat_pickup_j_kg"]],
+            ["Rotor coolant heat pickup (J/kg)", cooling["rotor_heat_pickup_j_kg"]],
+            ["Rotor jet relative swirl (m/s)", cooling["rotor_ejection_relative_swirl_m_s"]],
+            ["Rotor coolant pumping work (J/kg)", cooling["rotor_coolant_pumping_work_j_kg"]],
+        ]),
+    ]
+
+
+def cooling_penalty_view(result: dict[str, Any]) -> list[Any]:
+    penalty = result.get("cooling_penalty")
+    if not penalty:
+        return []
+    uncooled = penalty["uncooled"]
+    cooled = penalty["cooled"]
+    rows = [
+        [label, uncooled[key], cooled[key], cooled[key] - uncooled[key]]
+        for label, key in (
+            ("Specific work (J/kg main flow)", "specific_work_j_kg"),
+            ("Power (W)", "power_w"),
+            ("Total-to-total efficiency", "total_to_total_efficiency"),
+            ("Total-to-static efficiency", "total_to_static_efficiency"),
+        )
+    ]
+    return [
+        html.H3("Cooling penalty"),
+        html.P(penalty["basis"]),
+        table(["Result", "Uncooled", "Cooled", "Change"], rows),
+        table(["Quantity", "Value"], [
+            ["Total coolant (kg/s)", penalty["coolant_mass_flow_kg_s"]],
+            ["Total coolant (% of 30 kg/s)", penalty["coolant_main_flow_percentage"]],
+            ["Compressor delivery, main flow plus coolant (kg/s)", penalty["compressor_delivery_mass_flow_kg_s"]],
+            ["Uncooled comparison converged", uncooled["converged"]],
+        ]),
+    ]
+
+
+def total_coolant_percentage(report: dict[str, Any]) -> float | None:
+    coolings = [stage.get("cooling") for stage in report.get("stages", [])]
+    if not coolings or not all(coolings):
+        return None
+    return math.fsum(row["main_flow_percentage"] for cooling in coolings for row in cooling["rows"])
+
+
 def design_results(run_id: str, directory: Path, candidate_report_id: str | None = None) -> list[Any]:
     report_path = directory / "turbine_report.json"
     record_path = directory / "turbine_run_record.json"
@@ -543,6 +639,7 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
             [item["scope"], item["name"], item["value"], item["limit"], item["satisfied"]]
             for item in report["constraints"]
         ]),
+        *cooling_penalty_view(record.get("result") or {}),
     ]
     if not record_path.exists():
         content.insert(1, html.P(
@@ -615,6 +712,7 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
                  stage["rotor_loss"]["pressure_loss_components"].get(name)]
                 for name in sorted(loss_names)
             ]),
+            *stage_cooling_view(stage.get("cooling")),
             html.H4("Annotated velocity triangles"),
             html.P("Angles from meridional, + in the direction of U"),
             *velocity_triangle_figures(stage),
@@ -892,6 +990,8 @@ def render_run(run_id: str | None) -> Any:
             content.append(html.P(status["error"], className="error"))
         if status.get("cfd_message"):
             content.append(html.P(status["cfd_message"], className="error"))
+        if status.get("cooling_message"):
+            content.append(html.P(status["cooling_message"], className="error"))
         if status["status"] in ("queued", "running") and status.get("phase") == "cfd":
             content.append(progress_view(status.get("progress")))
             content.append(html.P("The design is solved; midspan CFD is running in a background process."))
@@ -929,6 +1029,7 @@ def compare_runs(first: str | None, second: str | None) -> Any:
                 ("Specific work (J/kg)", "specific_work_j_kg"),
             )
         ])
+        rows.append(["Total coolant (% of 30 kg/s)", *[total_coolant_percentage(report) for report in reports]])
         return table(["Result", first[:8], second[:8]], rows)
     except (OSError, ValueError, KeyError, TypeError) as error:
         return html.P(f"Cannot compare these runs: {error}", className="error")
@@ -1003,7 +1104,7 @@ def create_app() -> Dash:
         State("optimization-mode", "value"), State("generations", "value"),
         State("optimization-all-cores", "value"),
         State("run-cfd", "value"), State("cfd-iterations", "value"), State("cfd-workers", "value"),
-        State("cfd-model", "value"),
+        State("cfd-model", "value"), State("design-cooling", "value"),
         *[State(f"optimizer-{key}-{end}", "value")
           for key, _ in OPTIMIZER_BOUND_FIELDS for end in ("minimum", "maximum")],
         *[State(f"sweep-{key}", "value") for key, _, _ in SWEEP_FIELDS], *field_states,
@@ -1012,7 +1113,7 @@ def create_app() -> Dash:
         tick: int, design_clicks: int, sweep_clicks: int, optimization_clicks: int,
         selected: str | None, count: int, speed: float, first_share: float,
         mode: str, generations: int, all_cores_choice: list[str] | None, cfd_choice: list[str] | None, cfd_iterations: Any, cfd_workers: Any,
-        cfd_model: str, *values: Any,
+        cfd_model: str, cooling_choice: list[str] | None, *values: Any,
     ) -> tuple[Any, Any, Any, Any, Any]:
         message: Any = no_update
         if ctx.triggered_id in ("run-design", "run-sweep", "run-optimization"):
@@ -1026,6 +1127,7 @@ def create_app() -> Dash:
             for index in (1, 2):
                 offset = (index - 1) * len(keys)
                 design[f"stage_{index}"] = dict(zip(keys, stage_values[offset:offset + len(keys)]))
+                design[f"stage_{index}"]["cooled"] = "cooled" in (cooling_choice or [])
             try:
                 design_configuration(design)
                 kind = {"run-design": "design", "run-sweep": "sweep",
@@ -1047,6 +1149,7 @@ def create_app() -> Dash:
                     request["bounds"] = bounds
                 if kind == "design":
                     request["cfd"] = cfd_request("cfd" in (cfd_choice or []), cfd_iterations, cfd_workers, cfd_model)
+                    request["compare_uncooled"] = {"cooled", "compare"} <= set(cooling_choice or [])
                 selected = start_job(request)
                 cfd_note = " with midspan CFD" if request.get("cfd") else ""
                 message = html.Span(f"Started {kind} run {selected[:8]}{cfd_note}.", className="success")

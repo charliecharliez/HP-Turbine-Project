@@ -9,6 +9,17 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 ## [Unreleased]
 
 ### Added
+- Row cooling for the single-stage design (roadmap C02–C06), in `Pipeline/Cooling/cooling_demand.py`:
+  - **Demand:** the m* method with film cooling sizes each row's coolant for a 1250 K bulk metal temperature. The vane uses OTDF 0.4 over the middle two-thirds of the span; the rotor uses its rotor-relative temperature plus RTDF 0.2. Gas-side heat transfer is a flat plate on the Bezier wetted area.
+  - **Meanline:** vane coolant mixes at vane exit and rotor coolant at rotor exit, with blade heat pickup drawn from the mainstream and rotor pre-swirl and pumping work included.
+  - **Mixing loss:** Hartsel loss per ejection site at the row exit Mach, added as the `coolant_mixing` row-loss component.
+- Cooling penalty (`Helpers/cooling_penalty.py`): each cooled design is solved again uncooled and compared on work per kg of main flow, power, η_tt and η_ts, with a per-row coolant table. The runner prints it and writes it to the run record.
+- Coolant supply-pressure feasibility check for each cooled row, and a `cooling` block for each stage in the turbine report JSON.
+- Optimizer screening sizes coolant from an estimated wetted area, and candidate records include coolant percentage of 30 kg/s.
+- Browser UI cooling options:
+  - A box to cool every row and to compare with the uncooled design.
+  - A cooling table for each stage, a cooling-penalty section, and total coolant in run comparisons.
+  - The project-conditions panel shows the metal and coolant conditions.
 - Editable optimizer search ranges and independent stator and rotor aspect-ratio and Zweifel searches for single-stage designs.
 - Midspan 2D blade-to-blade CFD with ADS CFD Code Leo as the final pipeline step (`main.py --cfd`, `run_cfd.py`): vane and rotor-relative cascades built from the solved design, coarse and fine Code Wand meshes, mesh/Mach-field/isentropic-Mach/y+/convergence plots, and `cfd_report.json` comparing CFD with meanline and Kacker-Okapuu predictions.
 - Browser UI option to finish a design run with the midspan CFD, with its status, comparison table and plots in the results.
@@ -35,6 +46,7 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 - Support for custom vortex law selection in batch mode.
 
 ### Changed
+- The runner's selected design and the optimizer's base stage are cooled by default; a stage configuration can set `"cooled": false`. Cooled efficiencies charge each coolant stream its own ideal expansion from the 750 K, 21 bar supply. Feasibility messages say "not checked" only for uncooled designs.
 - Airfoil trailing edge: each side's Bezier now ends at a junction (`line_start_chord_ratio`), then a straight line at ε from the camber TE tangent runs to the trailing-edge circle. The ε point, two evenly spaced points and the junction lie on that line, so the curvature and its slope along the surface are both continuous and zero where the line starts. The circle sits one radius upstream of the camber TE, which replaces the TE-apex root solve. Default profiles drop the interior points, and geometry validation adds `line_junction_tangency` and `line_junction_curvature`. The airfoil editor plots κ·c against x/c.
 - The constant-height 2D cascade model is replaced by the two-plane stream tube (`2d`), which runs the rotor at its design inlet Mach at the same cost; the quasi-3D model uses 5 span planes instead of 17.
 - The CFD step (`main.py --cfd`, `run_cfd.py`, UI) now solves every stage of a two-stage design, not only the first; `run_cfd.py --stages` can still limit it.
@@ -51,7 +63,7 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 ## Notes for Future Releases
 
 ### In Development
-- Cooling air requirement calculation: heat transfer correlation, metal temperature solver (currently placeholders).
+- Cooling sensitivity tables (OTDF, film effectiveness, metal-temperature margin) and leading-edge/turbulence augmentation of the gas-side heat-transfer coefficient.
 - Three-dimensional radial-equilibrium refinements: unsteady vortex dynamics, boundary-layer coupling.
 - Parametric optimization framework: design-space exploration, multi-objective balancing (efficiency vs. loading vs. speed).
 - Extended loss models: Reed-Afjeh transonic shock, Mach-number-dependent secondary loss, tip-vortex tracking.
@@ -61,7 +73,7 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 - Radial-equilibrium solver samples only hub, midspan, and tip; intermediate extrema are not detected.
 - Geometry model uses simplified Bezier parameterization; complex aerodynamic features (LE separation bubbles, supersonic detachment) are not captured.
 - Solver does not account for unsteady vane-rotor interactions, secondary flows at blade-annulus interfaces, or 3D shock-vortex coupling.
-- Cooling feasibility (metal temperature meeting 1250 K limit) is not yet solved; coolant mass is provisioned but cooling effectiveness is assumed.
+- Cooling uses a flat-plate gas-side heat-transfer coefficient, a uniform film effectiveness and airfoil-only wetted area (no endwalls, leakage or disc purge), so coolant demand is likely low; two-stage designs apply the stage-1 cooling assumptions to both stages.
 - No automatic blade-count selection; must be specified in design configuration.
 
 ---

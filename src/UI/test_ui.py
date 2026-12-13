@@ -45,6 +45,7 @@ def find_component(node: object, key: str, value: str) -> dict | None:
 def sample_design(stage_count: int = 1) -> dict:
     values = {key: value for key, _, value, _ in FIELDS}
     values["vortex_law"] = "free_vortex"
+    values["cooled"] = True
     return {
         "stage_count": stage_count,
         "shaft_speed_rpm": 12790,
@@ -95,7 +96,18 @@ class DesignInputTests(unittest.TestCase):
             payload["changedPropIds"] = ["run-design.n_clicks"]
             response = client.post("/_dash-update-component", json=payload)
             self.assertEqual(response.status_code, 200)
-            self.assertEqual(start.call_args.args[0]["kind"], "design")
+            design_request = start.call_args.args[0]
+            self.assertEqual(design_request["kind"], "design")
+            self.assertTrue(design_request["compare_uncooled"])
+            self.assertTrue(design_request["design"]["stage_1"]["cooled"])
+            start.reset_mock()
+            state_by_id["design-cooling"]["value"] = ["compare"]
+            response = client.post("/_dash-update-component", json=payload)
+            self.assertEqual(response.status_code, 200)
+            uncooled_request = start.call_args.args[0]
+            self.assertFalse(uncooled_request["compare_uncooled"])
+            self.assertFalse(uncooled_request["design"]["stage_1"]["cooled"])
+            state_by_id["design-cooling"]["value"] = ["cooled", "compare"]
             start.reset_mock()
             payload["changedPropIds"] = ["run-sweep.n_clicks"]
             response = client.post("/_dash-update-component", json=payload)
@@ -111,6 +123,49 @@ class DesignInputTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn("expansion_share", str(response.get_json()))
             start.assert_not_called()
+
+    def test_cooling_results_show_coolant_rows_and_penalty(self) -> None:
+        from UI.app import cooling_penalty_view, stage_cooling_view
+
+        row = {
+            "stage_index": 1, "row_kind": "stator", "coolant_mass_flow_kg_s": 1.37, "main_flow_percentage": 4.57,
+            "historical_percentage_range": [9.0, 12.0], "limiting_gas_temperature_k": 2290.0,
+            "coolant_temperature_k": 750.0, "peak_mass_ratio": 1.81, "exceeds_historical_mass_ratio": False,
+            "heat_transfer_coefficient_w_m2_k": 5975.0, "stanton_number": 0.003, "wetted_area_m2": 0.165,
+            "supply_pressure_ratio": 1.05, "mixing_pressure_loss_coefficient": 0.048, "ejection_speed_m_s": 900.0,
+        }
+        cooling = {"vane_heat_pickup_j_kg": 3.4e5, "rotor_heat_pickup_j_kg": 4.0e5,
+                   "rotor_ejection_relative_swirl_m_s": -170.0, "rotor_coolant_pumping_work_j_kg": -6.9e4,
+                   "rows": [row]}
+        performance = {"specific_work_j_kg": 5.0e5, "power_w": 1.5e7, "total_to_total_efficiency": 0.85,
+                       "total_to_static_efficiency": 0.79, "converged": True, "feasible": True}
+        penalty = {"basis": "per kg of main flow", "uncooled": performance,
+                   "cooled": {**performance, "total_to_total_efficiency": 0.83},
+                   "coolant_mass_flow_kg_s": 1.37, "coolant_main_flow_percentage": 4.57,
+                   "compressor_delivery_mass_flow_kg_s": 31.37, "rows": [row]}
+
+        stage_rendered = str(stage_cooling_view(cooling))
+        penalty_rendered = str(cooling_penalty_view({"cooling_penalty": penalty}))
+
+        self.assertIn("Stage 1 stator", stage_rendered)
+        self.assertIn("9–12", stage_rendered)
+        self.assertIn("not checked", str(stage_cooling_view(None)))
+        self.assertIn("Cooling penalty", penalty_rendered)
+        self.assertIn("-0.02", penalty_rendered)
+        self.assertEqual(cooling_penalty_view({"cooling_penalty": None}), [])
+
+    def test_uncooled_comparison_runs_only_for_cooled_solutions(self) -> None:
+        uncooled = SimpleNamespace(stages=(SimpleNamespace(design=SimpleNamespace(cooling=None)),))
+        cooled = SimpleNamespace(stages=(SimpleNamespace(design=SimpleNamespace(cooling=object())),))
+
+        self.assertEqual(jobs.uncooled_comparison(uncooled), (None, ""))
+        with patch("Helpers.cooling_penalty.cooling_penalty", return_value="penalty") as penalty:
+            self.assertEqual(jobs.uncooled_comparison(cooled), ("penalty", ""))
+        penalty.assert_called_once_with(cooled)
+        with patch("Helpers.cooling_penalty.cooling_penalty", side_effect=ValueError("no solution")):
+            result, message = jobs.uncooled_comparison(cooled)
+        self.assertIsNone(result)
+        self.assertIn("no solution", message)
 
     def test_aspect_ratio_starts_new_row_for_each_stage(self) -> None:
         layout = create_app().server.test_client().get("/_dash-layout").get_json()
@@ -237,7 +292,9 @@ class JobTests(unittest.TestCase):
             jobs.write_json(directory / "request.json", {"kind": "design", "design": sample_design()})
             jobs.write_json(directory / "status.json", {"id": run_id, "kind": "design", "status": "queued"})
 
-            def execute(directory: Path, values: dict, cfd: object, progress: ProgressCallback) -> dict:
+            def execute(directory: Path, values: dict, cfd: object, progress: ProgressCallback,
+                        compare_uncooled: bool) -> dict:
+                self.assertFalse(compare_uncooled)
                 progress("Solving design stages", 1, 2)
                 self.assertEqual(jobs.read_json(directory / "status.json")["progress"]["completed"], 1)
                 jobs.mark_phase(directory, "cfd")
@@ -530,6 +587,7 @@ class ResultTests(unittest.TestCase):
             self.assertIn("plot-card", regular_rendered)
             self.assertIn(f"/ui-artifact/{run_id}/stage_1_stator_geometry.png", regular_rendered)
             self.assertIn("Full stage results and loss breakdown", regular_rendered)
+            self.assertIn("Supply P_c/P_0", regular_rendered)
             client = create_app().server.test_client()
             response = client.get(f"/ui-candidate-geometry/{run_id}/efficiency-1-1/stage_1_stator_geometry.png")
             self.assertEqual(response.status_code, 200)
@@ -560,9 +618,10 @@ class ComputationProgressTests(unittest.TestCase):
         variables = np.array([(low + high) / 2 for low, high in space.scipy_bounds()])
         design = space.decode(variables)
         performance = SimpleNamespace(total_to_static=0.8, power_w=1000.0)
-        screened = SimpleNamespace(error="", performance=performance, feasible=True, constraints=())
+        screened = SimpleNamespace(error="", performance=performance, feasible=True, constraints=(),
+                                   coolant_percentage=7.0)
         solution = SimpleNamespace(design=design, converged=True, feasible=True,
-                                   performance=performance, constraints=())
+                                   performance=performance, constraints=(), stages=())
         search = SimpleNamespace(population=np.array([variables, variables]),
                                  population_energies=np.array([-0.8, -0.8]),
                                  nfev=2, nit=1, message="test")

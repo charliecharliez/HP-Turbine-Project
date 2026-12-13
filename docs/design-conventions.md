@@ -76,11 +76,31 @@ The optimizer supports one or two stages. Shaft speed and blade speed are shared
 
 For two stages, the optimizer encodes one expansion share and derives the other as its complement. `expansion_shares` allocate the overall isentropic enthalpy drop; reported `work_shares` are calculated from each stage's solved specific work and are not assumed to match the expansion shares. Per-stage flow coefficient `φ` and loading coefficient `ψ` are also derived from the solved meanline and reported, not independent optimizer variables or hard-capped criteria.
 
-Physical feasibility checks are separate from search bounds. The project hardware limits are mean blade speed ≤500 m/s and rotor-exit `A N²` ≤3.2×10⁷ m²·rpm² for each rotor. The model also checks nonnegative hub reaction and Kacker–Okapuu chart coverage. The first rotor is additionally screened against the AMBRA rig hub-to-tip range of 0.70–0.94; this is a rig-matching criterion, not a universal turbine hardware limit. Optional rotor-exit absolute Mach and swirl ceilings are disabled unless explicitly supplied; these outputs are otherwise reported without a pass/fail threshold. Cooling and metal-temperature feasibility are not assessed by the current model.
+Physical feasibility checks are separate from search bounds. The project hardware limits are mean blade speed ≤500 m/s and rotor-exit `A N²` ≤3.2×10⁷ m²·rpm² for each rotor. The model also checks nonnegative hub reaction and Kacker–Okapuu chart coverage. The first rotor is additionally screened against the AMBRA rig hub-to-tip range of 0.70–0.94; this is a rig-matching criterion, not a universal turbine hardware limit. Optional rotor-exit absolute Mach and swirl ceilings are disabled unless explicitly supplied; these outputs are otherwise reported without a pass/fail threshold. A cooled stage sizes each row's coolant to hold the bulk metal at exactly 1250 K, so metal temperature is met by construction; the added hard check is that each row's coolant supply total pressure reaches the total pressure its jets are assumed to leave at (`P_c / P_0 >= 1`, row frame). An `m*` above 2.8 is flagged but not capped. Uncooled stages report "cooling and metal temperature not checked".
 
 ## Coolant bookkeeping
 
 Store coolant mass flow in kg/s for each row and retain the original 30 kg/s main-flow value as the percentage reference. Report each row's coolant percentage as `100 * row_coolant_mass_flow_kg_s / 30`; downstream mixed-stream mass flow includes injected coolant, but the percentage denominator does not change. Track coolant temperature and pressure at injection and mixed-state mass/energy balances explicitly.
+
+The single-stage model ([cooling_demand.py](../src/Pipeline/Cooling/cooling_demand.py), `StageCoolant` in the meanline) uses these conventions:
+
+| Item | Convention |
+|---|---|
+| Supply | Compressor delivery at 750 K and 21 bar, bypassing the combustor. |
+| Vane gas temperature | OTDF = 0.4 over the middle two-thirds of the span (`T_g = T_01 + OTDF (T_01 - T_compressor)`), mean `T_01` on the outer thirds. |
+| Rotor gas temperature | Rotor-relative inlet total temperature plus RTDF = 0.2 of the combustor rise. |
+| Rotor coolant temperature | Rotor-frame total temperature from rothalpy after a pre-swirl nozzle matched to the disc speed at the blade root. |
+| Demand | `m* = [eps - eta_f (1 - eta_c (1 - eps))] / [eta_c (1 - eps)]` with `eta_c = 0.6`, `eta_f = 0.4`, no TBC; `mdot_c = m* h_g A_g / cp_c`. |
+| Gas-side heat transfer | Turbulent flat plate `Nu = 0.037 Re^0.8 Pr^(1/3)` on chord at row-exit conditions; Stanton number reported against 0.002–0.004. |
+| Wetted area | Bezier section perimeter × blade height × blade count; airfoils only, endwalls excluded. Optimizer screening estimates it from the pitch-to-chord ratio with perimeter-to-chord 2.23 (vane) and 2.91 (rotor), measured on the reference design. |
+| Heat pickup | `mdot_c (h(T_c,out) - h(T_c,in))`, with `T_c,out = T_c,in + eta_c (T_m - T_c,in)`, is taken from the mainstream inside the row (vane before its expansion, rotor from the through-flow at rotor inlet). |
+| Injection | Vane coolant mixes at vane exit, rotor coolant at rotor exit, at mainstream velocity, conserving mass and energy; `m_dot_2` and `m_dot_3` are the mixed flows. |
+| Rotor pumping work | `u_3 (u_3 + w_c,theta) - u_s v_theta,s` per kg of rotor coolant, where `w_c,theta` is the jets' streamwise relative swirl. |
+| Mixing loss | Hartsel (Dailey Fig. 16) at each row's exit Mach, applying only the momentum part beyond the aligned, mainstream-speed jet the meanline already mixes in; added to the row as the `coolant_mixing` pressure-loss component. |
+| Ejection | Jet total pressure equals the row-inlet total pressure in the row frame (Dailey Fig. 17). Vane: one site at 30°. Rotor: trailing edge 30 % at 0°, films 45 % at 90°, tip 25 % at 90°. |
+| Coupling | The stage loop converges loss coefficients, row coolant flows, rotor jet swirl and rotor heat pickup together. |
+
+The ME533 highlights' historical ranges (9–12 % of core flow for an HP vane, 3–4 % for an HP blade) are reported as context, not acceptance targets.
 
 ## Efficiency definitions
 
@@ -88,7 +108,7 @@ Use turbine work as positive extracted work. For a stage or complete turbine:
 
 - For an uncooled flow, `eta_tt = (h_01 - h_03) / (h_01 - h_03s)`, with the isentropic exit total state at the actual exit total pressure.
 - For an uncooled flow, `eta_ts = (h_01 - h_03) / (h_01 - h_3s)`, with the isentropic exit static state at the actual exit static pressure.
-- For a cooled flow, calculate actual shaft work from row energy balances that include coolant injection and normalize it by the original main-flow mass: `w_actual = W_dot / mdot_main`. Use `eta_tt,cooled = w_actual / (h_01 - h_03s)` and `eta_ts,cooled = w_actual / (h_01 - h_3s)`, with the isentropic reference states at the actual overall exit total and static pressures, respectively. Report coolant compression/combustor penalties separately from turbine efficiency. Do not mix a main-flow work basis with a mixed-flow enthalpy basis.
+- For a cooled flow, calculate shaft power from the stage energy balance including every coolant stream, `W_dot = mdot_main h_01 + mdot_c h_0c - mdot_3 h_03`, and normalize it by the original main-flow mass: `w_actual = W_dot / mdot_main`. Charge each stream its own ideal work: `eta_tt,cooled = W_dot / [mdot_main (h_01 - h_03s) + mdot_c (h_0c - h_03s,c)]`, and likewise for `eta_ts` at the exit static pressure, where each coolant stream expands isentropically from its 750 K, 21 bar supply state. This charges the coolant's expansion potential to the turbine, so coolant is never free work. The cooling penalty is reported by solving the same design without coolant. Do not mix a main-flow work basis with a mixed-flow enthalpy basis.
 - The specified turbine pressure ratio is `P_01 / P_3`: inlet total pressure divided by exit static pressure.
 
 ## Compatibility with current modules
@@ -122,7 +142,7 @@ absolute/relative hub-to-tip Mach, then the smallest hub-to-tip work spread,
 reaction spread, and free-vortex tie preference. `selected_law` is null when no
 law satisfies the implemented stage constraints. This comparison establishes
 which meanline/radial-equilibrium profiles are internally consistent; it does
-not validate shock structure, cooling feasibility, or experimental behavior.
+not validate shock structure or experimental behavior, and coolant is sized only for the solved law.
 
 For the representative selected stage (`0.27` degree of reaction, `12790` rpm,
 `0.3732/0.3733 m` radii, `70` degree stator exit, `-70` degree rotor exit),
@@ -143,7 +163,7 @@ equal to zero; this is a project code criterion, not a threshold specified in
 the project instructions. Mach regimes are descriptive, and no new limits
 are imposed on Mach, work, or gas temperature. Radial-consistency failures are
 reported separately and do not change stage or turbine feasibility. The 1250 K
-limit applies to metal, not gas, and cooling is not yet assessed. Results at
+limit applies to metal, not gas; coolant is sized per row, not per span. Results at
 three span positions do not establish the absence of intermediate-span extrema.
 
 F04 builds absolute and relative triangles from the same hub, midspan, and tip

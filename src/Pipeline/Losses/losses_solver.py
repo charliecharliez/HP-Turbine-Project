@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
@@ -239,10 +239,13 @@ class RowLoss:
     profile_base: float = 0.0
     compressibility_increment: float = 0.0
     reynolds_increment: float = 0.0
+    coolant_mixing: float | None = None  # Hartsel Y; None for an uncooled row
 
     def __post_init__(self) -> None:
         if self.kind not in ("stator", "rotor"):
             raise ValueError(f"unsupported row kind: {self.kind}")
+        if self.coolant_mixing is not None and not math.isfinite(self.coolant_mixing):
+            raise ValueError(f"coolant_mixing must be finite, got {self.coolant_mixing}")
         for name in (
             "profile",
             "hub_shock",
@@ -276,7 +279,7 @@ class RowLoss:
     @property
     def incremental_pressure_components(self) -> tuple[tuple[str, float], ...]:
         profile_base = self.profile_base if self.profile_base else self.profile
-        return (
+        kacker_okapuu_components = (
             ("profile_base", profile_base),
             ("compressibility_increment", self.compressibility_increment),
             ("reynolds_increment", self.reynolds_increment),
@@ -285,6 +288,9 @@ class RowLoss:
             ("trailing_edge", self.trailing_edge),
             ("supersonic_increment", self.supersonic),
         )
+        if self.coolant_mixing is None:
+            return kacker_okapuu_components
+        return kacker_okapuu_components + (("coolant_mixing", self.coolant_mixing),)
 
     @property
     def incremental_pressure_total(self) -> float:
@@ -340,9 +346,9 @@ def stage_loss_breakdown(stator: RowLoss, rotor: RowLoss) -> StageLossBreakdown:
 
 @dataclass(frozen=True)
 class StageEfficiency:
-    """Uncooled stage performance with the unshrouded rotor tip-clearance debit applied."""
+    """Stage performance with the unshrouded rotor tip-clearance debit applied."""
 
-    specific_work: float  # J/kg
+    specific_work: float  # J/kg of main flow entering the stage
     total_to_total: float
     total_to_static: float
     tip_clearance_debit: float  # fractional efficiency reduction
@@ -414,6 +420,19 @@ def kinetic_loss_from_pressure_loss(pressure_loss: float, exit_mach: float, gamm
     exit_total_to_static = stagnation_pressure_ratio(exit_mach, gamma)
     inlet_total_to_exit_static = exit_total_to_static * (1 + pressure_loss) - pressure_loss
     return 1 - (1 - exit_total_to_static**-exponent) / (1 - inlet_total_to_exit_static**-exponent)
+
+
+def with_coolant_mixing(loss: RowLoss, coolant_mixing: float, exit_mach: float, gamma: float) -> RowLoss:
+    """The Kacker-Okapuu row loss with a coolant mixing loss coefficient Y added to its total and kinetic loss."""
+    if loss.coolant_mixing is not None:
+        raise ValueError("the row loss already carries a coolant mixing loss")
+    total = loss.total + coolant_mixing
+    return replace(
+        loss,
+        coolant_mixing=coolant_mixing,
+        total=total,
+        kinetic_loss=kinetic_loss_from_pressure_loss(total, exit_mach, gamma),
+    )
 
 
 def zweifel_pitch_chord(inlet_angle: float, exit_angle: float, axial_chord_ratio: float,
@@ -897,10 +916,10 @@ def rotor_losses(meanline: MeanlineResult, airfoil: AirfoilParams = ROTOR_AIRFOI
 
 
 def stage_efficiency(meanline: MeanlineResult, rotor: RowLoss) -> StageEfficiency:
-    """Meanline efficiencies and work reduced by the rotor tip-clearance debit."""
+    """Meanline efficiencies and shaft work per kg of main flow, reduced by the rotor tip-clearance debit."""
     tip_clearance_factor = 1 - rotor.tip_efficiency_debit
     return StageEfficiency(
-        specific_work=meanline.work_thermo * tip_clearance_factor,
+        specific_work=meanline.shaft_power / meanline.m_dot * tip_clearance_factor,
         total_to_total=meanline.eta_tt * tip_clearance_factor,
         total_to_static=meanline.eta_ts * tip_clearance_factor,
         tip_clearance_debit=rotor.tip_efficiency_debit,

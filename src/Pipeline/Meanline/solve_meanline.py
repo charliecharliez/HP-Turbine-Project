@@ -15,6 +15,45 @@ from .gas_props import AirState, GAS
 BAR = 1e5  # Pa
 
 
+@dataclass(frozen=True)
+class StageCoolant:
+    """Coolant supplied to the stage: the vane's mixes in at the vane exit, the rotor's at the rotor exit."""
+
+    vane_mass_flow: float = 0.0  # kg/s
+    rotor_mass_flow: float = 0.0  # kg/s
+    total_temperature: float = boundary_conditions.T_0_coolant  # K, at the supply
+    total_pressure: float = boundary_conditions.P_0_coolant  # bar, at the supply
+    pre_swirl_ratio: float = 1.0  # rotor coolant swirl / local disc speed at the pre-swirl nozzle exit
+    pre_swirl_radius_ratio: float = 1.0  # pre-swirl nozzle radius / rotor blade root radius
+    rotor_ejection_relative_swirl: float = 0.0  # m/s, mass-averaged rotor-frame tangential velocity of the ejected coolant
+    vane_heat_pickup: float = 0.0  # J/kg of vane coolant, drawn from the mainstream before the vane expansion
+    rotor_heat_pickup: float = 0.0  # J/kg of rotor coolant, drawn from the rotor through-flow at the rotor inlet
+
+    def __post_init__(self) -> None:
+        for name in ("vane_mass_flow", "rotor_mass_flow", "pre_swirl_ratio", "pre_swirl_radius_ratio",
+                     "vane_heat_pickup", "rotor_heat_pickup"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative, got {value}")
+        if not math.isfinite(self.rotor_ejection_relative_swirl):
+            raise ValueError(f"rotor_ejection_relative_swirl must be finite, got {self.rotor_ejection_relative_swirl}")
+        for name in ("total_temperature", "total_pressure"):
+            value = getattr(self, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be finite and positive, got {value}")
+
+    @property
+    def total_mass_flow(self) -> float:  # kg/s
+        return self.vane_mass_flow + self.rotor_mass_flow
+
+    def supply_state(self) -> AirState:
+        return AirState.from_temperature_pressure(self.total_temperature, self.total_pressure * BAR)
+
+    def isentropic_drop(self, exit_pressure: float) -> float:  # J/kg, expanding the supply to exit_pressure [bar]
+        supply = self.supply_state()
+        return supply.enthalpy_j_kg - AirState.isentropic_from_state(supply, exit_pressure * BAR).enthalpy_j_kg
+
+
 # Angles in deg from axial, signed positive along rotation. Pressures in bar.
 @dataclass(frozen=True)
 class Inputs:
@@ -28,6 +67,7 @@ class Inputs:
     loss_kinetic_rotor: float = 0.054  # xi = 1 - W^2 / W_is^2
     pressure_ratio: float = boundary_conditions.pressure_ratio_TS  # P_01 / P_s3 of this stage
     flow_coefficient: float | None = None  # mean axial velocity across the rotor / u_mean; sets beta_3 when given
+    coolant: StageCoolant = StageCoolant()
 
     def __post_init__(self) -> None:
         if (self.beta_3 is None) == (self.flow_coefficient is None):
@@ -45,8 +85,10 @@ class StageInlet:
 
 @dataclass(frozen=True)
 class MeanlineResult:
-    residual: float  # kg/s, m_dot minus the rotor exit mass flow
-    m_dot: float  # kg/s
+    residual: float  # kg/s, m_dot_3 minus the mass flow the rotor exit annulus passes
+    m_dot: float  # kg/s, main flow entering the stage
+    m_dot_2: float  # kg/s, through the rotor, after the vane coolant mixes in
+    m_dot_3: float  # kg/s, leaving the stage, after the rotor coolant mixes in
     omega: float  # rad/s
 
     # Stage inlet
@@ -88,11 +130,19 @@ class MeanlineResult:
     D_tip_3: float
     area_3: float
 
+    # Coolant
+    coolant: StageCoolant
+    rotor_inlet_total_enthalpy: float  # J/kg, after the vane coolant mixes in
+    rotor_coolant_total_enthalpy: float  # J/kg, absolute frame, as the rotor ejects its coolant
+    rotor_coolant_pumping_work: float  # J/kg of rotor coolant, done by the rotor from the pre-swirl nozzle to ejection
+    rotor_heat_removed: float  # J/kg of rotor through-flow, the rotor coolant's heat pickup
+
     # Performance
-    work_euler: float  # J/kg, u_2 v_theta_2 - u_3 v_theta_3
-    work_thermo: float  # J/kg, C_p (T_01 - T_03)
-    eta_ts: float  # before the rotor tip-clearance debit
-    eta_tt: float  # before the rotor tip-clearance debit
+    work_euler: float  # J/kg of rotor through-flow, u_2 v_theta_2 - u_3 v_theta_3
+    work_thermo: float  # J/kg of rotor through-flow, rotor inlet less heat pickup less through-flow exit total enthalpy
+    shaft_power: float  # W, before the rotor tip-clearance debit
+    eta_ts: float  # shaft power / every stream's isentropic power to P_s3, before the tip-clearance debit
+    eta_tt: float  # shaft power / every stream's isentropic power to P_03, before the tip-clearance debit
     stage_loading: float  # work_euler / u_mean^2
     flow_coefficient: float  # mean axial velocity across the rotor / u_mean
 
@@ -105,7 +155,7 @@ class MeanlineResult:
 
     def exit_state(self) -> StageInlet:
         """Rotor exit flow as the inlet of a following stage."""
-        return StageInlet(T_0=self.T_03, P_0=self.P_03, m_dot=self.m_dot, alpha=self.alpha_3, mach=self.M_3)
+        return StageInlet(T_0=self.T_03, P_0=self.P_03, m_dot=self.m_dot_3, alpha=self.alpha_3, mach=self.M_3)
 
 
 def subsonic_mach_number(mass_flow: float, area: float, total_temperature: float, total_pressure: float) -> float:
@@ -173,31 +223,41 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
     u_3 = omega * inputs.radius_3
     u_mean = (u_2 + u_3) / 2
 
-    # Stator exit
+    coolant = inputs.coolant
+    coolant_supply = coolant.supply_state()
+    m_dot_2 = m_dot + coolant.vane_mass_flow
+    m_dot_3 = m_dot_2 + coolant.rotor_mass_flow
+
+    # Stator exit: the mainstream gives the vane coolant its heat pickup before expanding,
+    # then the heated vane coolant mixes in at the main-flow velocity
+    vane_heat_removed = coolant.vane_mass_flow * coolant.vane_heat_pickup / m_dot  # J/kg of mainstream
+    cooled_inlet = AirState.from_enthalpy_pressure(inlet_state.enthalpy_j_kg - vane_heat_removed, P_01 * BAR)
+    cooled_stator_isentropic = AirState.isentropic_from_state(cooled_inlet, P_s2 * BAR)
     v_2 = math.sqrt(
         (1 - inputs.loss_kinetic_stator)
         * 2
-        * (inlet_state.enthalpy_j_kg - stator_isentropic.enthalpy_j_kg)
+        * (cooled_inlet.enthalpy_j_kg - cooled_stator_isentropic.enthalpy_j_kg)
     )
-    stator_exit_enthalpy = inlet_state.enthalpy_j_kg - v_2**2 / 2
-    stator_exit = AirState.from_enthalpy_pressure(stator_exit_enthalpy, P_s2 * BAR)
+    ejected_vane_coolant_enthalpy = coolant_supply.enthalpy_j_kg + coolant.vane_heat_pickup
+    rotor_inlet_total_enthalpy = (
+        m_dot * cooled_inlet.enthalpy_j_kg + coolant.vane_mass_flow * ejected_vane_coolant_enthalpy
+    ) / m_dot_2
+    stator_exit = AirState.from_enthalpy_pressure(rotor_inlet_total_enthalpy - v_2**2 / 2, P_s2 * BAR)
     T_2 = stator_exit.temperature_k
     alpha_2 = math.radians(inputs.alpha_2)
     v_x2 = v_2 * math.cos(alpha_2)
     v_theta_2 = v_2 * math.sin(alpha_2)
     w_2 = math.hypot(v_x2, v_theta_2 - u_2)
     density_2 = stator_exit.density_kg_m3
-    blade_height_2 = m_dot / (density_2 * v_x2) / (2 * math.pi * inputs.radius_2)
+    blade_height_2 = m_dot_2 / (density_2 * v_x2) / (2 * math.pi * inputs.radius_2)
     speed_of_sound_2 = math.sqrt(stator_exit.gamma * stator_exit.gas_constant_j_kg_k * T_2)
 
-    # Rotor exit, with rothalpy conserved
-    rotor_isentropic = AirState.isentropic_from_temperature_pressure(
-        T_2,
-        P_s2 * BAR,
-        P_s3 * BAR,
-    )
+    # Rotor exit: the through-flow gives the rotor coolant its heat pickup at the rotor inlet, then conserves rothalpy
+    rotor_heat_removed = coolant.rotor_mass_flow * coolant.rotor_heat_pickup / m_dot_2  # J/kg of through-flow
+    cooled_rotor_inlet = AirState.from_enthalpy_pressure(stator_exit.enthalpy_j_kg - rotor_heat_removed, P_s2 * BAR)
+    rotor_isentropic = AirState.isentropic_from_state(cooled_rotor_inlet, P_s3 * BAR)
     rotor_relative_enthalpy = (
-        stator_exit.enthalpy_j_kg
+        cooled_rotor_inlet.enthalpy_j_kg
         + (w_2**2 + u_3**2 - u_2**2) / 2
     )
     w_3 = math.sqrt(
@@ -205,14 +265,27 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
         * 2
         * (rotor_relative_enthalpy - rotor_isentropic.enthalpy_j_kg)
     )
-    rotor_exit_enthalpy = rotor_relative_enthalpy - w_3**2 / 2
-    rotor_exit = AirState.from_enthalpy_pressure(rotor_exit_enthalpy, P_s3 * BAR)
-    T_3 = rotor_exit.temperature_k
+    through_flow_exit_enthalpy = rotor_relative_enthalpy - w_3**2 / 2
     beta_3 = math.radians(inputs.beta_3)
     v_x3 = w_3 * math.cos(beta_3)
     v_theta_3 = u_3 + w_3 * math.sin(beta_3)
     v_3 = math.hypot(v_x3, v_theta_3)
-    rotor_exit_stagnation_enthalpy = rotor_exit.enthalpy_j_kg + v_3**2 / 2
+    through_flow_exit_total_enthalpy = through_flow_exit_enthalpy + v_3**2 / 2
+
+    # Rotor exit, with the rotor coolant ejected at the rotor exit mean radius and mixed in at the main-flow velocity
+    blade_root_speed = omega * (inputs.radius_2 - blade_height_2 / 2)
+    nozzle_disc_speed = coolant.pre_swirl_radius_ratio * blade_root_speed
+    nozzle_swirl = coolant.pre_swirl_ratio * nozzle_disc_speed
+    ejected_coolant_swirl = u_3 + coolant.rotor_ejection_relative_swirl
+    rotor_coolant_pumping_work = u_3 * ejected_coolant_swirl - nozzle_disc_speed * nozzle_swirl
+    rotor_coolant_total_enthalpy = (
+        coolant_supply.enthalpy_j_kg + coolant.rotor_heat_pickup + rotor_coolant_pumping_work
+    )
+    rotor_exit_stagnation_enthalpy = (
+        m_dot_2 * through_flow_exit_total_enthalpy + coolant.rotor_mass_flow * rotor_coolant_total_enthalpy
+    ) / m_dot_3
+    rotor_exit = AirState.from_enthalpy_pressure(rotor_exit_stagnation_enthalpy - v_3**2 / 2, P_s3 * BAR)
+    T_3 = rotor_exit.temperature_k
     rotor_exit_stagnation = AirState.stagnation_state(
         rotor_exit,
         rotor_exit_stagnation_enthalpy,
@@ -225,19 +298,31 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
 
     # Performance
     work_euler = u_2 * v_theta_2 - u_3 * v_theta_3
-    work_thermo = inlet_state.enthalpy_j_kg - rotor_exit_stagnation.enthalpy_j_kg
-    u_mean = (u_2 + u_3) / 2
-    ideal_drop_static = inlet_state.enthalpy_j_kg - rotor_overall_isentropic.enthalpy_j_kg
+    work_thermo = rotor_inlet_total_enthalpy - rotor_heat_removed - through_flow_exit_total_enthalpy
+    shaft_power = (
+        m_dot * inlet_state.enthalpy_j_kg
+        + coolant.total_mass_flow * coolant_supply.enthalpy_j_kg
+        - m_dot_3 * rotor_exit_stagnation.enthalpy_j_kg
+    )
     ideal_isentropic_total = AirState.isentropic_from_temperature_pressure(
         T_01,
         P_01 * BAR,
         P_03 * BAR,
     )
-    ideal_drop_total = inlet_state.enthalpy_j_kg - ideal_isentropic_total.enthalpy_j_kg
+    ideal_power_static = (
+        m_dot * (inlet_state.enthalpy_j_kg - rotor_overall_isentropic.enthalpy_j_kg)
+        + coolant.total_mass_flow * coolant.isentropic_drop(P_s3)
+    )
+    ideal_power_total = (
+        m_dot * (inlet_state.enthalpy_j_kg - ideal_isentropic_total.enthalpy_j_kg)
+        + coolant.total_mass_flow * coolant.isentropic_drop(P_03)
+    )
 
     return MeanlineResult(
-        residual=m_dot - density_3 * v_x3 * area_3,
+        residual=m_dot_3 - density_3 * v_x3 * area_3,
         m_dot=m_dot,
+        m_dot_2=m_dot_2,
+        m_dot_3=m_dot_3,
         omega=omega,
         alpha_1=inlet.alpha,
         M_1=math.nan if inlet.mach is None else inlet.mach,
@@ -259,10 +344,16 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
         D_hub_3=2 * inputs.radius_3 - blade_height_3,
         D_tip_3=2 * inputs.radius_3 + blade_height_3,
         area_3=area_3,
+        coolant=coolant,
+        rotor_inlet_total_enthalpy=rotor_inlet_total_enthalpy,
+        rotor_coolant_total_enthalpy=rotor_coolant_total_enthalpy,
+        rotor_coolant_pumping_work=rotor_coolant_pumping_work,
+        rotor_heat_removed=rotor_heat_removed,
         work_euler=work_euler,
         work_thermo=work_thermo,
-        eta_ts=work_thermo / ideal_drop_static,
-        eta_tt=work_thermo / ideal_drop_total,
+        shaft_power=shaft_power,
+        eta_ts=shaft_power / ideal_power_static,
+        eta_tt=shaft_power / ideal_power_total,
         stage_loading=work_euler / u_mean**2,
         flow_coefficient=(v_x2 + v_x3) / 2 / u_mean,
         inlet_air_state=inlet_state,

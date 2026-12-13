@@ -20,7 +20,9 @@ This document explains the design decision rules, feasibility criteria, and cons
 | BL-12 | Feasibility requires: **all hardware constraints pass** (tip speed ≤ 500 m/s, AN² ≤ 3.2e7, hub reaction ≥ 0, geometry valid). | `blade_constraints.py`, `check_constraints()` |
 | BL-13 | Solver convergence means all stages solve without raising exceptions and all state properties are real and finite. | `turbine_solver.py`, `solve_turbine()` exception handling. |
 | BL-14 | Efficiency is total-to-total: `eta_tt = (h_01 - h_03) / (h_01 - h_03s)` with isentropic reference at actual exit pressure. | `stage_solver.py`, efficiency calculation. |
-| BL-15 | Coolant accounting: total mass flow = main flow + sum(row coolants); coolant percentages reference original 30 kg/s. | `turbine_solver.py`, mass balance; `cooling_calcs.py`. |
+| BL-15 | Coolant accounting: total mass flow = main flow + sum(row coolants); coolant percentages reference original 30 kg/s. | `solve_meanline.py` (`StageCoolant`, `m_dot_2`, `m_dot_3`); `Pipeline/Cooling/cooling_demand.py`. |
+| BL-16 | A cooled row's coolant holds its bulk metal at 1250 K (m* method with film cooling); its supply total pressure must reach the row-inlet total pressure the jets leave at. | `cooling_demand.py`; `stage_solver.py`, `cooling_constraints()`. |
+| BL-17 | Cooled efficiency charges each coolant stream its own ideal expansion from the 750 K, 21 bar supply; the penalty compares the same design solved without coolant. | `solve_meanline.py`, `turbine_solver.py`; `Helpers/cooling_penalty.py`. |
 
 ---
 
@@ -37,6 +39,8 @@ A turbine design is **feasible** if and only if **all of the following are true:
    - **Annular rotor:** Tip clearance = 1% of blade height; not independently tuned in this phase.
    - **AN² limit:** A × N² ≤ 3.2 × 10⁷ m² · rpm² for every rotor, where A = annulus area at rotor exit, N = shaft speed rpm.
    - **Hub reaction:** reaction_hub ≥ 0 for every rotor (computed via radial equilibrium).
+
+   - **Coolant supply (cooled stages):** each row's coolant supply total pressure ≥ the row-inlet total pressure its jets leave at, in the row frame. Metal temperature is held at 1250 K by coolant sizing, and an m* above 2.8 is flagged, not rejected.
 
 4. **Geometry is valid:** All sampled outlines pass closure, area, self-intersection, pitch separation, and tangency checks. Tolerances are strictly enforced.
 
@@ -113,7 +117,7 @@ The optimizer's default ranges are search settings, not physical feasibility lim
 - **Radii:** The optimizer derives mean radii from shaft speed, blade speed, and each stage's radius ratio; it does not apply independent absolute-radius limits.
 - **Two-stage allocation:** `expansion_shares` allocate the overall isentropic enthalpy drop. Actual `work_shares` are calculated from solved stage work and may differ.
 - **Exit flow:** Mach and swirl are reported. Optional absolute exit Mach and swirl ceilings are disabled by default; no universal thresholds are assumed.
-- **Other checks:** Kacker–Okapuu chart extrapolation and the first-rotor AMBRA rig hub-to-tip range (0.70–0.94) are evaluated separately from optimizer search bounds. The AMBRA range is a rig-matching criterion, not a universal turbine hardware limit. Cooling and metal-temperature feasibility are not checked.
+- **Other checks:** Kacker–Okapuu chart extrapolation and the first-rotor AMBRA rig hub-to-tip range (0.70–0.94) are evaluated separately from optimizer search bounds. The AMBRA range is a rig-matching criterion, not a universal turbine hardware limit. Cooled stages add a coolant supply-pressure check for each row; metal temperature is held at 1250 K by coolant sizing.
 
 ### Mach Regimes
 

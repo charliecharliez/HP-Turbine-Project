@@ -77,6 +77,35 @@ A quick reference to each module's purpose, responsibilities, and public exports
 
 ---
 
+### `Pipeline/Cooling/cooling_demand.py`
+
+**Purpose:** Size each blade row's coolant for the 1250 K metal limit and model its mixing loss (roadmap C03–C05).
+
+**Responsibilities:**
+- Gas temperatures: vane OTDF zones over the middle two-thirds of the span; rotor-relative total temperature plus RTDF.
+- Coolant demand from the m* method with film cooling, flat-plate `h_g` and Bezier wetted area (or a pitch-to-chord estimate for optimizer screening).
+- Heat pickup, rotor coolant temperature after pre-swirl, jet speed, Hartsel mixing loss per ejection site, and rotor jet swirl.
+
+**Public exports:**
+- `CoolingAssumptions`, `EjectionSite` — every stated cooling input; defaults are the agreed baseline
+- `stator_cooling_demand`, `rotor_cooling_demand`, `sized_stator_cooling_demand`, `sized_rotor_cooling_demand` -> `RowCoolingDemand`
+- `stator_coolant_mixing`, `rotor_coolant_mixing` -> `CoolantMixing`
+- `stage_coolant`, `rotor_heat_pickup`, `rotor_ejection_relative_swirl` — values the stage loop feeds back into `StageCoolant`
+
+**Key invariants:**
+- Coolant percentages use the original 30 kg/s main flow
+- Zero coolant leaves the meanline unchanged; mixing is added to a row loss once
+
+### `Helpers/cooling_penalty.py`
+
+**Purpose:** Compare a solved cooled turbine with the same design solved uncooled (roadmap C06).
+
+**Public exports:**
+- `cooling_penalty(cooled, uncooled=None) -> CoolingPenalty` — work, power, efficiency and coolant deltas
+- `coolant_ledger`, `print_cooling_penalty`, `cooling_penalty_snapshot`, `row_coolant_snapshot`
+
+---
+
 ### `radial_equilibrium.py`
 
 **Purpose:** Solve for hub-to-tip spanwise flow states using selected vortex law.

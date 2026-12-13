@@ -29,6 +29,7 @@ class TurbineRunnerTests(unittest.TestCase):
         converged: bool = True,
     ) -> SimpleNamespace:
         stage = SimpleNamespace(
+            design=SimpleNamespace(cooling=None, vortex_exponent=0.0),
             final=SimpleNamespace(meanline=object()),
             constraints=(
                 (Constraint("sample constraint", 1.0, 0.5),)
@@ -238,7 +239,8 @@ class TurbineRunnerTests(unittest.TestCase):
         self.assertTrue(run_record["converged"])
         self.assertFalse(run_record["result"]["feasible"])
         self.assertFalse(run_record["result"]["constraints"][0]["passed"])
-        self.assertTrue(any("metal-temperature" in warning for warning in run_record["warnings"]))
+        self.assertTrue(any("wetted area" in warning for warning in run_record["warnings"]))
+        self.assertIsNone(run_record["result"]["cooling_penalty"])
 
     def test_nonconverged_run_is_recorded_and_returns_failure(self) -> None:
         solution = self.fake_solution(feasible=False, converged=False)

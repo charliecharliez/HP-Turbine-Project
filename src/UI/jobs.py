@@ -176,7 +176,7 @@ def candidate_design_values(run_id: str, point_id: str) -> dict[str, Any]:
         raise ValueError(f"Candidate {point_id} has no saved design")
     snapshot = candidate["design"]
     stage_keys = STAGE_INPUT_KEYS - {"shaft_speed_rpm"}
-    stages = [{key: stage[key] for key in stage_keys} for stage in snapshot["stages"]]
+    stages = [{key: stage[key] for key in stage_keys if key in stage} for stage in snapshot["stages"]]
     values: dict[str, Any] = {
         "stage_count": len(stages),
         "shaft_speed_rpm": snapshot["stages"][0]["shaft_speed_rpm"],
@@ -259,9 +259,23 @@ def execute_cfd(
     return {"cfd_status": "converged"}
 
 
+def uncooled_comparison(solution: Any, progress: ProgressCallback | None = None) -> tuple[Any, str]:
+    """Cooling penalty of a fully cooled solution, or the reason it is unavailable."""
+    from Helpers.cooling_penalty import cooling_penalty
+
+    if any(stage.design.cooling is None for stage in solution.stages):
+        return None, ""
+    if progress is not None:
+        progress("Solving the uncooled comparison", None, None)
+    try:
+        return cooling_penalty(solution), ""
+    except (ValueError, ArithmeticError) as error:
+        return None, f"Uncooled comparison failed: {type(error).__name__}: {error}"
+
+
 def execute_design(
     directory: Path, values: dict[str, Any], cfd: dict[str, Any] | None = None,
-    progress: ProgressCallback | None = None,
+    progress: ProgressCallback | None = None, compare_uncooled: bool = False,
 ) -> dict[str, Any]:
     from Helpers.design_models import RunStatus
     from Helpers.turbine_solver import solve_turbine
@@ -291,6 +305,7 @@ def execute_design(
         progress("Preparing design reports and geometry", None, None)
     _, report_path = write_turbine_reports(solution, directory)
     geometry_passed = geometry_exports_succeeded(report_path)
+    penalty, penalty_message = uncooled_comparison(solution, progress) if compare_uncooled else (None, "")
     status = RunStatus.SUCCEEDED if solution.converged else RunStatus.NON_CONVERGED
     record = turbine_run_record(
         design,
@@ -301,6 +316,7 @@ def execute_design(
         solution=solution,
         geometry_exports_succeeded=geometry_passed,
         reported_warnings=turbine_report_warnings(report_path),
+        cooling_penalty=penalty,
     )
     write_run_record(directory / "turbine_run_record.json", record)
     if not solution.converged:
@@ -312,6 +328,8 @@ def execute_design(
     else:
         outcome = "completed"
     result: dict[str, Any] = {"status": outcome}
+    if penalty_message:
+        result["cooling_message"] = penalty_message
     if cfd is not None:
         result.update(execute_cfd(directory, solution, geometry_passed, cfd, progress))
     return result
@@ -554,7 +572,8 @@ def worker(run_id: str) -> None:
     try:
         kind = request["kind"]
         if kind == "design":
-            result = execute_design(directory, request["design"], request.get("cfd"), progress=report_progress)
+            result = execute_design(directory, request["design"], request.get("cfd"), progress=report_progress,
+                                    compare_uncooled=request.get("compare_uncooled", False))
         elif kind == "optimization":
             result = execute_optimization(directory, request, progress=report_progress)
         elif kind == "sweep":
