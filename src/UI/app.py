@@ -1,6 +1,7 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import base64
+import copy
 import functools
 import io
 import json
@@ -27,7 +28,7 @@ from plotly.subplots import make_subplots
 from Constraints.boundary_conditions import boundary_conditions
 from Helpers.design_space import VariableBounds
 from Helpers.velocity_triangle import VelocityTriangle
-from Pipeline.Airfoil.visualizer import build_app as build_airfoil_app
+from Pipeline.Airfoil.visualizer import _ALL_SLIDERS, editor_layout, register_callbacks
 from Pipeline.CFD.leo_files import SolverSettings
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, CFD_REPORT_NAME
@@ -35,6 +36,8 @@ from UI.jobs import (
     ALL_CORES, candidate_design_values, cfd_request, design_configuration, list_runs, optimization_bounds, read_json,
     run_directory, start_job,
 )
+from UI import workflow
+from UI.geometry import editor_rows, linked_alpha, linked_beta, require_current_interface, row_id
 
 CFD_FLOW_PLOTS = (
     ("isentropic_mach", "Surface isentropic Mach number against the meanline"),
@@ -135,7 +138,7 @@ def stage_fields(index: int) -> html.Section:
             ),
         ], className="field"),
         html.Details([
-            html.Summary("Advanced: initial loss estimates"),
+            html.Summary("Advanced: Initial Loss Estimates"),
             html.Div([
                 number_field(f"s{index}-{key}", label, value, step)
                 for key, label, value, step in advanced
@@ -164,11 +167,12 @@ def boundary_panel() -> html.Div:
 def cfd_panel() -> html.Div:
     available = ads_cfd_available()
     note = (
-        "Solves every stage's vane and rotor at midspan on a coarse and a fine mesh after the design, in a stream "
+        "Solves every stage's vane and rotor at midspan on a coarse and a fine mesh, in a stream "
         "tube that follows the meanline blade height so each row runs at its design inlet condition. At 12000 "
         "iterations a stage takes about 2 minutes with the 2D model and 3 to 5 with the quasi-3D model. Both give "
         "the same inlet Mach, exit angle and exit Mach; the 2D losses read 0.01 to 0.03 high, so use the "
-        "quasi-3D model for loss values."
+        "quasi-3D model for loss values. CFD uses the edited profiles with boundary conditions and meanline "
+        "comparisons from the selected design; edited geometry may produce different flow."
         if available else
         f"ADS CFD Code Leo was not found; install it or set {ADS_BIN_ENVIRONMENT_VARIABLE} to enable CFD."
     )
@@ -178,6 +182,7 @@ def cfd_panel() -> html.Div:
             options=[{"label": " Finish with midspan blade-to-blade CFD (ADS CFD Code Leo)", "value": "cfd",
                       "disabled": not available}],
             value=[],
+            style={"display": "none"},
         ),
         html.Div([
             html.Label([
@@ -193,15 +198,26 @@ def cfd_panel() -> html.Div:
             number_field("cfd-workers", "Simultaneous CFD solves", DEFAULT_CFD_WORKERS, 1),
         ], className="field-grid"),
         html.P(note),
+        html.Button("Run CFD", id="run-workflow-cfd", n_clicks=0, disabled=not available),
+        html.Div(id="workflow-cfd-results"),
     ], className="notice")
 
 
-def make_layout(editor: Any) -> html.Div:
+def run_options(records: list[dict[str, Any]]) -> list[dict[str, str]]:
+    return [
+        {"label": f"{record.get('created', '')[:19]} · {record.get('kind', 'unknown')} · "
+                  f"{record.get('status', 'unknown')} · {record['id'][:8]}",
+         "value": record["id"]}
+        for record in records
+    ]
+
+
+def make_layout() -> html.Div:
     return html.Div([
         html.Header([
             html.Div([html.P("ME 533: Turbomachinery II", className="eyebrow"),
                       html.H1("HP Turbine Design")]),
-            html.P("Andrew Fontanetta, Daniel Bennet, Charlie Zhu", className="header-note"),
+            html.P("Andrew Fontanetta, Daniel Bennett, Charlie Zhu", className="header-note"),
         ], className="header"),
         html.Main([
             html.Section([
@@ -224,9 +240,9 @@ def make_layout(editor: Any) -> html.Div:
                 ], className="field-grid"),
                 stage_fields(1),
                 stage_fields(2),
-                cfd_panel(),
                 html.Div([
                     html.Button("Run design", id="run-design", n_clicks=0, className="primary"),
+                    html.Button("Rerun design with edited geometry", id="rerun-geometry", n_clicks=0),
                     html.Div(id="submit-message", role="status"),
                 ], className="actions"),
                 html.H3("Optimization"),
@@ -257,18 +273,38 @@ def make_layout(editor: Any) -> html.Div:
                 ),
                 html.Button("Run optimization", id="run-optimization", n_clicks=0),
                 optimizer_range_fields(),
-            ], className="panel"),
-            html.Section([
-                html.Div([html.Span("02", className="step"), html.H2("Results")], className="section-title"),
                 html.Label([
                     html.Span("Selected run"),
-                    dcc.Dropdown(id="run-selector", placeholder="Run a design or select a saved run"),
+                    dcc.Dropdown(id="run-selector", placeholder="Run a design or select a saved run",
+                                 options=run_options(list_runs()),
+                                 persistence=True, persistence_type="session"),
                 ], className="field"),
                 html.Div(id="results", children=html.P("Run a design to view results here.")),
+                html.Div(id="optimization-candidate-report"),
+                html.Div(id="workflow-candidate-result"),
+            ], className="panel"),
+            html.Section([
+                html.Div([html.Span("02", className="step"), html.H2("Airfoil Geometry")], className="section-title"),
+                html.P("Select a completed design or a candidate on the optimization graph. "
+                       "The stator exit and rotor inlet angles are linked through the velocity triangle."),
+                html.Label([
+                    html.Span("Optimization candidate"),
+                    dcc.Dropdown(id="candidate-selector", placeholder="Select an optimization candidate",
+                                 persistence=True, persistence_type="session"),
+                ], className="field"),
+                html.Div(id="geometry-message", role="status"),
+                html.Div(id="angle-link-message", role="status"),
+                html.Div(id="row-editors"),
+            ], className="panel"),
+            html.Section([
+                html.Div([html.Span("03", className="step"), html.H2("CFD")], className="section-title"),
+                cfd_panel(),
+                html.Div(id="workflow-status", role="status"),
+                html.Div(id="workflow-start-message", role="status"),
             ], className="panel"),
             html.Section([
                 html.Details([
-                    html.Summary("Optional tools: sweep and airfoil editor"),
+                    html.Summary("Optional tool: sweep"),
                     html.Div([
                         html.H3("Single-stage design sweep"),
                         html.P(
@@ -285,9 +321,6 @@ def make_layout(editor: Any) -> html.Div:
                             for key, label, value in SWEEP_FIELDS
                         ], className="field-grid"),
                         html.Button("Run sweep", id="run-sweep", n_clicks=0),
-                        html.H3("Airfoil editor"),
-                        html.P("This independent editor explores airfoil shapes; it does not change the turbine design."),
-                        editor,
                     ], className="tools"),
                 ]),
             ], className="panel"),
@@ -304,6 +337,8 @@ def make_layout(editor: Any) -> html.Div:
             ], className="panel"),
         ], className="workspace"),
         dcc.Store(id="displayed-run"),
+        dcc.Store(id="workflow-selection"),
+        dcc.Store(id="geometry-draft"),
         dcc.Interval(id="refresh", interval=2000),
     ])
 
@@ -463,18 +498,21 @@ def plot_card(source: str, caption: str, alt: str) -> html.Figure:
     return html.Figure([image, html.Figcaption(caption)], className="plot-card")
 
 
-def cfd_plot_grid(run_id: str, row: dict[str, Any], plots: tuple[tuple[str, str], ...]) -> html.Div:
+def cfd_plot_grid(run_id: str, row: dict[str, Any], plots: tuple[tuple[str, str], ...],
+                  point_id: str | None = None) -> html.Div:
     cards: list[Any] = []
     for name, caption in plots:
         if name not in row["plots"]:
             cards.append(html.P(f"{row['case']} {caption.lower()} is unavailable: every mesh diverged."))
             continue
         filename = Path(row["plots"][name]).name
-        cards.append(plot_card(f"/ui-cfd-artifact/{run_id}/{filename}", caption, f"{row['case']} {caption}"))
+        url = (f"/ui-cfd-artifact/{run_id}/{filename}" if point_id is None else
+               f"/ui-candidate-cfd-artifact/{run_id}/{point_id}/{filename}")
+        cards.append(plot_card(url, caption, f"{row['case']} {caption}"))
     return html.Div(cards, className="plot-grid")
 
 
-def cfd_results(run_id: str, directory: Path) -> list[Any]:
+def cfd_results(run_id: str, directory: Path, point_id: str | None = None) -> list[Any]:
     report_path = directory / CFD_DIRECTORY_NAME / CFD_REPORT_NAME
     if not report_path.exists():
         return []
@@ -506,10 +544,10 @@ def cfd_results(run_id: str, directory: Path) -> list[Any]:
                    "Exit Mach", "Isentropic exit Mach", "Max y+"], rows),
             html.Ul([html.Li(warning) for warning in row.get("warnings", [])], className="warnings"),
         ])
-        content.append(cfd_plot_grid(run_id, row, CFD_FLOW_PLOTS))
+        content.append(cfd_plot_grid(run_id, row, CFD_FLOW_PLOTS, point_id))
         content.append(html.Details([
             html.Summary(f"{row['case']} mesh and convergence"),
-            cfd_plot_grid(run_id, row, CFD_NUMERICS_PLOTS),
+            cfd_plot_grid(run_id, row, CFD_NUMERICS_PLOTS, point_id),
         ]))
     content.append(html.Details([
         html.Summary("CFD assumptions"),
@@ -682,7 +720,6 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
                 html.Pre(json.dumps(stage, indent=2)),
             ]))
     if candidate_report_id is None:
-        content.extend(cfd_results(run_id, directory))
         content.extend([html.H3("Run files"), artifact_links(run_id, directory)])
     return content
 
@@ -716,7 +753,7 @@ def optimization_results(run_id: str, data: dict[str, Any]) -> list[Any]:
         textposition="top center",
         hovertemplate="%{text}<br>Power: %{x:.4g} W<br>Efficiency: %{y:.4g}<extra></extra>",
     ))
-    figure.update_layout(title="Verified feasible candidates",
+    figure.update_layout(title="Verified feasible candidates (original optimization results)",
                          xaxis_title="Power (W)", yaxis_title="Total-to-static efficiency")
     searches = data.get("searches", [])
     counts = [item.get("population_size") for item in searches]
@@ -734,7 +771,6 @@ def optimization_results(run_id: str, data: dict[str, Any]) -> list[Any]:
     else:
         content.append(html.P("Select a point to view its design report and blade geometry."))
     content.extend([
-        html.Div(id="optimization-candidate-report"),
         html.Details([html.Summary("Candidate details and search information"),
                       html.Pre(json.dumps(data, indent=2))]),
     ])
@@ -820,7 +856,7 @@ def selected_candidate_results(run_id: str | None, click_data: Any) -> list[Any]
             if not isinstance(report_id, str):
                 content.append(html.P(f"Candidate {item['point_id']} has no saved report.", className="error"))
                 continue
-            report_directory = candidate_report_directory(directory, data, report_id)
+            report_directory = workflow.design_directory(run_id, item["point_id"])
             content.append(html.H3(f"Candidate {item['point_id']}"))
             content.append(html.Div([
                 html.Button(
@@ -828,9 +864,9 @@ def selected_candidate_results(run_id: str | None, click_data: Any) -> list[Any]
                     id={"type": "use-candidate", "run": run_id, "point": item["point_id"]},
                     n_clicks=0,
                 ),
-                html.Span(" Fills the design inputs above; tick CFD there and run the design."),
+                html.Span(" Fills the design inputs above."),
             ], className="actions"))
-            content.extend(design_results(run_id, report_directory, report_id))
+            content.extend(design_results(run_id, report_directory, item["point_id"]))
         return content
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         return [html.P(f"Unable to load candidate report: {error}", className="error")]
@@ -851,6 +887,52 @@ def candidate_form_values(run_id: str, point_id: str) -> list[Any]:
             for key in STAGE_FORM_KEYS
         )
     return form_values
+
+
+def selected_point_options(run_id: str | None, click_data: Any) -> tuple[list[dict[str, str]], str | None]:
+    if not run_id or not isinstance(click_data, dict):
+        return [], None
+    customdata = click_data["points"][0]["customdata"]
+    if not isinstance(customdata, list) or len(customdata) != 2 or customdata[0] != run_id:
+        return [], None
+    data = read_json(run_directory(run_id) / "exploration.json")
+    selected = next((item for item in data["candidates"]
+                     if item.get("point_id") == customdata[1] and eligible_candidate(item)), None)
+    if selected is None:
+        raise ValueError("The selected candidate is unavailable")
+    matching = [
+        item for item in data["candidates"]
+        if eligible_candidate(item) and item["power_w"] == selected["power_w"]
+        and item["efficiency"] == selected["efficiency"]
+    ]
+    options = [{"label": item["point_id"], "value": item["point_id"]} for item in matching]
+    return options, options[0]["value"] if len(options) == 1 else None
+
+
+def collect_geometry(selection: dict[str, Any], slider_states: tuple[Any, ...],
+                     interiors: list[Any], interior_ids: list[dict[str, str]]) -> dict[str, Any]:
+    rows = copy.deepcopy(selection["rows"])
+    expected_ids = selection["editor_ids"]
+    if len(slider_states) != 2 * len(_ALL_SLIDERS):
+        raise ValueError("The geometry editor state is incomplete")
+    for index, spec in enumerate(_ALL_SLIDERS):
+        values, identifiers = slider_states[2 * index:2 * index + 2]
+        if len(values) != len(expected_ids) or len(identifiers) != len(expected_ids):
+            raise ValueError("The geometry editor is still loading")
+        for value, identifier in zip(values, identifiers):
+            editor = identifier["row"]
+            if editor not in expected_ids:
+                raise ValueError("The geometry belongs to a different selection")
+            rows[expected_ids[editor]]["values"][spec.slider_id] = value
+    if len(interiors) != len(expected_ids) or len(interior_ids) != len(expected_ids):
+        raise ValueError("The airfoil interior points are unavailable")
+    for interior, identifier in zip(interiors, interior_ids):
+        editor = identifier["row"]
+        if editor not in expected_ids:
+            raise ValueError("The geometry belongs to a different selection")
+        rows[expected_ids[editor]]["interior_points"] = interior
+    workflow.geometry_revision(rows)
+    return rows
 
 
 def progress_view(progress: Any) -> html.Div:
@@ -878,7 +960,7 @@ def progress_view(progress: Any) -> html.Div:
     return html.Div([html.P(label), bar], className="job-progress", role="status", **{"aria-live": "polite"})
 
 
-def render_run(run_id: str | None) -> Any:
+def render_run(run_id: str | None, rerun_status: dict[str, Any] | None = None) -> Any:
     if not run_id:
         return html.P("Run a design to view results here.")
     try:
@@ -892,6 +974,10 @@ def render_run(run_id: str | None) -> Any:
             content.append(html.P(status["error"], className="error"))
         if status.get("cfd_message"):
             content.append(html.P(status["cfd_message"], className="error"))
+        if rerun_status and rerun_status.get("kind") == "rerun" and rerun_status.get("status") in ("queued", "running"):
+            counts = rerun_status.get("progress", {})
+            content.append(progress_view({"phase": "Running rerun",
+                                          "completed": counts.get("completed"), "total": counts.get("total")}))
         if status["status"] in ("queued", "running") and status.get("phase") == "cfd":
             content.append(progress_view(status.get("progress")))
             content.append(html.P("The design is solved; midspan CFD is running in a background process."))
@@ -899,11 +985,12 @@ def render_run(run_id: str | None) -> Any:
             content.append(progress_view(status.get("progress")))
             content.append(html.P("Calculation is running in a background process."))
         elif status["kind"] == "design":
-            content.extend(design_results(run_id, directory))
+            content.extend(design_results(run_id, workflow.design_directory(run_id, None)))
         else:
             content.extend(exploration_results(run_id, directory))
         if status["status"] not in ("queued", "running") and status["kind"] != "optimization":
-            content.extend([html.H4("Available files"), artifact_links(run_id, directory)])
+            files_directory = workflow.design_directory(run_id, None) if status["kind"] == "design" else directory
+            content.extend([html.H4("Available files"), artifact_links(run_id, files_directory)])
         return content
     except (OSError, ValueError, KeyError, TypeError) as error:
         return html.P(f"Unable to read this run: {error}", className="error")
@@ -913,7 +1000,8 @@ def compare_runs(first: str | None, second: str | None) -> Any:
     if not first or not second:
         return html.P("Select two design runs.")
     try:
-        reports = [read_json(run_directory(run_id) / "turbine_report.json") for run_id in (first, second)]
+        reports = [read_json(workflow.design_directory(run_id, None) / "turbine_report.json")
+                   for run_id in (first, second)]
         keys = (
             ("Stage count", "stage_count"),
             ("Converged", "converged"),
@@ -935,15 +1023,18 @@ def compare_runs(first: str | None, second: str | None) -> Any:
 
 
 def create_app() -> Dash:
-    editor = build_airfoil_app(embedded=True).layout
-    app = Dash(__name__, title="HP turbine design", assets_folder=str(Path(__file__).parent / "assets"))
-    app.layout = make_layout(editor)
+    app = Dash(__name__, title="HP turbine design", assets_folder=str(Path(__file__).parent / "assets"),
+               suppress_callback_exceptions=True)
+    app.layout = make_layout
+    register_callbacks(app, include_standalone=False)
 
     @app.server.get("/ui-artifact/<run_id>/<filename>")
     def artifact(run_id: str, filename: str) -> Any:
         try:
-            directory = run_directory(run_id)
-        except ValueError:
+            root = run_directory(run_id)
+            status = read_json(root / "status.json")
+            directory = workflow.design_directory(run_id, None) if status["kind"] == "design" else root
+        except (OSError, ValueError, KeyError):
             abort(404)
         if Path(filename).name != filename or not (directory / filename).is_file():
             abort(404)
@@ -952,10 +1043,10 @@ def create_app() -> Dash:
     @app.server.get("/ui-cfd-artifact/<run_id>/<filename>")
     def cfd_artifact(run_id: str, filename: str) -> Any:
         try:
-            directory = run_directory(run_id)
-        except ValueError:
+            directory = workflow.cfd_directory(run_id, None)
+        except (OSError, ValueError, KeyError):
             abort(404)
-        if Path(filename).name != filename:
+        if directory is None or Path(filename).name != filename:
             abort(404)
         for folder in cfd_artifact_folders(directory):
             if (folder / filename).is_file():
@@ -968,14 +1059,27 @@ def create_app() -> Dash:
             abort(404)
         try:
             directory = run_directory(run_id)
-            data = read_json(directory / "exploration.json")
-            report_directory = candidate_report_directory(directory, data, report_id)
+            report_directory = workflow.design_directory(run_id, report_id)
             image = (report_directory / filename).resolve()
             if image.parent != report_directory or not image.is_file():
                 abort(404)
         except (OSError, ValueError, KeyError, TypeError):
             abort(404)
         return send_from_directory(report_directory, filename)
+
+    @app.server.get("/ui-candidate-cfd-artifact/<run_id>/<point_id>/<filename>")
+    def candidate_cfd_artifact(run_id: str, point_id: str, filename: str) -> Any:
+        if Path(filename).name != filename:
+            abort(404)
+        try:
+            directory = workflow.cfd_directory(run_id, point_id)
+            if directory is not None:
+                for folder in cfd_artifact_folders(directory):
+                    if (folder / filename).is_file():
+                        return send_from_directory(folder, filename)
+        except (OSError, ValueError, KeyError, TypeError):
+            abort(404)
+        abort(404)
 
     @app.callback(
         Output("stage-2", "style"), Output("share-field", "style"),
@@ -1015,6 +1119,7 @@ def create_app() -> Dash:
         cfd_model: str, *values: Any,
     ) -> tuple[Any, Any, Any, Any, Any]:
         message: Any = no_update
+        selected_output: Any = no_update
         if ctx.triggered_id in ("run-design", "run-sweep", "run-optimization"):
             keys = [item[0] for item in FIELDS] + ["vortex_law"]
             design = {"stage_count": count, "shaft_speed_rpm": speed, "first_share": first_share}
@@ -1045,44 +1150,253 @@ def create_app() -> Dash:
                     validated_bounds = optimization_bounds(bounds)
                     DesignSpace(stage_count=count, bounds=validated_bounds)
                     request["bounds"] = bounds
-                if kind == "design":
-                    request["cfd"] = cfd_request("cfd" in (cfd_choice or []), cfd_iterations, cfd_workers, cfd_model)
                 selected = start_job(request)
-                cfd_note = " with midspan CFD" if request.get("cfd") else ""
-                message = html.Span(f"Started {kind} run {selected[:8]}{cfd_note}.", className="success")
+                selected_output = selected
+                message = html.Span(f"Started {kind} run {selected[:8]}.", className="success")
             except (ValueError, TypeError, KeyError, OSError) as error:
                 message = html.Span(str(error), className="error")
         records = list_runs()
-        options = [
-            {"label": f"{record.get('created', '')[:19]} · {record.get('kind', 'unknown')} · "
-                      f"{record.get('status', 'unknown')} · {record['id'][:8]}",
-             "value": record["id"]}
-            for record in records
-        ]
+        options = run_options(records)
         design_options = [option for option, record in zip(options, records) if record.get("kind") == "design"]
-        return options, selected, design_options, design_options, message
+        return options, selected_output, design_options, design_options, message
 
     @app.callback(
         Output("results", "children"), Output("displayed-run", "data"),
-        Input("run-selector", "value"), Input("refresh", "n_intervals"),
+        Input("run-selector", "value"), Input("refresh", "n_intervals"), Input("workflow-selection", "data"),
         State("displayed-run", "data"),
     )
-    def update_results(run_id: str | None, tick: int, displayed: dict[str, Any] | None) -> tuple[Any, Any]:
+    def update_results(run_id: str | None, tick: int, selection: dict[str, Any] | None,
+                       displayed: dict[str, Any] | None) -> tuple[Any, Any]:
+        rerun_status = None
         try:
             revision = str((run_directory(run_id) / "status.json").stat().st_mtime_ns) if run_id else None
+            if run_id and read_json(run_directory(run_id) / "status.json")["kind"] == "design":
+                try:
+                    revision += ":" + workflow.report_revision(run_id, None)
+                except OSError:
+                    revision += ":no-report"
+            if run_id and selection and selection["run_id"] == run_id:
+                status_path = workflow.target_directory(run_id, selection["point_id"]) / "status.json"
+                if status_path.is_file():
+                    rerun_status = read_json(status_path)
+                    if rerun_status.get("kind") == "rerun" and rerun_status.get("status") in ("queued", "running"):
+                        revision += f":{selection['point_id']}:{status_path.stat().st_mtime_ns}"
         except (OSError, ValueError):
             revision = None
         current = {"id": run_id, "revision": revision}
         if displayed == current:
             return no_update, no_update
-        return render_run(run_id), current
+        return render_run(run_id, rerun_status), current
 
     @app.callback(
         Output("optimization-candidate-report", "children"),
-        Input("optimization-plot", "clickData"), Input("run-selector", "value"),
+        Input("optimization-plot", "clickData", allow_optional=True), Input("run-selector", "value"),
     )
     def update_candidate_report(click_data: Any, run_id: str | None) -> list[Any]:
         return selected_candidate_results(run_id, click_data)
+
+    @app.callback(
+        Output("candidate-selector", "options"), Output("candidate-selector", "value"),
+        Input("optimization-plot", "clickData", allow_optional=True), Input("run-selector", "value"),
+        State("candidate-selector", "value"),
+    )
+    def select_candidate(click_data: Any, run_id: str | None,
+                         selected: str | None) -> tuple[list[dict[str, str]], str | None]:
+        try:
+            if not click_data and run_id and selected:
+                status = read_json(run_directory(run_id) / "status.json")
+                if status["kind"] == "optimization":
+                    data = read_json(run_directory(run_id) / "exploration.json")
+                    if any(item.get("point_id") == selected and eligible_candidate(item)
+                           for item in data["candidates"]):
+                        return [{"label": selected, "value": selected}], selected
+            return selected_point_options(run_id, click_data)
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            return [], None
+
+    @app.callback(
+        Output("row-editors", "children"), Output("workflow-selection", "data"),
+        Output("geometry-message", "children"),
+        Input("run-selector", "value"), Input("candidate-selector", "value"), Input("refresh", "n_intervals"),
+        State("workflow-selection", "data"),
+    )
+    def load_geometry(run_id: str | None, point_id: str | None, tick: int,
+                      previous: dict[str, Any] | None) -> tuple[Any, Any, Any]:
+        if not run_id:
+            return [], None, "Run a design or select a saved run."
+        try:
+            status = read_json(run_directory(run_id) / "status.json")
+            if status["kind"] == "optimization" and not point_id:
+                return [], None, "Select a candidate on the optimization graph."
+            if status["kind"] == "design":
+                point_id = None
+            directory = workflow.design_directory(run_id, point_id)
+            revision = workflow.report_revision(run_id, point_id)
+            if previous and (previous["run_id"], previous["point_id"], previous["revision"]) == (
+                    run_id, point_id, revision):
+                return no_update, no_update, no_update
+            report = read_json(directory / "turbine_report.json")
+            if report["converged"] is not True:
+                raise ValueError("The selected design did not converge")
+            rows = editor_rows(report)
+            editors: list[Any] = []
+            identifiers = {}
+            for name, row in rows.items():
+                identifier = f"{name}|{run_id}|{point_id or 'design'}|{revision}"
+                identifiers[identifier] = name
+                title = name.replace("-", " ").replace("s1", "Stage 1").replace("s2", "Stage 2").title()
+                editors.append(html.Section([
+                    html.H3(title),
+                    editor_layout(True, identifier, row["values"], row["interior_points"]),
+                ]))
+            selection = {"run_id": run_id, "point_id": point_id, "revision": revision,
+                         "rows": rows, "editor_ids": identifiers}
+            note = ("Stator exit metal angles were set to the exit flow angles. "
+                    "This changes the generated geometry and may fail throat closure."
+                    if any(row["zero_deviation_adjusted"] for row in rows.values()) else
+                    "Geometry loaded from the selected design.")
+            return editors, selection, note
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
+            return [], None, html.Span(f"Cannot load geometry: {error}", className="error")
+
+    @app.callback(
+        Output({"type": "exit_metal_angle", "row": ALL}, "value"),
+        Output({"type": "inlet_metal_angle", "row": ALL}, "value"),
+        Output("angle-link-message", "children"),
+        Input({"type": "exit_metal_angle", "row": ALL}, "value"),
+        Input({"type": "inlet_metal_angle", "row": ALL}, "value"),
+        State({"type": "exit_metal_angle", "row": ALL}, "id"),
+        State({"type": "inlet_metal_angle", "row": ALL}, "id"),
+        State("workflow-selection", "data"),
+        prevent_initial_call=True,
+    )
+    def link_angles(exits: list[float], inlets: list[float], exit_ids: list[dict[str, str]],
+                    inlet_ids: list[dict[str, str]], selection: dict[str, Any] | None) -> tuple[Any, Any, Any]:
+        triggered = ctx.triggered_id
+        if not selection or not isinstance(triggered, dict) or triggered.get("row") not in selection["editor_ids"]:
+            raise PreventUpdate
+        name = selection["editor_ids"][triggered["row"]]
+        stage = int(name[1])
+        stator_name = row_id(stage, "stator")
+        rotor_name = row_id(stage, "rotor")
+        stator_id = next(key for key, value in selection["editor_ids"].items() if value == stator_name)
+        rotor_id = next(key for key, value in selection["editor_ids"].items() if value == rotor_name)
+        try:
+            stator_index = next(i for i, identifier in enumerate(exit_ids) if identifier["row"] == stator_id)
+            rotor_index = next(i for i, identifier in enumerate(inlet_ids) if identifier["row"] == rotor_id)
+            reference = selection["rows"][stator_name]
+            changed_exits = [no_update] * len(exits)
+            changed_inlets = [no_update] * len(inlets)
+            if name == stator_name and triggered["type"] == "exit_metal_angle":
+                beta = linked_beta(exits[stator_index], reference["absolute_speed"], reference["blade_speed"])
+                if math.isclose(beta, inlets[rotor_index], abs_tol=1e-10):
+                    raise PreventUpdate
+                changed_inlets[rotor_index] = beta
+            elif name == rotor_name and triggered["type"] == "inlet_metal_angle":
+                alpha = linked_alpha(inlets[rotor_index], reference["absolute_speed"],
+                                     reference["blade_speed"], exits[stator_index])
+                if math.isclose(alpha, exits[stator_index], abs_tol=1e-10):
+                    raise PreventUpdate
+                changed_exits[stator_index] = alpha
+            else:
+                raise PreventUpdate
+            return changed_exits, changed_inlets, ""
+        except (ValueError, TypeError, KeyError, StopIteration) as error:
+            return no_update, no_update, html.Span(f"Interface angles cannot be linked: {error}", className="error")
+
+    slider_inputs = [Input({"type": spec.slider_id, "row": ALL}, "value") for spec in _ALL_SLIDERS]
+    slider_ids = [State({"type": spec.slider_id, "row": ALL}, "id") for spec in _ALL_SLIDERS]
+    slider_states = [item for spec in _ALL_SLIDERS for item in (
+        State({"type": spec.slider_id, "row": ALL}, "value"),
+        State({"type": spec.slider_id, "row": ALL}, "id"),
+    )]
+
+    @app.callback(
+        Output("geometry-draft", "data"),
+        *slider_inputs, *slider_ids,
+        State({"type": "airfoil-interior-points", "row": ALL}, "data"),
+        State({"type": "airfoil-interior-points", "row": ALL}, "id"),
+        State("workflow-selection", "data"),
+    )
+    def update_geometry_draft(*args: Any) -> Any:
+        count = len(_ALL_SLIDERS)
+        selection = args[-1]
+        if not selection:
+            return None
+        paired = tuple(item for pair in zip(args[:count], args[count:2 * count]) for item in pair)
+        try:
+            return collect_geometry(selection, paired, args[-3], args[-2])
+        except (ValueError, TypeError, KeyError):
+            return None
+
+    @app.callback(
+        Output("workflow-start-message", "children"),
+        Input("rerun-geometry", "n_clicks"), Input("run-workflow-cfd", "n_clicks"),
+        State("workflow-selection", "data"),
+        State("cfd-iterations", "value"), State("cfd-workers", "value"), State("cfd-model", "value"),
+        *slider_states,
+        State({"type": "airfoil-interior-points", "row": ALL}, "data"),
+        State({"type": "airfoil-interior-points", "row": ALL}, "id"),
+        prevent_initial_call=True,
+    )
+    def submit_workflow(rerun_clicks: int, cfd_clicks: int, selection: dict[str, Any] | None,
+                        iterations: Any, workers: Any, model: str, *state: Any) -> Any:
+        if not selection:
+            return html.Span("Select a design and load its geometry first.", className="error")
+        try:
+            rows = collect_geometry(selection, state[:-2], state[-2], state[-1])
+            kind = "rerun" if ctx.triggered_id == "rerun-geometry" else "cfd"
+            if kind == "cfd":
+                require_current_interface(rows)
+            options = cfd_request(True, iterations, workers, model) if kind == "cfd" else None
+            workflow.start_workflow(selection["run_id"], selection["point_id"], kind,
+                                    selection["revision"], rows, options)
+            return html.Span(f"Started {kind}.", className="success")
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            return html.Span(str(error), className="error")
+
+    @app.callback(
+        Output("workflow-status", "children"), Output("workflow-cfd-results", "children"),
+        Output("workflow-candidate-result", "children"),
+        Input("refresh", "n_intervals"), Input("workflow-selection", "data"), Input("geometry-draft", "data"),
+    )
+    def workflow_results(tick: int, selection: dict[str, Any] | None,
+                         draft: dict[str, Any] | None) -> tuple[Any, Any, Any]:
+        if not selection:
+            return "", "", ""
+        try:
+            run_id, point_id = selection["run_id"], selection["point_id"]
+            target = workflow.target_directory(run_id, point_id)
+            status_path = target / "status.json"
+            status = read_json(status_path) if status_path.is_file() else {}
+            message = status.get("message", status.get("status", ""))
+            status_view: Any = html.Span(message, className="error" if status.get("status") == "failed" else "")
+            if status.get("status") in ("queued", "running"):
+                if status["kind"] == "rerun":
+                    status_view = ""
+                else:
+                    counts = status.get("progress", {})
+                    status_view = progress_view({"phase": f"Running {status['kind']}",
+                                                 "completed": counts.get("completed"), "total": counts.get("total")})
+            current = workflow.current_state(target)
+            cfd_view: Any = ""
+            directory = workflow.cfd_directory(run_id, point_id)
+            if directory is not None and (directory / CFD_DIRECTORY_NAME / CFD_REPORT_NAME).is_file():
+                expected = current.get("cfd_geometry")
+                if expected is None and not any(row["zero_deviation_adjusted"]
+                                                for row in selection["rows"].values()):
+                    expected = workflow.geometry_revision(selection["rows"])
+                if expected is None or draft is None or workflow.geometry_revision(draft) != expected:
+                    cfd_view = html.P("CFD results are stale for the current geometry.", className="error")
+                else:
+                    cfd_view = cfd_results(run_id, directory, point_id)
+            candidate_view: Any = ""
+            if point_id and current["design"] is not None:
+                candidate_view = [html.H3(f"Updated candidate {point_id}"),
+                                  *design_results(run_id, workflow.design_directory(run_id, point_id), point_id)]
+            return status_view, cfd_view, candidate_view
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            return html.Span(f"Cannot read workflow results: {error}", className="error"), "", ""
 
     design_form_outputs = [
         Output("stage-count", "value"), Output("shaft-speed", "value"), Output("first-share", "value"),

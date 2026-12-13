@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 
 import numpy as np
@@ -17,7 +17,7 @@ from Pipeline.Losses.losses_solver import AirfoilParams, RowKind, to_kacker_okap
 from Pipeline.Meanline.gas_props import GAS, AirState
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import SpanwiseFlow
 
-__all__ = ["Airfoil", "AirfoilSide", "BladeRow", "BladeRowDesign", "BladeSection", "OffsetPoint",
+__all__ = ["Airfoil", "AirfoilSide", "BladeRow", "BladeRowDesign", "BladeSection", "MidspanAirfoilDesign", "OffsetPoint",
            "ProfileShape", "SectionFlow", "TrailingEdgeCircle", "blade_row", "estimated_airfoil_params",
            "print_blade_row", "rotor_row", "section_buildable", "stagger_chart_covers", "stator_row"]
 
@@ -296,10 +296,18 @@ class ProfileShape:
 
 
 @dataclass(frozen=True)
+class MidspanAirfoilDesign:
+    stagger: float
+    inlet_metal_angle: float | None
+    exit_metal_angle: float | None
+
+
+@dataclass(frozen=True)
 class BladeRowDesign:
     aspect_ratio: float  # h / c at midspan
     zweifel: float = 0.8  # target at midspan, before rounding the blade count
     shape: ProfileShape = field(default_factory=ProfileShape)
+    midspan_airfoil: MidspanAirfoilDesign | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.aspect_ratio, bool) or not isinstance(self.aspect_ratio, (int, float)):
@@ -344,6 +352,7 @@ class BladeSection:
     pitch: float
     throat: float
     throat_exit_angle: float  # deg, unsigned exit flow angle the throat sets
+    allow_unmatched_throat: bool = False
 
     def __post_init__(self) -> None:
         for name in ("axial_chord", "pitch", "throat"):
@@ -352,7 +361,8 @@ class BladeSection:
                 raise ValueError(f"{name} must be finite and positive, got {value}")
         if not math.isfinite(self.throat_exit_angle):
             raise ValueError(f"throat_exit_angle must be finite, got {self.throat_exit_angle}")
-        if abs(self.throat_exit_angle - abs(self.flow.exit_angle)) > METAL_ANGLE_TOLERANCE:
+        if (not self.allow_unmatched_throat
+                and abs(self.throat_exit_angle - abs(self.flow.exit_angle)) > METAL_ANGLE_TOLERANCE):
             raise ValueError(
                 "throat exit angle must match the exit flow angle within "
                 f"{METAL_ANGLE_TOLERANCE:g} deg"
@@ -609,6 +619,19 @@ def blade_section(flow: SectionFlow, axial_chord: float, pitch: float, shape: Pr
     )
 
 
+def edited_midspan_section(section: BladeSection, design: MidspanAirfoilDesign,
+                           shape: ProfileShape) -> BladeSection:
+    inlet = section.flow.inlet_angle if design.inlet_metal_angle is None else design.inlet_metal_angle
+    exit_angle = section.flow.exit_angle if design.exit_metal_angle is None else design.exit_metal_angle
+    camberline = Camberline(1.0, design.stagger, inlet, exit_angle)
+    airfoil = Airfoil(camberline, shape.le_radius, shape.te_diam, shape.suction, shape.pressure)
+    throat = measure_throat(airfoil, section.pitch / section.axial_chord) * section.axial_chord
+    angle = throat_exit_angle(throat / section.pitch, section.flow.exit_mach,
+                              section.flow.gamma, section.flow.total_pressure_ratio)
+    return replace(section, airfoil=airfoil, throat=throat, throat_exit_angle=angle,
+                   allow_unmatched_throat=True)
+
+
 def blade_row(kind: RowKind, section_flows: list[SectionFlow], height: float, design: BladeRowDesign) -> BladeRow:
     """Axial chord from the midspan aspect ratio at its throat-matched stagger; blade count from the midspan Zweifel pitch."""
     midspan = section_flows[1]
@@ -626,6 +649,8 @@ def blade_row(kind: RowKind, section_flows: list[SectionFlow], height: float, de
     actual_midspan_pitch = 2 * math.pi * midspan.radius / blade_count
     rounding_error = abs(actual_midspan_pitch - zweifel_pitch) / zweifel_pitch
     target_pitch_chord = zweifel_pitch / chord
+    if design.midspan_airfoil is not None:
+        mid = edited_midspan_section(mid, design.midspan_airfoil, design.shape)
     return BladeRow(
         kind,
         blade_count,

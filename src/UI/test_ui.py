@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -55,6 +55,25 @@ def sample_design(stage_count: int = 1) -> dict:
 
 
 class DesignInputTests(unittest.TestCase):
+    def test_nonconverged_design_does_not_run_cfd(self) -> None:
+        solution = SimpleNamespace(converged=False)
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            with patch("UI.jobs.validate_design", return_value=object()), \
+                    patch("Helpers.turbine_solver.solve_turbine", return_value=solution), \
+                    patch("Runner.turbine_reports.write_turbine_reports",
+                          return_value=(directory / "report.csv", directory / "report.json")), \
+                    patch("Runner.main.geometry_exports_succeeded", return_value=True), \
+                    patch("Runner.turbine_run_records.turbine_report_warnings", return_value=[]), \
+                    patch("Runner.turbine_run_records.turbine_run_record", return_value={}), \
+                    patch("Runner.run_records.write_run_record"), \
+                    patch("UI.jobs.execute_cfd") as execute_cfd:
+                result = jobs.execute_design(directory, sample_design(), {"iterations": 1000})
+        self.assertEqual(result["status"], "non_converged")
+        self.assertEqual(result["cfd_status"], "skipped")
+        self.assertIn("did not converge", result["cfd_message"])
+        execute_cfd.assert_not_called()
+
     def test_optimizer_range_editor_and_submission(self) -> None:
         app = create_app()
         client = app.server.test_client()
@@ -161,6 +180,7 @@ class CandidateInputTests(unittest.TestCase):
                 run_id = str(uuid4())
                 directory = jobs.run_directory(run_id)
                 directory.mkdir()
+
                 original = sample_design(stage_count)
                 original["stage_1"]["degree_of_reaction"] = 0.34
                 original["stage_1"]["vortex_law"] = "exponential"
@@ -315,6 +335,84 @@ class JobTests(unittest.TestCase):
 
 
 class ResultTests(unittest.TestCase):
+    def test_rerun_progress_appears_in_selected_results_not_cfd(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            directory = jobs.run_directory(run_id)
+            directory.mkdir()
+            jobs.write_json(directory / "status.json", {"id": run_id, "kind": "design", "status": "completed"})
+            target = directory / "workflow" / "design"
+            target.mkdir(parents=True)
+            status_path = target / "status.json"
+            selection = {"run_id": run_id, "point_id": None, "rows": {}}
+            app = create_app()
+            client = app.server.test_client()
+            results_key = next(key for key in app.callback_map if key.startswith("..results.children"))
+            workflow_key = next(key for key in app.callback_map if key.startswith("..workflow-status.children"))
+            results_payload = {
+                "output": results_key,
+                "outputs": [{"id": "results", "property": "children"},
+                            {"id": "displayed-run", "property": "data"}],
+                "inputs": [{"id": "run-selector", "property": "value", "value": run_id},
+                           {"id": "refresh", "property": "n_intervals", "value": 1},
+                           {"id": "workflow-selection", "property": "data", "value": selection}],
+                "state": [{"id": "displayed-run", "property": "data", "value": None}],
+                "changedPropIds": ["refresh.n_intervals"],
+            }
+            workflow_payload = {
+                "output": workflow_key,
+                "outputs": [{"id": "workflow-status", "property": "children"},
+                            {"id": "workflow-cfd-results", "property": "children"},
+                            {"id": "workflow-candidate-result", "property": "children"}],
+                "inputs": [{"id": "refresh", "property": "n_intervals", "value": 1},
+                           {"id": "workflow-selection", "property": "data", "value": selection},
+                           {"id": "geometry-draft", "property": "data", "value": None}],
+                "state": [],
+                "changedPropIds": ["refresh.n_intervals"],
+            }
+            with patch("UI.app.design_results", return_value=[]), patch("UI.app.artifact_links", return_value=[]):
+                jobs.write_json(status_path, {"kind": "rerun", "status": "queued"})
+                response = client.post("/_dash-update-component", json=results_payload)
+                self.assertIn("Running rerun", str(response.get_json()))
+
+                jobs.write_json(status_path, {"kind": "rerun", "status": "running",
+                                              "progress": {"completed": 1, "total": 2}})
+                response = client.post("/_dash-update-component", json=results_payload)
+                self.assertEqual(response.status_code, 200)
+                data = response.get_json()["response"]
+                children = data["results"]["children"]
+                self.assertEqual(children[1]["props"]["className"], "job-progress")
+                self.assertIn("Running rerun: 1 of 2", str(children))
+                results_payload["state"][0]["value"] = data["displayed-run"]["data"]
+                response = client.post("/_dash-update-component", json=workflow_payload)
+                self.assertEqual(response.get_json()["response"]["workflow-status"]["children"], "")
+
+                jobs.write_json(status_path, {"kind": "rerun", "status": "running",
+                                              "progress": {"completed": 2, "total": 2}})
+                response = client.post("/_dash-update-component", json=results_payload)
+                self.assertIn("Running rerun: 2 of 2", str(response.get_json()))
+                results_payload["state"][0]["value"] = response.get_json()["response"]["displayed-run"]["data"]
+
+                jobs.write_json(status_path, {"kind": "rerun", "status": "completed", "message": "Finished"})
+                response = client.post("/_dash-update-component", json=results_payload)
+                self.assertNotIn("Running rerun", str(response.get_json()))
+                response = client.post("/_dash-update-component", json=workflow_payload)
+                self.assertIn("Finished", str(response.get_json()))
+
+                jobs.write_json(status_path, {"kind": "cfd", "status": "running",
+                                              "progress": {"completed": 1, "total": 4}})
+                response = client.post("/_dash-update-component", json=results_payload)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn("Running rerun", str(response.get_json()))
+                response = client.post("/_dash-update-component", json=workflow_payload)
+                self.assertIn("Running cfd: 1 of 4", str(response.get_json()))
+
+                jobs.write_json(status_path, {"kind": "rerun", "status": "queued"})
+                results_payload["inputs"][2]["value"] = {"run_id": str(uuid4()), "point_id": None}
+                results_payload["state"][0]["value"] = None
+                response = client.post("/_dash-update-component", json=results_payload)
+                self.assertNotIn("Running rerun", str(response.get_json()))
+
     def test_progress_is_shown_for_selected_calculation_and_cfd(self) -> None:
         with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
             run_id = str(uuid4())
@@ -361,6 +459,7 @@ class ResultTests(unittest.TestCase):
             for run_id, power in zip(ids, (10, 20)):
                 directory = jobs.run_directory(run_id)
                 directory.mkdir()
+                jobs.write_json(directory / "status.json", {"kind": "design"})
                 jobs.write_json(directory / "turbine_report.json", {
                     "stage_count": 1, "converged": True, "feasible": True,
                     "performance": {"total_to_static_efficiency": 0.8, "total_to_total_efficiency": 0.9,
@@ -414,7 +513,7 @@ class ResultTests(unittest.TestCase):
     def test_embedded_airfoil_editor_keeps_graph_next_to_controls(self) -> None:
         from Pipeline.Airfoil.visualizer import build_app
 
-        embedded = create_app().server.test_client().get("/_dash-layout").get_json()
+        embedded = build_app(embedded=True).server.test_client().get("/_dash-layout").get_json()
         standalone = build_app().server.test_client().get("/_dash-layout").get_json()
         editor = find_component(embedded, "className", "airfoil-editor")
         self.assertIsNotNone(editor)
@@ -430,6 +529,49 @@ class ResultTests(unittest.TestCase):
         self.assertEqual(standalone["props"]["style"]["flexWrap"], "wrap")
         self.assertIsNotNone(find_component(standalone, "id", "airfoil-figure"))
         self.assertIsNotNone(find_component(standalone, "id", "inlet_metal_angle"))
+
+    def test_row_editors_have_independent_callbacks_and_preserve_parameters(self) -> None:
+        from dash import Dash, html
+        from Pipeline.Airfoil.visualizer import _ALL_SLIDERS, editor_layout, register_callbacks, update_row_airfoil
+
+        values = {spec.slider_id: spec.value for spec in _ALL_SLIDERS}
+        values["le_radius"] = 0.123456789
+        interior = {"suction": [{"chord_ratio": 0.2, "offset_axial_chords": 0.05}], "pressure": []}
+        app = Dash(__name__)
+        app.layout = html.Div([
+            editor_layout(True, "s1-stator", values, interior),
+            editor_layout(True, "s1-rotor", values, interior),
+        ])
+        register_callbacks(app)
+        client = app.server.test_client()
+        layout = client.get("/_dash-layout").get_json()
+        slider = find_component(layout, "id", {"type": "le_radius", "row": "s1-stator"})
+        self.assertEqual(slider["props"]["value"], 0.123456789)
+        self.assertIsNotNone(find_component(layout, "id", {"type": "airfoil-figure", "row": "s1-rotor"}))
+        client.get("/_dash-dependencies")
+        key = next(key for key in app.callback_map if '"row":["MATCH"]' in key)
+        outputs = [{"id": {"type": name, "row": "s1-stator"}, "property": prop} for name, prop in (
+            ("airfoil-figure", "figure"), ("curvature-figure", "figure"), ("airfoil-readout", "children"),
+        )]
+        inputs = [
+            {"id": {"type": spec.slider_id, "row": "s1-stator"}, "property": "value", "value": values[spec.slider_id]}
+            for spec in _ALL_SLIDERS
+        ]
+        state = [{"id": {"type": "airfoil-interior-points", "row": "s1-stator"},
+                  "property": "data", "value": interior}]
+        changed = json.dumps({"row": "s1-stator", "type": "le_radius"}, separators=(",", ":"))
+        response = client.post("/_dash-update-component", json={
+            "output": key, "outputs": outputs, "inputs": inputs, "state": state,
+            "changedPropIds": [f"{changed}.value"],
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("figure", str(response.get_json()))
+        slider_values = [values[spec.slider_id] for spec in _ALL_SLIDERS]
+        with_point = update_row_airfoil(*slider_values, interior)[0]
+        without_point = update_row_airfoil(*slider_values, {"suction": [], "pressure": []})[0]
+        suction = next(trace for trace in with_point.data if trace.name == "SS control polygon")
+        original = next(trace for trace in without_point.data if trace.name == "SS control polygon")
+        self.assertEqual(len(suction.x), len(original.x) + 1)
 
     def test_sweep_persists_candidate_inputs_and_verification(self) -> None:
         from Helpers.stage_solver import Constraint
@@ -756,6 +898,7 @@ class CfdOptionTests(unittest.TestCase):
             run_id = str(uuid4())
             plot_directory = jobs.run_directory(run_id) / "cfd" / "plots"
             plot_directory.mkdir(parents=True)
+            jobs.write_json(jobs.run_directory(run_id) / "status.json", {"id": run_id, "kind": "design"})
             (plot_directory / "S1Stator_mesh.png").write_bytes(b"png")
             jobs.write_json(plot_directory.parent / "cfd_report.json", sample_cfd_report(plot_directory))
             rendered = str(cfd_results(run_id, jobs.run_directory(run_id)))
@@ -766,6 +909,241 @@ class CfdOptionTests(unittest.TestCase):
             self.assertEqual(client.get(f"/ui-cfd-artifact/{run_id}/cfd_report.json").status_code, 200)
             jobs.write_json(jobs.run_directory(run_id) / "request.json", {"kind": "design"})
             self.assertEqual(client.get(f"/ui-cfd-artifact/{run_id}/request.json").status_code, 404)
+
+
+class GeometryWorkflowTests(unittest.TestCase):
+    def report(self) -> dict:
+        from Pipeline.Airfoil.airfoil import Airfoil, BladeSection, ProfileShape, SectionFlow
+        from Pipeline.Airfoil.camberline import Camberline
+        from Pipeline.Airfoil.geometry_validation import validate_section
+        from Runner.turbine_reports import _blade_section_snapshot
+
+        shape = ProfileShape()
+        foil = Airfoil(Camberline(1.0, 25.0, 0.0, 60.0), shape.le_radius, shape.te_diam,
+                       shape.suction, shape.pressure)
+        flow = SectionFlow(0.5, 20 * 0.05 / (2 * 3.141592653589793), 0.0, 60.0, 0.5)
+        section = BladeSection(flow, foil, 0.05, 0.05, 0.02, 60.0)
+        snapshot = _blade_section_snapshot(section, validate_section(section, 20))
+        return {
+            "converged": True,
+            "stages": [{
+                "stage_index": 1,
+                "spanwise_profile": {"positions": {"midspan": {"stator_exit": {"velocity_triangle": {
+                    "blade_speed_m_s": 100.0,
+                    "absolute_axial_velocity_m_s": 150.0,
+                    "absolute_tangential_velocity_m_s": 150.0 * 3**0.5,
+                }}}}},
+                "stator_row": {"sections": {"midspan": snapshot}},
+                "rotor_row": {"sections": {"midspan": snapshot}},
+            }],
+        }
+
+    def test_profile_loading_and_bidirectional_velocity_link(self) -> None:
+        from UI.geometry import edited_design, editor_rows, linked_alpha, linked_beta
+
+        report = self.report()
+        section = report["stages"][0]["stator_row"]["sections"]["midspan"]
+        section["profile"]["parameters"]["camberline"]["exit_metal_angle_deg"] = 58.0
+        rows = editor_rows(report)
+        stator = rows["s1-stator"]
+        rotor = rows["s1-rotor"]
+        self.assertTrue(stator["zero_deviation_adjusted"])
+        self.assertEqual(stator["values"]["exit_metal_angle"], 60.0)
+        beta = linked_beta(61.0, stator["absolute_speed"], stator["blade_speed"])
+        self.assertAlmostEqual(linked_alpha(beta, stator["absolute_speed"], stator["blade_speed"], 60.0), 61.0)
+        rotor["values"]["inlet_metal_angle"] = beta
+        stator["values"]["exit_metal_angle"] = 61.0
+        with tempfile.TemporaryDirectory() as temporary:
+            design = jobs.validate_design(Path(temporary), sample_design())
+            edited = edited_design(design, rows)
+        self.assertEqual(edited.stages[0].inputs.alpha_2, 61.0)
+        self.assertIsNone(edited.stages[0].stator.midspan_airfoil.exit_metal_angle)
+        self.assertIsNone(edited.stages[0].rotor.midspan_airfoil.inlet_metal_angle)
+        rotor["values"]["inlet_metal_angle"] += 1
+        with self.assertRaisesRegex(ValueError, "not linked"):
+            edited_design(design, rows)
+
+    def test_overlapping_candidates_need_individual_selection(self) -> None:
+        from UI.app import selected_point_options
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            directory = jobs.run_directory(run_id)
+            directory.mkdir()
+            candidate = {"status": "feasible", "verification": "verified", "converged": True,
+                         "efficiency": 0.8, "power_w": 100.0}
+            candidates = [{**candidate, "point_id": "efficiency-1-1"}, {**candidate, "point_id": "power-1-1"}]
+            jobs.write_json(directory / "exploration.json", {"candidates": candidates})
+            click = {"points": [{"customdata": [run_id, "efficiency-1-1"]}]}
+            options, selected = selected_point_options(run_id, click)
+            self.assertEqual(len(options), 2)
+            self.assertIsNone(selected)
+
+    def test_two_stage_rows_keep_independent_edited_profiles(self) -> None:
+        from copy import deepcopy
+        from UI.geometry import edited_design, editor_rows
+
+        report = self.report()
+        second = deepcopy(report["stages"][0])
+        second["stage_index"] = 2
+        report["stages"].append(second)
+        rows = editor_rows(report)
+        rows["s2-rotor"]["values"]["le_radius"] = 0.12
+        with tempfile.TemporaryDirectory() as temporary:
+            design = jobs.validate_design(Path(temporary), sample_design(2))
+            edited = edited_design(design, rows)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(edited.stages[1].rotor.shape.le_radius, 0.12)
+        self.assertNotEqual(edited.stages[0].rotor.shape.le_radius, 0.12)
+
+    def test_failed_rerun_retains_active_results_and_candidate_isolation(self) -> None:
+        from UI import workflow
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            root = jobs.run_directory(run_id)
+            source = root / "candidates" / "efficiency-1-1"
+            source.mkdir(parents=True)
+            jobs.write_json(source / "turbine_report.json", self.report())
+            candidate = {"status": "feasible", "verification": "verified", "converged": True,
+                         "report_id": "efficiency-1-1"}
+            jobs.write_json(root / "exploration.json", {"candidates": [
+                {**candidate, "point_id": "efficiency-1-1"}, {**candidate, "point_id": "power-1-1"},
+            ]})
+            token = "a" * 32
+            target = workflow.target_directory(run_id, "power-1-1")
+            version = workflow.version_directory(target, token)
+            version.mkdir(parents=True)
+            request = {"kind": "rerun", "revision": workflow.report_revision(run_id, "power-1-1"), "rows": {}}
+            jobs.write_json(version / "workflow_request.json", request)
+            with patch("UI.workflow.rerun", side_effect=ValueError("throat mismatch")), \
+                    redirect_stderr(io.StringIO()):
+                workflow.worker(run_id, "power-1-1", token)
+            self.assertEqual(jobs.read_json(target / "status.json")["status"], "failed")
+            self.assertEqual(workflow.design_directory(run_id, "power-1-1"), source)
+            self.assertEqual(workflow.design_directory(run_id, "efficiency-1-1"), source)
+            jobs.write_json(target / "current.json", {"design": token, "cfd": None})
+            self.assertEqual(workflow.design_directory(run_id, "power-1-1"), version)
+            self.assertEqual(workflow.design_directory(run_id, "efficiency-1-1"), source)
+
+    def test_cfd_receives_edited_midspan_profile(self) -> None:
+        from Pipeline.Airfoil.airfoil import Airfoil, BladeRow, BladeSection, ProfileShape, SectionFlow
+        from Pipeline.Airfoil.camberline import Camberline
+        from Pipeline.CFD.blade_to_blade import profile_outline
+        from UI.geometry import editor_rows, profile_shape
+        from UI.workflow import cfd_solution
+        import numpy as np
+
+        @dataclass(frozen=True)
+        class Final:
+            stator: BladeRow
+            rotor: BladeRow
+
+        @dataclass(frozen=True)
+        class Stage:
+            evaluations: tuple[Final, ...]
+
+            @property
+            def final(self) -> Final:
+                return self.evaluations[-1]
+
+        @dataclass(frozen=True)
+        class Solution:
+            stages: tuple[Stage, ...]
+
+        shape = ProfileShape()
+        foil = Airfoil(Camberline(1.0, 25.0, 0.0, 60.0), shape.le_radius, shape.te_diam,
+                       shape.suction, shape.pressure)
+        flow = SectionFlow(0.5, 20 * 0.05 / (2 * 3.141592653589793), 0.0, 60.0, 0.5)
+        section = BladeSection(flow, foil, 0.05, 0.05, 0.02, 60.0)
+        row = BladeRow("stator", 20, 0.1, section, section, section, 2.0, 0.8, 0.05, 1.0, 0.0)
+        solution = Solution((Stage((Final(row, replace(row, kind="rotor")),)),))
+        rows = editor_rows(self.report())
+        rows["s1-rotor"]["values"]["inlet_metal_angle"] = 0.0
+        rows["s1-stator"]["values"]["le_radius"] = 0.11
+        with patch("Pipeline.Airfoil.airfoil.throat_exit_angle", return_value=58.0), \
+                patch("UI.workflow.validate_section", return_value=SimpleNamespace(passed=True)):
+            edited = cfd_solution(solution, rows)
+        edited_section = edited.stages[0].final.stator.midspan
+        self.assertEqual(edited_section.throat_exit_angle, 58.0)
+        self.assertEqual(edited_section.airfoil.le_radius, 0.11)
+        self.assertFalse((profile_outline(edited_section) == profile_outline(section)).all())
+        values = rows["s1-stator"]["values"]
+        edited_shape = profile_shape(rows["s1-stator"])
+        expected = Airfoil(
+            Camberline(1.0, values["stagger"], values["inlet_metal_angle"], values["exit_metal_angle"]),
+            edited_shape.le_radius, edited_shape.te_diam, edited_shape.suction, edited_shape.pressure,
+        )
+        np.testing.assert_allclose(edited_section.airfoil.coordinates(), expected.coordinates())
+        with patch("UI.workflow.validate_section", return_value=SimpleNamespace(
+                passed=False, checks=[SimpleNamespace(name="overlap", passed=False)])):
+            with self.assertRaisesRegex(ValueError, "geometry failed validation: overlap"):
+                cfd_solution(solution, rows)
+        rows["s1-stator"]["values"]["exit_metal_angle"] += 1
+        with self.assertRaisesRegex(ValueError, "interface angle changed"):
+            cfd_solution(solution, rows)
+
+    def test_workflow_commits_success_and_rejects_stale_or_busy_requests(self) -> None:
+        from UI import workflow
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            root = jobs.run_directory(run_id)
+            root.mkdir()
+            jobs.write_json(root / "status.json", {"kind": "design"})
+            jobs.write_json(root / "turbine_report.json", self.report())
+            target = workflow.target_directory(run_id, None)
+            target.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "changed"):
+                workflow.start_workflow(run_id, None, "rerun", "stale", {})
+            self.assertFalse((target / "active.lock").exists())
+            (target / "active.lock").write_text("busy", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "already running"):
+                workflow.start_workflow(run_id, None, "rerun", workflow.report_revision(run_id, None), {})
+            (target / "active.lock").unlink()
+            token = "b" * 32
+            version = workflow.version_directory(target, token)
+            version.mkdir(parents=True)
+            jobs.write_json(target / "current.json", {"design": None, "cfd": "c" * 32})
+            jobs.write_json(version / "workflow_request.json", {
+                "kind": "rerun", "revision": workflow.report_revision(run_id, None), "rows": {},
+            })
+            with patch("UI.workflow.rerun") as rerun:
+                workflow.worker(run_id, None, token)
+            rerun.assert_called_once()
+            self.assertEqual(workflow.current_state(target), {"design": token, "cfd": None})
+            self.assertEqual(jobs.read_json(target / "status.json")["status"], "completed")
+            self.assertTrue((root / "turbine_report.json").is_file())
+
+    def test_cfd_worker_uses_submitted_geometry_and_records_revision(self) -> None:
+        from UI import workflow
+        from UI.geometry import editor_rows
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            root = jobs.run_directory(run_id)
+            root.mkdir()
+            jobs.write_json(root / "status.json", {"kind": "design"})
+            jobs.write_json(root / "turbine_report.json", self.report())
+            target = workflow.target_directory(run_id, None)
+            token = "d" * 32
+            version = workflow.version_directory(target, token)
+            version.mkdir(parents=True)
+            rows = editor_rows(self.report())
+            jobs.write_json(version / "workflow_request.json", {
+                "kind": "cfd", "revision": workflow.report_revision(run_id, None), "rows": rows,
+                "options": {"iterations": 1000, "workers": 2, "model": "2d"},
+            })
+            solved, edited = object(), object()
+            study = SimpleNamespace(diverged_runs=(), converged=True)
+            with patch("UI.workflow.solve_selected", return_value=solved), \
+                    patch("UI.workflow.cfd_solution", return_value=edited) as apply_geometry, \
+                    patch("UI.workflow.run_cfd_stage", return_value=study) as run_cfd:
+                workflow.worker(run_id, None, token)
+            apply_geometry.assert_called_once_with(solved, rows)
+            self.assertIs(run_cfd.call_args.args[0], edited)
+            self.assertEqual(workflow.current_state(target)["cfd_geometry"], workflow.geometry_revision(rows))
+            self.assertEqual(workflow.cfd_directory(run_id, None), version)
 
 
 if __name__ == "__main__":

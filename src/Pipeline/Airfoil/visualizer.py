@@ -6,9 +6,9 @@ from dataclasses import dataclass
 
 import numpy as np
 import plotly.graph_objects as go
-from dash import Dash, Input, Output, callback, dcc, html, no_update
+from dash import MATCH, Dash, Input, Output, State, dcc, html, no_update
 
-from Pipeline.Airfoil.airfoil import Airfoil, AirfoilSide, ProfileShape
+from Pipeline.Airfoil.airfoil import Airfoil, AirfoilSide, OffsetPoint, ProfileShape
 from Pipeline.Airfoil.bezier import bezier_curvature, bezier_points
 from Pipeline.Airfoil.camberline import Camberline
 
@@ -110,6 +110,16 @@ _ERROR_STYLE = {"fontSize": "13px", "color": _INK, "lineHeight": 1.45, "margin":
 # ===================================================================== layout
 def build_app(embedded: bool = False) -> Dash:
     app = Dash(__name__, title="Airfoil construction")
+    app.layout = editor_layout(embedded=embedded)
+    register_callbacks(app)
+    return app
+
+
+def editor_layout(embedded: bool = False, row_id: str | None = None,
+                  values: dict[str, float] | None = None,
+                  interior_points: dict[str, list[dict[str, float]]] | None = None) -> html.Div:
+    if row_id is not None and (not row_id or values is None or interior_points is None):
+        raise ValueError("A row editor needs a row ID, profile values, and interior points")
     description = ("Each side is a Bezier curve from the camber LE to a junction, then a straight "
                    "line that leaves the camber TE tangent at ε and touches a circle of diameter "
                    "D_TE through the camber TE. The ε point, two evenly spaced points and the junction "
@@ -118,8 +128,8 @@ def build_app(embedded: bool = False) -> Dash:
                    "points sit on camber normals; α sets the first leg against the camber tangent. "
                    "Angles in degrees; lengths in axial chords.")
     side_columns = html.Div([
-        _slider_section("Suction side", SUCTION_SIDE_SLIDERS),
-        _slider_section("Pressure side", PRESSURE_SIDE_SLIDERS),
+        _slider_section("Suction side", SUCTION_SIDE_SLIDERS, row_id, values),
+        _slider_section("Pressure side", PRESSURE_SIDE_SLIDERS, row_id, values),
     ], style=_SIDE_COLUMNS_STYLE)
     controls_style = _CONTROLS_STYLE
     graph_style = _GRAPH_STYLE
@@ -131,53 +141,98 @@ def build_app(embedded: bool = False) -> Dash:
     controls = html.Div([
         html.H2("Airfoil", style=_HEADING_STYLE),
         html.P(description, style=_NOTE_STYLE),
-        _slider_section("Camberline", CAMBERLINE_SLIDERS),
-        _slider_section("Leading and trailing edges, shared by both sides", EDGE_SLIDERS),
+        _slider_section("Camberline", CAMBERLINE_SLIDERS, row_id, values),
+        _slider_section("Leading and trailing edges, shared by both sides", EDGE_SLIDERS, row_id, values),
         side_columns,
-        html.Div(id="airfoil-readout"),
+        html.Div(id=editor_id("airfoil-readout", row_id)),
     ], style=controls_style)
     responsive = True if embedded else "auto"
-    airfoil_graph = dcc.Graph(id="airfoil-figure", style={"height": "60vh"},
+    airfoil_graph = dcc.Graph(id=editor_id("airfoil-figure", row_id), style={"height": "60vh"},
                               config={"displaylogo": False}, responsive=responsive)
-    curvature_graph = dcc.Graph(id="curvature-figure", style={"height": "28vh"},
+    curvature_graph = dcc.Graph(id=editor_id("curvature-figure", row_id), style={"height": "28vh"},
                                 config={"displaylogo": False}, responsive=responsive)
-    app.layout = html.Div([controls, html.Div([airfoil_graph, curvature_graph], style=graph_style)],
-                          className="airfoil-editor", style=page_style)
-    return app
+    children = [controls, html.Div([airfoil_graph, curvature_graph], style=graph_style)]
+    if row_id is not None:
+        children.append(dcc.Store(id=editor_id("airfoil-interior-points", row_id), data=interior_points))
+    return html.Div(children, className="airfoil-editor", style=page_style)
 
 
-def _slider_section(title: str, specs: tuple[SliderSpec, ...]) -> html.Div:
-    return html.Div([html.H3(title, style=_SECTION_STYLE), *[_slider(spec) for spec in specs]])
+def editor_id(name: str, row_id: str | None) -> str | dict[str, str]:
+    return name if row_id is None else {"type": name, "row": row_id}
 
 
-def _slider(spec: SliderSpec) -> html.Div:
+def _slider_section(title: str, specs: tuple[SliderSpec, ...], row_id: str | None = None,
+                    values: dict[str, float] | None = None) -> html.Div:
+    return html.Div([html.H3(title, style=_SECTION_STYLE), *[_slider(spec, row_id, values) for spec in specs]])
+
+
+def _slider(spec: SliderSpec, row_id: str | None = None, values: dict[str, float] | None = None) -> html.Div:
     marks = {mark: f"{mark:g}{spec.unit}" for mark in spec.marks}
-    slider = dcc.Slider(id=spec.slider_id, min=spec.minimum, max=spec.maximum, step=spec.step,
-                        value=spec.value, marks=marks, updatemode="drag", allow_direct_input=True)
+    value = spec.value if values is None else values[spec.slider_id]
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{spec.slider_id} must be a finite number")
+    persistence = {"persistence": row_id, "persistence_type": "session"} if row_id is not None else {}
+    slider = dcc.Slider(id=editor_id(spec.slider_id, row_id), min=min(spec.minimum, value),
+                        max=max(spec.maximum, value), step=spec.step,
+                        value=value, marks=marks, updatemode="drag", allow_direct_input=True, **persistence)
     label = html.Label([f"{spec.label}  ", spec.symbol, html.Sub(spec.subscript)],
                        style=_LABEL_STYLE)
     return html.Div([label, slider], style={"marginBottom": "20px"})
 
 
 # ================================================================== callbacks
-@callback(
-    Output("airfoil-figure", "figure"),
-    Output("curvature-figure", "figure"),
-    Output("airfoil-readout", "children"),
-    *[Input(spec.slider_id, "value") for spec in _ALL_SLIDERS],
-)
 def update_airfoil(*slider_values: float | None) -> tuple[go.Figure, go.Figure, list[html.Div | html.P]]:
-    if None in slider_values:
-        return no_update, no_update, no_update
+    return render_airfoil(slider_values, {})
 
-    values = dict(zip((spec.slider_id for spec in _ALL_SLIDERS), slider_values))
+
+def update_row_airfoil(
+    *args: float | dict[str, list[dict[str, float]]] | None,
+) -> tuple[go.Figure, go.Figure, list[html.Div | html.P]]:
+    interior_points = args[-1]
+    if not isinstance(interior_points, dict):
+        raise ValueError("Airfoil interior points must be a mapping")
+    if set(interior_points) != {SUCTION, PRESSURE}:
+        raise ValueError("Airfoil interior points must include both sides")
+    slider_values: list[float | None] = []
+    for value in args[:-1]:
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))):
+            raise ValueError("Airfoil slider values must be numbers")
+        slider_values.append(value)
+    return render_airfoil(slider_values, interior_points)
+
+
+def register_callbacks(app: Dash, include_standalone: bool = True) -> None:
+    if include_standalone:
+        app.callback(
+            Output("airfoil-figure", "figure"),
+            Output("curvature-figure", "figure"),
+            Output("airfoil-readout", "children"),
+            *[Input(spec.slider_id, "value") for spec in _ALL_SLIDERS],
+        )(update_airfoil)
+    app.callback(
+        Output({"type": "airfoil-figure", "row": MATCH}, "figure"),
+        Output({"type": "curvature-figure", "row": MATCH}, "figure"),
+        Output({"type": "airfoil-readout", "row": MATCH}, "children"),
+        *[Input({"type": spec.slider_id, "row": MATCH}, "value") for spec in _ALL_SLIDERS],
+        State({"type": "airfoil-interior-points", "row": MATCH}, "data"),
+    )(update_row_airfoil)
+
+
+def render_airfoil(slider_values: tuple[float | None, ...] | list[float | None],
+                   interior_points: dict[str, list[dict[str, float]]]) -> tuple[go.Figure, go.Figure, list[html.Div | html.P]]:
+    values: dict[str, float] = {}
+    for spec, value in zip(_ALL_SLIDERS, slider_values):
+        if value is None:
+            return no_update, no_update, no_update
+        values[spec.slider_id] = value
     camberline_parameters = {spec.slider_id: values[spec.slider_id] for spec in CAMBERLINE_SLIDERS}
     stagger_range = _stagger_range_row(camberline_parameters["inlet_metal_angle"],
                                        camberline_parameters["exit_metal_angle"])
     try:
         camberline = Camberline(NORMALISED_AXIAL_CHORD, **camberline_parameters)
         airfoil = Airfoil(camberline, values["le_radius"], values["te_diam"],
-                          _airfoil_side(values, SUCTION), _airfoil_side(values, PRESSURE))
+                          _airfoil_side(values, SUCTION, interior_points),
+                          _airfoil_side(values, PRESSURE, interior_points))
     except ValueError as error:
         message = "No airfoil for these parameters; see the note beside the sliders."
         readout = [html.P(str(error), style=_ERROR_STYLE), stagger_range]
@@ -186,14 +241,19 @@ def update_airfoil(*slider_values: float | None) -> tuple[go.Figure, go.Figure, 
     return _airfoil_figure(airfoil), _curvature_figure(airfoil), readout
 
 
-def _airfoil_side(values: dict[str, float], side: str) -> AirfoilSide:
+def _airfoil_side(values: dict[str, float], side: str,
+                  interior_points: dict[str, list[dict[str, float]]]) -> AirfoilSide:
     def value(name: str) -> float:
         return values[f"{side}-{name}"]
 
     return AirfoilSide(alpha=value("alpha"), epsilon=value("epsilon"),
                        alpha_chord_ratio=value("alpha_chord_ratio"),
                        epsilon_chord_ratio=value("epsilon_chord_ratio"),
-                       line_start_chord_ratio=value("line_start_chord_ratio"))
+                       line_start_chord_ratio=value("line_start_chord_ratio"),
+                       interior_points=tuple(
+                           OffsetPoint(point["chord_ratio"], point["offset_axial_chords"])
+                           for point in interior_points.get(side, [])
+                       ))
 
 
 # ==================================================================== readout

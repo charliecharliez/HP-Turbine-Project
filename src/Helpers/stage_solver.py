@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
-from Pipeline.Airfoil.airfoil import (ROTOR_DESIGN, STATOR_DESIGN, BladeRow, BladeRowDesign, print_blade_row, rotor_row,
+from Pipeline.Airfoil.airfoil import (METAL_ANGLE_TOLERANCE, ROTOR_DESIGN, STATOR_DESIGN, BladeRow, BladeRowDesign, print_blade_row, rotor_row,
                              stagger_chart_covers, stator_row)
 from Constraints.boundary_conditions import boundary_conditions
 from Pipeline.Losses.losses_solver import (RowGeometry, RowLoss, RowLossInputs, StageEfficiency,
@@ -390,6 +390,14 @@ def reconcile_row_geometry(row: BladeRow, loss_inputs: RowLossInputs) -> RowGeom
             generated_value=generated_value,
             residual=residual,
             tolerance=GEOMETRY_LOSS_CLOSURE_TOLERANCE,
+        ))
+    if section.allow_unmatched_throat:
+        checks.append(GeometryLossCheck(
+            name="throat_exit_flow_angle_deg",
+            loss_value=abs(section.flow.exit_angle),
+            generated_value=section.throat_exit_angle,
+            residual=abs(section.throat_exit_angle - abs(section.flow.exit_angle)),
+            tolerance=METAL_ANGLE_TOLERANCE,
         ))
     expected_pitch = 2 * math.pi * section.flow.radius / row.blade_count
     pitch_residual = abs(section.pitch - expected_pitch) / expected_pitch

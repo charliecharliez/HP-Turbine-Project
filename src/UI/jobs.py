@@ -313,7 +313,13 @@ def execute_design(
         outcome = "completed"
     result: dict[str, Any] = {"status": outcome}
     if cfd is not None:
-        result.update(execute_cfd(directory, solution, geometry_passed, cfd, progress))
+        if solution.converged:
+            result.update(execute_cfd(directory, solution, geometry_passed, cfd, progress))
+        else:
+            result.update(
+                cfd_status="skipped",
+                cfd_message="CFD skipped: the design did not converge.",
+            )
     return result
 
 

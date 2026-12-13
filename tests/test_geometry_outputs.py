@@ -19,9 +19,10 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
 from Pipeline.Airfoil.airfoil import (
-    Airfoil, AirfoilSide, BladeRow, BladeSection, ProfileShape, SectionFlow, isentropic_area_ratio,
-    row_total_pressure_ratio, throat_exit_angle,
+    Airfoil, AirfoilSide, BladeRow, BladeSection, MidspanAirfoilDesign, ProfileShape, SectionFlow,
+    edited_midspan_section, isentropic_area_ratio, row_total_pressure_ratio, throat_exit_angle,
 )
+from Helpers.stage_solver import reconcile_row_geometry
 from Pipeline.Meanline.gas_props import AirState
 from Pipeline.Airfoil.bezier import bezier_curvature, bezier_curvature_slope, bezier_derivative
 from Pipeline.Airfoil.camberline import Camberline
@@ -82,6 +83,32 @@ class ThroatContinuityTests(unittest.TestCase):
     def test_section_flow_rejects_a_total_pressure_gain(self) -> None:
         with self.assertRaises(ValueError):
             SectionFlow(0.5, 0.3, 0.0, 70.0, 1.2, 1.3, 1.05)
+
+    def test_edited_section_reports_throat_flow_mismatch(self) -> None:
+        row = example_row()
+        edit = MidspanAirfoilDesign(stagger=25.0, inlet_metal_angle=None, exit_metal_angle=None)
+        section = edited_midspan_section(row.midspan, edit, ProfileShape())
+        row = replace(row, midspan=section)
+        geometry = SimpleNamespace(
+            pitch_chord=section.pitch_chord,
+            chord=section.chord,
+            axial_chord=section.axial_chord,
+            height=row.height,
+            max_thickness_chord=section.max_thickness_chord,
+            trailing_edge_throat=section.trailing_edge_throat,
+            throat_m=section.throat,
+            trailing_edge_thickness_m=section.trailing_edge_thickness,
+            inlet_metal_angle=section.airfoil.camberline.inlet_metal_angle,
+        )
+        closure = reconcile_row_geometry(row, SimpleNamespace(geometry=geometry))
+        throat_check = next(check for check in closure.checks if check.name == "throat_exit_flow_angle_deg")
+        self.assertAlmostEqual(throat_check.generated_value, section.throat_exit_angle)
+        self.assertFalse(throat_check.passed)
+        self.assertFalse(closure.passed)
+        matched_flow = replace(section.flow, exit_angle=section.throat_exit_angle)
+        matched = replace(section, flow=matched_flow)
+        closure = reconcile_row_geometry(replace(row, midspan=matched), SimpleNamespace(geometry=geometry))
+        self.assertTrue(closure.passed)
 
 
 class GeometryValidationTests(unittest.TestCase):
