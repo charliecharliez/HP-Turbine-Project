@@ -8,6 +8,7 @@ from Constraints.boundary_conditions import boundary_conditions
 from Helpers.design_models import JsonObject, JsonValue, RunRecord, RunStatus
 from Helpers.stage_solver import Constraint, StageDesign, vortex_law_name
 from Helpers.turbine_solver import TurbineDesign, TurbineSolution
+from Helpers.cooling_penalty import CoolingPenalty, cooling_penalty_snapshot
 
 
 def _warning_messages(values: object, context: str) -> list[str]:
@@ -70,6 +71,7 @@ def _stage_input_snapshot(stage: StageDesign) -> JsonObject:
         "stator_zweifel": stage.stator.zweifel,
         "rotor_midspan_aspect_ratio": stage.rotor.aspect_ratio,
         "rotor_zweifel": stage.rotor.zweifel,
+        "cooled": stage.cooling is not None,
         "exit_flow_limits": {
             "max_absolute_exit_mach": stage.exit_flow_limits.max_absolute_exit_mach,
             "max_absolute_exit_swirl_m_s": stage.exit_flow_limits.max_absolute_exit_swirl_m_s,
@@ -131,6 +133,7 @@ def _solution_snapshot(
     solution: TurbineSolution,
     output_directory: Path,
     geometry_exports_succeeded: bool | None,
+    cooling_penalty: CoolingPenalty | None,
 ) -> JsonObject:
     constraints: list[JsonValue] = [
         _constraint_snapshot(constraint, f"stage_{stage_index}")
@@ -157,6 +160,7 @@ def _solution_snapshot(
             "work_shares": list(performance.work_shares),
         },
         "constraints": constraints,
+        "cooling_penalty": cooling_penalty_snapshot(cooling_penalty) if cooling_penalty is not None else None,
         "outputs": {
             "turbine_report_json": str(output_directory / "turbine_report.json"),
             "turbine_report_csv": str(output_directory / "turbine_report.csv"),
@@ -174,11 +178,23 @@ def turbine_run_record(
     geometry_exports_succeeded: bool | None = None,
     reported_warnings: tuple[str, ...] = (),
     error: str | None = None,
+    cooling_penalty: CoolingPenalty | None = None,
 ) -> RunRecord:
     result = (
-        _solution_snapshot(solution, output_directory, geometry_exports_succeeded)
+        _solution_snapshot(solution, output_directory, geometry_exports_succeeded, cooling_penalty)
         if solution is not None
         else None
+    )
+    cooled = all(stage.cooling is not None for stage in design.stages)
+    cooling_assumption = (
+        "Turbine performance and feasibility include coolant sized by the m* method with film cooling, its heat "
+        "pickup, Hartsel mixing loss and rotor pumping work."
+        if cooled else "Turbine performance and feasibility use the uncooled design model."
+    )
+    cooling_warning = (
+        "Coolant demand uses a flat-plate gas-side heat-transfer coefficient and airfoil wetted area only; "
+        "endwalls, leakage and disc purge flows are excluded."
+        if cooled else "Cooling and metal-temperature feasibility are not assessed."
     )
     return RunRecord(
         run_id=str(uuid4()),
@@ -186,11 +202,11 @@ def turbine_run_record(
         input_snapshot=turbine_input_snapshot(design, configuration_path),
         assumptions=(
             "Air properties use the current CoolProp-backed model.",
-            "Turbine performance and feasibility use the current uncooled design model.",
-            "Feasibility includes only the implemented stage and first-rotor hub-to-tip checks.",
+            cooling_assumption,
+            "Feasibility includes only the implemented stage, coolant supply and first-rotor hub-to-tip checks.",
         ),
         warnings=(
-            "Cooling and metal-temperature feasibility are not assessed.",
+            cooling_warning,
             "Required two-dimensional CFD validation is not included.",
             "The AMBRA proposal is deferred; first-rotor hub-to-tip checks are limited rig checks.",
         ) + reported_warnings,

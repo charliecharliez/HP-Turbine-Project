@@ -24,9 +24,11 @@ from Helpers.stage_solver import (
     VortexLawCandidate,
     VortexLawComparison,
     compare_vortex_laws,
+    cooling_note,
     vortex_law_name,
 )
 from Helpers.turbine_solver import TurbineSolution
+from Helpers.cooling_penalty import RowCoolantLedger, row_coolant_snapshot
 from Pipeline.Airfoil.airfoil import AirfoilSide, BladeRow, BladeSection
 from Pipeline.Airfoil.geometry_validation import PROFILE_POINTS_PER_SIDE, TRAILING_EDGE_ARC_POINTS, SectionGeometry
 from Runner.geometry_outputs import RowGeometry, evaluate_row_geometry, write_geometry_outputs
@@ -301,7 +303,7 @@ def _row_loss_snapshot(loss: RowLoss) -> JsonObject:
         name: value
         for name, value in loss.incremental_pressure_components
     }
-    components["coolant_mixing"] = None
+    components["coolant_mixing"] = loss.coolant_mixing
     return {
         "row_kind": loss.kind,
         "pressure_loss_components": components,
@@ -315,7 +317,7 @@ def _row_loss_snapshot(loss: RowLoss) -> JsonObject:
         "reynolds_correction": loss.reynolds_correction,
         "supersonic_correction": loss.supersonic_correction,
         "chart_warnings": list(loss.chart_warnings),
-        "coolant_mixing_status": "deferred",
+        "coolant_mixing_status": "uncooled" if loss.coolant_mixing is None else "hartsel",
     }
 
 
@@ -572,7 +574,27 @@ def _stage_comparison_snapshot(
             stage.design.vortex_exponent,
         ),
         "spanwise_profile": _span_profile_snapshot(stage),
+        "cooling": _stage_cooling_snapshot(stage, stage_index),
         "constraints": constraints,
+    }
+
+
+def _stage_cooling_snapshot(stage: StageSolution, stage_index: int) -> JsonObject | None:
+    final = stage.final
+    if final.stator_cooling is None or final.rotor_cooling is None:
+        return None
+    if final.stator_mixing is None or final.rotor_mixing is None:
+        return None
+    coolant = final.meanline.coolant
+    return {
+        "vane_heat_pickup_j_kg": coolant.vane_heat_pickup,
+        "rotor_heat_pickup_j_kg": coolant.rotor_heat_pickup,
+        "rotor_ejection_relative_swirl_m_s": coolant.rotor_ejection_relative_swirl,
+        "rotor_coolant_pumping_work_j_kg": final.meanline.rotor_coolant_pumping_work,
+        "rows": [
+            row_coolant_snapshot(RowCoolantLedger(stage_index, final.stator_cooling, final.stator_mixing)),
+            row_coolant_snapshot(RowCoolantLedger(stage_index, final.rotor_cooling, final.rotor_mixing)),
+        ],
     }
 
 
@@ -621,7 +643,7 @@ def _comparison_snapshot(
                 "Additional stages add stator and rotor rows and may affect mass and flow-path length. "
                 "No validated total mass or axial-length model is applied."
             ),
-            "cooling_and_metal_temperature": "Not assessed.",
+            "cooling_and_metal_temperature": cooling_note(solution.design.stages),
             "automatic_stage_count_selection": "Not performed; compare separate run outputs.",
         },
     }

@@ -25,6 +25,8 @@ from Runner.run_records import write_run_record
 from Runner.turbine_run_records import turbine_report_warnings, turbine_run_record
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, run_cfd_stage
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
+from Pipeline.Cooling.cooling_demand import CoolingAssumptions
+from Helpers.cooling_penalty import CoolingPenalty, cooling_penalty, print_cooling_penalty
 
 SELECTED_DESIGN = TurbineDesign(stages=(
     StageDesign(inputs=Inputs(
@@ -36,7 +38,7 @@ SELECTED_DESIGN = TurbineDesign(stages=(
         beta_3=-70.0,  # deg
         loss_kinetic_stator=0.08,
         loss_kinetic_rotor=0.10,
-    )),
+    ), cooling=CoolingAssumptions()),
 ))
 
 CONFIG_KEYS = frozenset(("stage_count", "stages", "expansion_shares"))
@@ -54,6 +56,7 @@ STAGE_INPUT_KEYS = frozenset((
     "stator_zweifel",
     "rotor_midspan_aspect_ratio",
     "rotor_zweifel",
+    "cooled",
 ))
 
 VORTEX_LAWS = {
@@ -128,11 +131,15 @@ def _stage_design(configuration: dict[str, object], stage_number: int) -> StageD
             SELECTED_DESIGN.stages[0].rotor.zweifel,
         ),
     )
+    cooled = configuration.get("cooled", True)
+    if not isinstance(cooled, bool):
+        raise ValueError(f"cooled must be true or false, got {cooled!r}")
     return StageDesign(
         inputs=inputs,
         vortex_exponent=vortex_exponent,
         stator=stator_design,
         rotor=rotor_design,
+        cooling=CoolingAssumptions() if cooled else None,
     )
 
 
@@ -237,6 +244,17 @@ def _solve_and_record_failure(
         raise
 
 
+def _cooling_penalty_or_none(solution: TurbineSolution) -> CoolingPenalty | None:
+    """Cooled-against-uncooled comparison when every stage is cooled and the uncooled design solves."""
+    if any(stage.design.cooling is None for stage in solution.stages):
+        return None
+    try:
+        return cooling_penalty(solution)
+    except ValueError as error:
+        print(f"Cooling penalty unavailable: the uncooled comparison failed ({error})")
+        return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run a full one- or two-stage turbine design.")
     parser.add_argument("--config", type=Path, help="JSON file selecting stage count and stage inputs.")
@@ -283,6 +301,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"{error} Run record: {run_record_path}")
         return 2
 
+    penalty = _cooling_penalty_or_none(solution)
     csv_path, json_path = write_turbine_reports(solution, output_directory)
     geometry_passed = geometry_exports_succeeded(json_path)
     report_warnings = turbine_report_warnings(json_path)
@@ -297,10 +316,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         solution=solution,
         geometry_exports_succeeded=geometry_passed,
         reported_warnings=report_warnings,
+        cooling_penalty=penalty,
     )
     write_run_record(run_record_path, run_record)
 
     print_turbine_report(solution)
+    if penalty is not None:
+        print()
+        print_cooling_penalty(penalty)
     print(f"Run outputs: {csv_path}, {json_path}, and {run_record_path}")
     if arguments.cfd and geometry_passed:
         run_cfd_stage(solution, output_directory / CFD_DIRECTORY_NAME)

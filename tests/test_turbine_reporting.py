@@ -344,7 +344,7 @@ class TurbineReportingTests(unittest.TestCase):
             )
             stator_loss = payload["stages"][0]["stator_loss"]
             rotor_loss = payload["stages"][0]["rotor_loss"]
-            self.assertEqual(stator_loss["coolant_mixing_status"], "deferred")
+            self.assertEqual(stator_loss["coolant_mixing_status"], "uncooled")
             self.assertIn("profile_base", stator_loss["pressure_loss_components"])
             self.assertIn("supersonic_increment", rotor_loss["pressure_loss_components"])
             stage_loss = payload["stages"][0]["stage_loss_breakdown"]

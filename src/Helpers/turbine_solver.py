@@ -10,7 +10,8 @@ from scipy.optimize import brentq
 from Constraints.boundary_conditions import boundary_conditions
 from Pipeline.Meanline.gas_props import AirState, GAS
 from Pipeline.Meanline.solve_meanline import MeanlineResult, StageInlet
-from Helpers.stage_solver import Constraint, StageDesign, StageSolution, print_constraints, print_stage_report, solve_stage
+from Helpers.stage_solver import (Constraint, StageDesign, StageSolution, cooling_note, print_constraints,
+                                  print_stage_report, solve_stage)
 from Helpers.turbine_reporting import (
     build_stage_reports,
     print_spanwise_triangle_table,
@@ -167,9 +168,17 @@ def solve_stages_in_sequence(design: TurbineDesign, solve: Callable[[StageDesign
 
 def turbine_performance(inlet: StageInlet, meanlines: Sequence[MeanlineResult],
                         stage_work: Sequence[float]) -> TurbinePerformance:
-    """Overall uncooled performance from the turbine inlet to the last stage's exit."""
+    """Overall performance from the turbine inlet to the last stage's exit; work is per kg of main flow."""
     exit_state = meanlines[-1]
     specific_work = math.fsum(stage_work)
+    coolant_ideal_power_static = math.fsum(
+        meanline.coolant.total_mass_flow * meanline.coolant.isentropic_drop(exit_state.P_s3)
+        for meanline in meanlines
+    )
+    coolant_ideal_power_total = math.fsum(
+        meanline.coolant.total_mass_flow * meanline.coolant.isentropic_drop(exit_state.P_03)
+        for meanline in meanlines
+    )
     exit_swirl_velocity = exit_state.v_3 * math.sin(math.radians(exit_state.alpha_3))
     inlet_state = AirState.from_temperature_pressure(inlet.T_0, inlet.P_0 * 1e5)
     ideal_static = AirState.isentropic_from_temperature_pressure(
@@ -182,8 +191,12 @@ def turbine_performance(inlet: StageInlet, meanlines: Sequence[MeanlineResult],
         inlet.P_0 * 1e5,
         exit_state.P_03 * 1e5,
     )
-    ideal_work_static = inlet_state.enthalpy_j_kg - ideal_static.enthalpy_j_kg
-    ideal_work_total = inlet_state.enthalpy_j_kg - ideal_total.enthalpy_j_kg
+    ideal_work_static = (
+        inlet_state.enthalpy_j_kg - ideal_static.enthalpy_j_kg + coolant_ideal_power_static / inlet.m_dot
+    )
+    ideal_work_total = (
+        inlet_state.enthalpy_j_kg - ideal_total.enthalpy_j_kg + coolant_ideal_power_total / inlet.m_dot
+    )
     return TurbinePerformance(
         specific_work=specific_work,
         power_w=specific_work * inlet.m_dot,
@@ -236,4 +249,4 @@ def print_turbine_report(solution: TurbineSolution) -> None:
     print()
     print_constraints(solution.rig_constraints)
     status = "feasible" if solution.feasible else "NOT feasible"
-    print(f"Turbine is {status} (cooling and metal temperature not checked)")
+    print(f"Turbine is {status} ({cooling_note(solution.design.stages)})")

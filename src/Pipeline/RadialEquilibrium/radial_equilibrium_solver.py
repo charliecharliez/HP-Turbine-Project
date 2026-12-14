@@ -177,6 +177,10 @@ class SpanwiseFlow:
     inlet_air_state: AirState | None = None
     stator_exit_air_state: AirState | None = None
     rotor_exit_air_state: AirState | None = None
+    rotor_inlet_total_enthalpy: float | None = None  # J/kg, after the vane coolant; the stage inlet's when None
+    rotor_through_flow_fraction: float = 1.0  # rotor through-flow / mass flow after the rotor coolant mixes in
+    rotor_coolant_total_enthalpy: float = 0.0  # J/kg, absolute frame, mixed uniformly over the rotor exit span
+    rotor_heat_removed: float = 0.0  # J/kg of rotor through-flow, the rotor coolant's heat pickup
 
     def degree_of_reaction(self, stator_exit_pressure: float, rotor_exit_pressure: float) -> float:
         """Degree of reaction from CoolProp isentropic enthalpy drops."""
@@ -204,7 +208,7 @@ class SpanwiseFlow:
     def axial_velocity(self, radius: Radius, station: Station) -> Radius:
         shape = self.law.axial_velocity_squared_shape(radius, station)
         if station == 3:
-            shape = shape - 2 * self.specific_work(radius)
+            shape = shape - 2 * self.rotor_through_flow_fraction * self.specific_work(radius)
         return np.sqrt(shape + self.axial_velocity_constant[station])
 
     def stator_exit_radius(self, rotor_exit_radius: Radius) -> Radius:
@@ -221,14 +225,28 @@ class SpanwiseFlow:
         weighted_work = np.trapezoid(self.specific_work(radii) * mass_flux_weights, radii)
         return float(weighted_work / np.trapezoid(mass_flux_weights, radii))
 
-    def total_temperature(self, radius: Radius, station: Station) -> Radius:  # K
+    def total_enthalpy(self, radius: Radius, station: Station) -> Radius:  # J/kg
+        rotor_inlet = self.rotor_inlet_total_enthalpy
+        if rotor_inlet is None:
+            rotor_inlet = AirState.from_temperature_pressure(
+                self.inlet_total_temperature,
+                self.inlet_total_pressure * BAR,
+            ).enthalpy_j_kg
         if station == 2:
+            return rotor_inlet
+        through_flow = rotor_inlet - self.rotor_heat_removed - self.specific_work(radius)
+        coolant_fraction = 1 - self.rotor_through_flow_fraction
+        return self.rotor_through_flow_fraction * through_flow + coolant_fraction * self.rotor_coolant_total_enthalpy
+
+    def total_temperature(self, radius: Radius, station: Station) -> Radius:  # K
+        if station == 2 and self.rotor_inlet_total_enthalpy is None:
             return self.inlet_total_temperature
-        inlet_state = AirState.from_temperature_pressure(
-            self.inlet_total_temperature,
-            self.inlet_total_pressure * BAR,
-        )
-        exit_enthalpy = inlet_state.enthalpy_j_kg - self.specific_work(radius)
+        if station == 2:
+            return AirState.from_enthalpy_pressure(
+                self.rotor_inlet_total_enthalpy,
+                self.inlet_total_pressure * BAR,
+            ).temperature_k
+        exit_enthalpy = self.total_enthalpy(radius, 3)
         exit_pressure = self.mean_static_pressure[3] * BAR
 
         def temperature_at(enthalpy: float) -> float:
@@ -242,18 +260,7 @@ class SpanwiseFlow:
         axial_velocity = self.axial_velocity(radius, station)
         tangential_velocity = self.law.tangential_velocity(radius, station)
         kinetic_energy = (axial_velocity**2 + tangential_velocity**2) / 2
-        if station == 2:
-            total_enthalpy = AirState.from_temperature_pressure(
-                self.inlet_total_temperature,
-                self.inlet_total_pressure * BAR,
-            ).enthalpy_j_kg
-        else:
-            inlet_enthalpy = AirState.from_temperature_pressure(
-                self.inlet_total_temperature,
-                self.inlet_total_pressure * BAR,
-            ).enthalpy_j_kg
-            total_enthalpy = inlet_enthalpy - self.specific_work(radius)
-        static_enthalpy = total_enthalpy - kinetic_energy
+        static_enthalpy = self.total_enthalpy(radius, station) - kinetic_energy
         static_pressure = self.mean_static_pressure[station] * BAR
 
         def temperature_at(enthalpy: float) -> float:
@@ -393,16 +400,18 @@ def solve_radial_equilibrium(meanline: MeanlineResult, vortex_exponent: float = 
         else meanline.P_s3 * BAR / (GAS.R * meanline.T_3)
     )
 
+    rotor_through_flow_fraction = meanline.m_dot_2 / meanline.m_dot_3
+
     def rotor_shape_adjustment(radius: Radius) -> Radius:
-        return -2 * _specific_work(law, annulus_2, annulus_3, meanline.omega, radius)
+        return -2 * rotor_through_flow_fraction * _specific_work(law, annulus_2, annulus_3, meanline.omega, radius)
 
     return SpanwiseFlow(
         law=law,
         annulus={2: annulus_2, 3: annulus_3},
         axial_velocity_constant={
-            2: axial_velocity_constant(law, 2, annulus_2, meanline.m_dot, density_2),
+            2: axial_velocity_constant(law, 2, annulus_2, meanline.m_dot_2, density_2),
             3: axial_velocity_constant(
-                law, 3, annulus_3, meanline.m_dot, density_3, rotor_shape_adjustment
+                law, 3, annulus_3, meanline.m_dot_3, density_3, rotor_shape_adjustment
             ),
         },
         mean_static_pressure={2: meanline.P_s2, 3: meanline.P_s3},
@@ -413,6 +422,10 @@ def solve_radial_equilibrium(meanline: MeanlineResult, vortex_exponent: float = 
         inlet_air_state=meanline.inlet_air_state,
         stator_exit_air_state=meanline.stator_exit_air_state,
         rotor_exit_air_state=meanline.rotor_exit_air_state,
+        rotor_inlet_total_enthalpy=meanline.rotor_inlet_total_enthalpy,
+        rotor_through_flow_fraction=rotor_through_flow_fraction,
+        rotor_coolant_total_enthalpy=meanline.rotor_coolant_total_enthalpy,
+        rotor_heat_removed=meanline.rotor_heat_removed,
     )
 
 
@@ -430,7 +443,8 @@ def assess_spanwise_consistency(flow: SpanwiseFlow, meanline: MeanlineResult) ->
             tuple(state.radius * state.density * state.axial_velocity for state in states),
             radii,
         )
-        mass_flow_residuals[station] = float(integrated_flow - meanline.m_dot)
+        station_mass_flow = meanline.m_dot_2 if station == 2 else meanline.m_dot_3
+        mass_flow_residuals[station] = float(integrated_flow - station_mass_flow)
 
         mean_state = flow.station_state(annulus.mean_radius, station)
         if station == 2:

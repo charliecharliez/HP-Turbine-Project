@@ -1082,7 +1082,7 @@ class OptimizerTests(unittest.TestCase):
                 f"{temporary_directory}/final-selection.json",
             )
             payload = json.loads(path.read_text(encoding="utf-8"))
-        self.assertIn("Cooling and metal-temperature feasibility", payload["limitations"][1])
+        self.assertIn("Coolant is sized for the metal limit", payload["limitations"][1])
 
     def test_optimizer_run_record_exports_modes_candidates_and_cfd_boundary(self) -> None:
         candidate = OptimizerCandidate(
@@ -1111,6 +1111,7 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual(payload["modes"], ["efficiency", "power", "pareto"])
         self.assertEqual(payload["cfd_status"], "preparation_only")
         self.assertEqual(payload["candidates"][0]["status"], "feasible")
+        self.assertIsNone(payload["candidates"][0]["coolant_main_flow_percentage"])
 
     def test_unusable_expansion_shares_get_the_failure_penalty(self) -> None:
         space = DesignSpace(2)

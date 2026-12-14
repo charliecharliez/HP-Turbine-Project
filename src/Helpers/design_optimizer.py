@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import json
 import os
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 from enum import Enum
@@ -14,14 +14,21 @@ from pathlib import Path
 import numpy as np
 from scipy.optimize import differential_evolution
 
+from Constraints.boundary_conditions import boundary_conditions
 from Pipeline.Airfoil.airfoil import estimated_airfoil_params, stagger_chart_covers
-from Pipeline.Losses.losses_solver import StageEfficiency, rotor_losses, stage_efficiency, stator_losses
-from Pipeline.Meanline.solve_meanline import Inputs, MeanlineResult, solve_meanline
+from Pipeline.Cooling.cooling_demand import (CoolantMixing, CoolingAssumptions, RowCoolingDemand,
+                                             estimated_wetted_area_m2, rotor_coolant_mixing,
+                                             rotor_ejection_relative_swirl, rotor_heat_pickup, sized_rotor_cooling_demand,
+                                             sized_stator_cooling_demand, stage_coolant, stator_coolant_mixing)
+from Pipeline.Losses.losses_solver import (RowLossInputs, StageEfficiency, rotor_row_inputs, row_loss, stage_efficiency,
+                                           stator_row_inputs, with_coolant_mixing)
+from Pipeline.Meanline.solve_meanline import Inputs, MeanlineResult, StageCoolant, solve_meanline
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import solve_radial_equilibrium
 from Helpers.design_models import ProgressCallback
 from Helpers.design_space import ExitFlowLimits, VariableBounds
-from Helpers.stage_solver import (LOSS_TOLERANCE, MAX_PASSES, Constraint, StageDesign, inputs_with_losses, loss_change,
-                          stage_constraints)
+from Helpers.stage_solver import (COOLANT_TOLERANCE, EJECTION_SWIRL_TOLERANCE, HEAT_PICKUP_TOLERANCE, LOSS_TOLERANCE,
+                                  MAX_PASSES, Constraint, StageDesign, cooling_constraints, inputs_with_losses,
+                                  loss_change, stage_constraints)
 from Helpers.turbine_solver import (TurbineDesign, TurbinePerformance, TurbineSolution, rig_constraints,
                             solve_stages_in_sequence, solve_turbine, turbine_performance)
 
@@ -64,6 +71,7 @@ class OptimizerCandidate:
     converged: bool | None = None
     error: str = ""
     cfd_status: str = "not_requested"
+    coolant_percentage: float = math.nan  # % of the 30 kg/s main flow
 
 
 @dataclass(frozen=True)
@@ -72,7 +80,9 @@ class DesignSpace:
 
     stage_count: int
     bounds: VariableBounds = field(default_factory=VariableBounds)
-    base_stage: StageDesign = field(default_factory=lambda: StageDesign(inputs=FIRST_GUESS))
+    base_stage: StageDesign = field(
+        default_factory=lambda: StageDesign(inputs=FIRST_GUESS, cooling=CoolingAssumptions())
+    )
     exit_flow_limits: ExitFlowLimits | None = None
 
     def __post_init__(self) -> None:
@@ -237,19 +247,74 @@ class ScreenedTurbine:
     def feasible(self) -> bool:
         return not self.error and all(constraint.satisfied for constraint in self.constraints)
 
+    @property
+    def coolant_percentage(self) -> float:  # % of the 30 kg/s main flow
+        return coolant_percentage(stage.meanline for stage in self.stages)
+
+
+def coolant_percentage(meanlines: Iterable[MeanlineResult]) -> float:  # % of the 30 kg/s main flow
+    coolant_mass_flow = math.fsum(meanline.coolant.total_mass_flow for meanline in meanlines)  # kg/s
+    return 100 * coolant_mass_flow / boundary_conditions.m_dot
+
+
+def screened_row_coolant(meanline: MeanlineResult, row_inputs: RowLossInputs,
+                         assumptions: CoolingAssumptions) -> tuple[RowCoolingDemand, CoolantMixing]:
+    """Coolant demand and mixing of one row, its wetted area estimated from the screened pitch-to-chord ratio."""
+    geometry = row_inputs.geometry
+    mean_radius = (geometry.hub_radius_exit + geometry.tip_radius_exit) / 2  # m
+    wetted_area = estimated_wetted_area_m2(row_inputs.row_kind, geometry.pitch_chord, geometry.height, mean_radius)
+    if row_inputs.row_kind == "stator":
+        demand = sized_stator_cooling_demand(meanline, geometry.chord, wetted_area, assumptions)
+        return demand, stator_coolant_mixing(meanline, assumptions)
+    demand = sized_rotor_cooling_demand(meanline, geometry.chord, wetted_area, assumptions)
+    return demand, rotor_coolant_mixing(meanline, assumptions)
+
+
+def coolant_settled(used: StageCoolant, predicted: StageCoolant) -> bool:
+    return (
+        abs(predicted.vane_mass_flow - used.vane_mass_flow) < COOLANT_TOLERANCE
+        and abs(predicted.rotor_mass_flow - used.rotor_mass_flow) < COOLANT_TOLERANCE
+        and abs(predicted.rotor_ejection_relative_swirl - used.rotor_ejection_relative_swirl)
+        < EJECTION_SWIRL_TOLERANCE
+        and abs(predicted.rotor_heat_pickup - used.rotor_heat_pickup) < HEAT_PICKUP_TOLERANCE
+    )
+
 
 def screen_stage(design: StageDesign) -> ScreenedStage:
     """Meanline-loss loop with estimated blade geometry; raises ValueError on model failures and stagger-chart gaps."""
     inputs = design.inputs
+    if design.cooling is not None:
+        initial_coolant = stage_coolant(design.cooling, inputs.coolant.vane_mass_flow, inputs.coolant.rotor_mass_flow)
+        inputs = replace(inputs, coolant=initial_coolant)
+    demands: tuple[RowCoolingDemand, ...] = ()
     for _ in range(MAX_PASSES):
         meanline = solve_meanline(inputs, design.inlet)
         stator_params = estimated_airfoil_params(design.stator, meanline.alpha_1, meanline.alpha_2)
         rotor_params = estimated_airfoil_params(design.rotor, meanline.beta_2, meanline.beta_3)
-        stator_loss = stator_losses(meanline, stator_params)
-        rotor_loss = rotor_losses(meanline, rotor_params)
-        if loss_change(inputs, stator_loss, rotor_loss) < LOSS_TOLERANCE:
+        stator_inputs = stator_row_inputs(meanline, stator_params, design.stage_index)
+        rotor_inputs = rotor_row_inputs(meanline, rotor_params, design.stage_index)
+        stator_loss = row_loss(stator_inputs.geometry, stator_inputs.flow)
+        rotor_loss = row_loss(rotor_inputs.geometry, rotor_inputs.flow)
+        predicted_coolant = inputs.coolant
+        if design.cooling is not None:
+            stator_demand, stator_mixing = screened_row_coolant(meanline, stator_inputs, design.cooling)
+            rotor_demand, rotor_mixing = screened_row_coolant(meanline, rotor_inputs, design.cooling)
+            demands = (stator_demand, rotor_demand)
+            stator_loss = with_coolant_mixing(stator_loss, stator_mixing.pressure_loss_coefficient,
+                                              stator_inputs.flow.exit_mach, stator_inputs.flow.gamma)
+            rotor_loss = with_coolant_mixing(rotor_loss, rotor_mixing.pressure_loss_coefficient,
+                                             rotor_inputs.flow.exit_mach, rotor_inputs.flow.gamma)
+            predicted_coolant = replace(
+                inputs.coolant,
+                vane_mass_flow=stator_demand.coolant_mass_flow_kg_s,
+                rotor_mass_flow=rotor_demand.coolant_mass_flow_kg_s,
+                rotor_ejection_relative_swirl=rotor_ejection_relative_swirl(rotor_mixing, meanline),
+                rotor_heat_pickup=rotor_heat_pickup(meanline, design.cooling),
+            )
+        losses_settled = loss_change(inputs, stator_loss, rotor_loss) < LOSS_TOLERANCE
+        if losses_settled and coolant_settled(inputs.coolant, predicted_coolant):
             break
-        inputs = inputs_with_losses(inputs, stator_loss, rotor_loss)
+        inputs = replace(inputs_with_losses(inputs, stator_loss, rotor_loss), coolant=predicted_coolant)
     else:
         raise ValueError("Screening loss loop did not converge")
 
@@ -261,12 +326,15 @@ def screen_stage(design: StageDesign) -> ScreenedStage:
             raise ValueError(f"Stagger chart: span fraction {span.span_fraction:g} outside KO Fig. 5")
 
     chart_warning_count = len(stator_loss.chart_warnings + rotor_loss.chart_warnings)
+    constraints = stage_constraints(meanline, inputs.N_shaft, spanwise_flow.hub.degree_of_reaction,
+                                    chart_warning_count, design.exit_flow_limits)
+    if design.cooling is not None:
+        constraints += cooling_constraints(demands, design.cooling)
     return ScreenedStage(
         inputs=inputs,
         meanline=meanline,
         efficiency=stage_efficiency(meanline, rotor_loss),
-        constraints=stage_constraints(meanline, inputs.N_shaft, spanwise_flow.hub.degree_of_reaction,
-                                      chart_warning_count, design.exit_flow_limits),
+        constraints=constraints,
     )
 
 
@@ -376,6 +444,7 @@ def screen_population_member(member: tuple[DesignSpace, int, tuple[float, ...]])
             efficiency=math.nan, power_w=math.nan, design=None, variables=variables,
             error=f"{type(error).__name__}: {error}",
         )
+    coolant = math.nan
     if screened.error or screened.performance is None:
         status = CandidateStatus.FAILED
         efficiency = math.nan
@@ -384,10 +453,11 @@ def screen_population_member(member: tuple[DesignSpace, int, tuple[float, ...]])
         status = CandidateStatus.FEASIBLE if screened.feasible else CandidateStatus.INFEASIBLE
         efficiency = screened.performance.total_to_static
         power_w = screened.performance.power_w
+        coolant = screened.coolant_percentage
     return OptimizerCandidate(
         candidate_id=candidate_id, stage_count=space.stage_count, status=status, efficiency=efficiency,
         power_w=power_w, design=design, variables=variables, constraints=screened.constraints,
-        error=screened.error,
+        error=screened.error, coolant_percentage=coolant,
     )
 
 
@@ -472,6 +542,7 @@ def optimize_turbine(
                 power_w=solution.performance.power_w,
                 constraints=solution.constraints,
                 converged=solution.converged,
+                coolant_percentage=coolant_percentage(stage.final.meanline for stage in solution.stages),
             )
             candidates_by_key[key] = updated
     for design, error in verification_errors:
@@ -690,6 +761,9 @@ def optimizer_candidate_record(candidate: OptimizerCandidate) -> dict[str, objec
         "status": candidate.status.value,
         "efficiency": candidate.efficiency,
         "power_w": candidate.power_w,
+        "coolant_main_flow_percentage": (
+            candidate.coolant_percentage if math.isfinite(candidate.coolant_percentage) else None
+        ),
         "variables": list(candidate.variables),
         "converged": candidate.converged,
         "error": candidate.error,
@@ -739,7 +813,8 @@ def final_selection_record(selection: FinalSelection) -> dict[str, object]:
         ],
         "limitations": [
             "Meanline/loss/geometry result is provisional until CFD validation.",
-            "Cooling and metal-temperature feasibility are not assessed.",
+            "Coolant is sized for the metal limit by the m* method; screening estimates wetted area from the "
+            "pitch-to-chord ratio and the reference design's perimeter-to-chord ratio.",
             "AMBRA testing is not assessed.",
         ],
     }
@@ -781,17 +856,19 @@ def print_optimization_summary(result: OptimizationResult) -> None:
     stage_count = result.space.stage_count
     print(f"{stage_count}-stage optimization: {result.evaluations} screened designs over {result.generations} "
           f"generations ({result.message})")
-    print(f"{'N [rpm]':>9}{'screened':>10}{'eta_ts':>9}{'eta_tt':>9}  status")
+    print(f"{'N [rpm]':>9}{'screened':>10}{'eta_ts':>9}{'eta_tt':>9}{'coolant %':>11}  status")
     for solution in result.verified:
         problems = [constraint.name for constraint in solution.constraints if not constraint.satisfied]
         if not solution.converged:
             problems.insert(0, "not converged")
         status = "feasible" if solution.feasible else "; ".join(problems)
         screened = result.screened_efficiency[design_key(solution.design)]
+        coolant = coolant_percentage(stage.final.meanline for stage in solution.stages)
         print(f"{solution.design.stages[0].inputs.N_shaft:>9.0f}{screened:>10.4f}"
-              f"{solution.performance.total_to_static:>9.4f}{solution.performance.total_to_total:>9.4f}  {status}")
+              f"{solution.performance.total_to_static:>9.4f}{solution.performance.total_to_total:>9.4f}"
+              f"{coolant:>11.2f}  {status}")
     for design, message in result.verification_errors:
-        print(f"{design.stages[0].inputs.N_shaft:>9.0f}{'':>28}  {message}")
+        print(f"{design.stages[0].inputs.N_shaft:>9.0f}{'':>39}  {message}")
 
     selected = result.selected
     if selected is None:

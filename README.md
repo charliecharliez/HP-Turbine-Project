@@ -16,7 +16,7 @@ CONSTRAINTS: Current stage and first-rotor hub-to-tip checks
 OUTPUT: Run record, performance reports, flow triangles, geometry exports
 ```
 
-Cooling and metal-temperature feasibility are not assessed by the current model.
+The selected single-stage design is cooled: each row's coolant is sized to hold the metal at 1250 K (m* method with film cooling), its mixing loss and heat pickup feed back into the meanline, and each run reports the cooled-against-uncooled penalty.
 
 ## Who Uses This
 

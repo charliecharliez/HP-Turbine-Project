@@ -17,9 +17,17 @@ from Pipeline.Meanline.solve_meanline import Inputs, MeanlineResult, StageInlet,
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import (EXPONENTIAL, FIRST_POWER, FREE_VORTEX, SpanwiseFlow,
                                                          SpanwiseConsistency, assess_spanwise_consistency,
                                                          print_spanwise_table, solve_radial_equilibrium)
+from Pipeline.Cooling.cooling_demand import (CoolantMixing, CoolingAssumptions, RowCoolingDemand,
+                                             print_coolant_mixing, print_cooling_demand, rotor_coolant_mixing,
+                                             rotor_cooling_demand, rotor_ejection_relative_swirl, stage_coolant,
+                                             stator_coolant_mixing, stator_cooling_demand, rotor_heat_pickup)
+from Pipeline.Losses.losses_solver import with_coolant_mixing
 from Helpers.design_space import ExitFlowLimits
 
 LOSS_TOLERANCE = 1e-6  # largest change of either kinetic loss coefficient between passes
+COOLANT_TOLERANCE = 1e-6  # kg/s, largest change of either row's coolant flow between passes
+EJECTION_SWIRL_TOLERANCE = 1e-4  # m/s, largest change of the rotor coolant jet's relative swirl between passes
+HEAT_PICKUP_TOLERANCE = 1e-3  # J/kg, largest change of the rotor coolant's heat pickup between passes
 MASS_FLOW_TOLERANCE = 1e-8  # kg/s
 ENERGY_RELATIVE_TOLERANCE = 1e-9
 ENERGY_ABSOLUTE_TOLERANCE = 1e-6  # J/kg
@@ -40,6 +48,7 @@ class StageDesign:
     stator: BladeRowDesign = STATOR_DESIGN
     rotor: BladeRowDesign = ROTOR_DESIGN
     exit_flow_limits: ExitFlowLimits = field(default_factory=ExitFlowLimits)
+    cooling: CoolingAssumptions | None = None  # None leaves the stage uncooled
 
     def __post_init__(self) -> None:
         if isinstance(self.stage_index, bool) or not isinstance(self.stage_index, int) or self.stage_index < 1:
@@ -104,10 +113,50 @@ class StageEvaluation:
     transonic_assessment: TransonicAssessment
     spanwise_consistency: SpanwiseConsistency
     geometry_loss_closure: GeometryLossClosure
+    stator_cooling: RowCoolingDemand | None = None
+    rotor_cooling: RowCoolingDemand | None = None
+    stator_mixing: CoolantMixing | None = None
+    rotor_mixing: CoolantMixing | None = None
+    predicted_rotor_heat_pickup: float | None = None  # J/kg of rotor coolant
+
+    @property
+    def rotor_heat_pickup_change(self) -> float:  # J/kg
+        if self.predicted_rotor_heat_pickup is None:
+            return 0.0
+        return abs(self.predicted_rotor_heat_pickup - self.inputs.coolant.rotor_heat_pickup)
 
     @property
     def loss_change(self) -> float:
         return loss_change(self.inputs, self.stator_loss, self.rotor_loss)
+
+    @property
+    def predicted_ejection_swirl(self) -> float:  # m/s
+        if self.rotor_mixing is None:
+            return self.inputs.coolant.rotor_ejection_relative_swirl
+        return rotor_ejection_relative_swirl(self.rotor_mixing, self.meanline)
+
+    @property
+    def ejection_swirl_change(self) -> float:  # m/s
+        return abs(self.predicted_ejection_swirl - self.inputs.coolant.rotor_ejection_relative_swirl)
+
+    @property
+    def coolant_change(self) -> float:  # kg/s
+        """Largest difference between the coolant flows the meanline mixed in and those the rows need."""
+        if self.stator_cooling is None or self.rotor_cooling is None:
+            return 0.0
+        coolant = self.inputs.coolant
+        stator_change = abs(self.stator_cooling.coolant_mass_flow_kg_s - coolant.vane_mass_flow)
+        rotor_change = abs(self.rotor_cooling.coolant_mass_flow_kg_s - coolant.rotor_mass_flow)
+        return max(stator_change, rotor_change)
+
+    @property
+    def needs_another_pass(self) -> bool:
+        return (
+            self.loss_change >= LOSS_TOLERANCE
+            or self.coolant_change >= COOLANT_TOLERANCE
+            or self.ejection_swirl_change >= EJECTION_SWIRL_TOLERANCE
+            or self.rotor_heat_pickup_change >= HEAT_PICKUP_TOLERANCE
+        )
 
     @property
     def mass_flow_residual(self) -> float:
@@ -129,8 +178,19 @@ class StageEvaluation:
             )
         )
 
-    def inputs_with_predicted_losses(self) -> Inputs:
-        return inputs_with_losses(self.inputs, self.stator_loss, self.rotor_loss)
+    def next_inputs(self) -> Inputs:
+        """Inputs carrying the predicted loss coefficients and the coolant flows the rows need."""
+        inputs = inputs_with_losses(self.inputs, self.stator_loss, self.rotor_loss)
+        if self.stator_cooling is None or self.rotor_cooling is None:
+            return inputs
+        coolant = replace(
+            inputs.coolant,
+            vane_mass_flow=self.stator_cooling.coolant_mass_flow_kg_s,
+            rotor_mass_flow=self.rotor_cooling.coolant_mass_flow_kg_s,
+            rotor_ejection_relative_swirl=self.predicted_ejection_swirl,
+            rotor_heat_pickup=self.predicted_rotor_heat_pickup,
+        )
+        return replace(inputs, coolant=coolant)
 
 
 def loss_change(inputs: Inputs, stator_loss: RowLoss, rotor_loss: RowLoss) -> float:
@@ -170,7 +230,7 @@ class StageSolution:
     @property
     def converged(self) -> bool:
         return (
-            self.final.loss_change < LOSS_TOLERANCE
+            not self.final.needs_another_pass
             and self.final.balances_converged
             and self.final.geometry_loss_closure.converged
         )
@@ -326,7 +386,7 @@ def compare_vortex_laws(stage: StageSolution) -> VortexLawComparison:
         limitations=(
             "Radial-equilibrium comparison only; no CFD or experimental validation.",
             "Continuity is calibrated with meanline density.",
-            "Cooling and metal-temperature feasibility are not assessed.",
+            "Coolant demand is sized only for the solved law, not re-sized for the alternatives.",
         ),
     )
 
@@ -444,6 +504,23 @@ def evaluate_stage(inputs: Inputs, design: StageDesign) -> StageEvaluation:
         design.stage_index,
         geometry_override=loss_row_geometry(meanline, rotor),
     )
+    stator_loss = row_loss(stator_loss_inputs.geometry, stator_loss_inputs.flow)
+    rotor_loss = row_loss(rotor_loss_inputs.geometry, rotor_loss_inputs.flow)
+    stator_cooling = None
+    rotor_cooling = None
+    stator_mixing = None
+    rotor_mixing = None
+    predicted_rotor_heat_pickup = None
+    if design.cooling is not None:
+        stator_cooling = stator_cooling_demand(meanline, stator, design.cooling)
+        rotor_cooling = rotor_cooling_demand(meanline, rotor, design.cooling)
+        stator_mixing = stator_coolant_mixing(meanline, design.cooling)
+        rotor_mixing = rotor_coolant_mixing(meanline, design.cooling)
+        predicted_rotor_heat_pickup = rotor_heat_pickup(meanline, design.cooling)
+        stator_loss = with_coolant_mixing(stator_loss, stator_mixing.pressure_loss_coefficient,
+                                          stator_loss_inputs.flow.exit_mach, stator_loss_inputs.flow.gamma)
+        rotor_loss = with_coolant_mixing(rotor_loss, rotor_mixing.pressure_loss_coefficient,
+                                         rotor_loss_inputs.flow.exit_mach, rotor_loss_inputs.flow.gamma)
     return StageEvaluation(
         inputs=inputs,
         meanline=meanline,
@@ -452,8 +529,8 @@ def evaluate_stage(inputs: Inputs, design: StageDesign) -> StageEvaluation:
         rotor=rotor,
         stator_loss_inputs=stator_loss_inputs,
         rotor_loss_inputs=rotor_loss_inputs,
-        stator_loss=row_loss(stator_loss_inputs.geometry, stator_loss_inputs.flow),
-        rotor_loss=row_loss(rotor_loss_inputs.geometry, rotor_loss_inputs.flow),
+        stator_loss=stator_loss,
+        rotor_loss=rotor_loss,
         transonic_assessment=assess_transonic(
             meanline,
             spanwise_flow,
@@ -468,6 +545,11 @@ def evaluate_stage(inputs: Inputs, design: StageDesign) -> StageEvaluation:
             rotor,
             rotor_loss_inputs,
         ),
+        stator_cooling=stator_cooling,
+        rotor_cooling=rotor_cooling,
+        stator_mixing=stator_mixing,
+        rotor_mixing=rotor_mixing,
+        predicted_rotor_heat_pickup=predicted_rotor_heat_pickup,
     )
 
 
@@ -502,21 +584,48 @@ def stage_constraints(meanline: MeanlineResult, shaft_speed: float, hub_reaction
     return tuple(constraints)
 
 
+def cooling_constraints(demands: Sequence[RowCoolingDemand | None],
+                        assumptions: CoolingAssumptions) -> tuple[Constraint, ...]:
+    """Each row's coolant supply must reach the total pressure its jets are assumed to leave at."""
+    return tuple(
+        Constraint(f"{demand.row_kind.title()} coolant supply P_c/P_0", demand.supply_pressure_ratio,
+                   assumptions.ejection_total_pressure_ratio, is_upper_limit=False)
+        for demand in demands
+        if demand is not None
+    )
+
+
+def cooling_note(designs: Sequence[StageDesign]) -> str:
+    assumptions = [design.cooling for design in designs if design.cooling is not None]
+    if len(assumptions) < len(designs):
+        return "uncooled: cooling and metal temperature not checked"
+    metal_temperatures = sorted({cooling.metal_temperature_k for cooling in assumptions})
+    metal_text = ", ".join(f"{temperature:g}" for temperature in metal_temperatures)
+    return f"coolant sized to hold the metal at {metal_text} K; coolant supply pressure checked"
+
+
 def solve_stage(design: StageDesign = StageDesign()) -> StageSolution:
-    """Repeat every module until the loss coefficients the meanline uses match the Kacker-Okapuu prediction."""
-    evaluations = [evaluate_stage(design.inputs, design)]
-    while evaluations[-1].loss_change >= LOSS_TOLERANCE and len(evaluations) < MAX_PASSES:
-        evaluations.append(evaluate_stage(evaluations[-1].inputs_with_predicted_losses(), design))
+    """Repeat every module until the meanline's loss coefficients and coolant flows match what the rows predict."""
+    inputs = design.inputs
+    if design.cooling is not None:
+        initial_coolant = stage_coolant(design.cooling, inputs.coolant.vane_mass_flow, inputs.coolant.rotor_mass_flow)
+        inputs = replace(inputs, coolant=initial_coolant)
+    evaluations = [evaluate_stage(inputs, design)]
+    while evaluations[-1].needs_another_pass and len(evaluations) < MAX_PASSES:
+        evaluations.append(evaluate_stage(evaluations[-1].next_inputs(), design))
 
     final = evaluations[-1]
     chart_warnings = final.stator_loss.chart_warnings + final.rotor_loss.chart_warnings
+    constraints = stage_constraints(final.meanline, final.inputs.N_shaft,
+                                    final.spanwise_flow.hub.degree_of_reaction, len(chart_warnings),
+                                    design.exit_flow_limits)
+    if design.cooling is not None:
+        constraints += cooling_constraints((final.stator_cooling, final.rotor_cooling), design.cooling)
     return StageSolution(
         design=design,
         evaluations=tuple(evaluations),
         efficiency=stage_efficiency(final.meanline, final.rotor_loss),
-        constraints=stage_constraints(final.meanline, final.inputs.N_shaft,
-                                      final.spanwise_flow.hub.degree_of_reaction, len(chart_warnings),
-                                      design.exit_flow_limits),
+        constraints=constraints,
     )
 
 
@@ -629,11 +738,20 @@ def print_stage_report(solution: StageSolution) -> None:
     print()
     print_blade_row(solution.final.rotor)
 
+    if final.stator_cooling is not None and final.rotor_cooling is not None:
+        print("\nCoolant demand (m* method with film cooling)")
+        print_cooling_demand((final.stator_cooling, final.rotor_cooling))
+        print(f"  Coolant-flow residual [kg/s] {final.coolant_change:.3e} (limit {COOLANT_TOLERANCE:.1e})")
+    if final.stator_mixing is not None and final.rotor_mixing is not None:
+        print("\nCoolant mixing loss (Hartsel, each row's ejection sites at the row exit Mach number)")
+        print_coolant_mixing((final.stator_mixing, final.rotor_mixing))
+        print(f"  Rotor coolant jet relative swirl [m/s] {final.predicted_ejection_swirl:.2f}")
+
     print()
     print_vortex_law_comparison(compare_vortex_laws(solution))
     print()
     print_constraints(solution.constraints)
-    print(f"Stage is {'feasible' if solution.feasible else 'NOT feasible'} (cooling and metal temperature not checked)")
+    print(f"Stage is {'feasible' if solution.feasible else 'NOT feasible'} ({cooling_note((solution.design,))})")
 
 
 def print_constraints(constraints: Sequence[Constraint]) -> None:
