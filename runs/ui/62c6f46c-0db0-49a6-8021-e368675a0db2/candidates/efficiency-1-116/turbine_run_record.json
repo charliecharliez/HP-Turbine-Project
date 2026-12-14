@@ -1,0 +1,170 @@
+{
+  "assumptions": [
+    "Air properties use the current CoolProp-backed model.",
+    "Turbine performance and feasibility include coolant sized by the m* method with film cooling, its heat pickup, Hartsel mixing loss and rotor pumping work.",
+    "Feasibility includes only the implemented stage, coolant supply and first-rotor hub-to-tip checks."
+  ],
+  "converged": true,
+  "error": null,
+  "input_snapshot": {
+    "boundary_conditions": {
+      "coolant_total_pressure_pa": 2100000.0,
+      "coolant_total_temperature_k": 750,
+      "inlet_total_pressure_pa": 2000000.0,
+      "inlet_total_temperature_k": 1850,
+      "main_mass_flow_kg_s": 30,
+      "max_mean_blade_speed_m_s": 500,
+      "max_metal_temperature_k": 1250,
+      "max_rotor_exit_an2_m2_rpm2": 32000000.0,
+      "rotor_tip_clearance_ratio": 0.01,
+      "total_to_static_pressure_ratio": 4.1
+    },
+    "configuration_path": null,
+    "expansion_shares": [
+      1.0
+    ],
+    "stages": [
+      {
+        "cooled": true,
+        "degree_of_reaction": 0.18,
+        "exit_flow_limits": {
+          "max_absolute_exit_mach": null,
+          "max_absolute_exit_swirl_m_s": null
+        },
+        "radius_2_m": 0.3284,
+        "radius_3_m": 0.3287,
+        "rotor_exit_metal_angle_deg": -68.7,
+        "rotor_kinetic_loss_fraction": 0.1,
+        "rotor_midspan_aspect_ratio": 0.6039005986817128,
+        "rotor_zweifel": 1.071524461966405,
+        "shaft_speed_rpm": 14460.0,
+        "stage_index": 1,
+        "stator_exit_angle_deg": 72.8,
+        "stator_kinetic_loss_fraction": 0.08,
+        "stator_midspan_aspect_ratio": 1.195663352794301,
+        "stator_zweifel": 0.9183086903907586,
+        "vortex_law": "free_vortex"
+      }
+    ],
+    "turbine_inlet": {
+      "absolute_flow_angle_deg": 0.0,
+      "absolute_mach": null,
+      "mass_flow_kg_s": 30,
+      "total_pressure_bar": 20,
+      "total_temperature_k": 1850
+    },
+    "turbine_pressure_ratio": 4.1
+  },
+  "result": {
+    "constraints": [
+      {
+        "direction": "upper",
+        "limit": 500,
+        "name": "Rotor mean blade speed [m/s]",
+        "passed": true,
+        "scope": "stage_1",
+        "value": 497.73320552325305
+      },
+      {
+        "direction": "upper",
+        "limit": 32000000.0,
+        "name": "Rotor exit AN^2 [m^2 rpm^2]",
+        "passed": true,
+        "scope": "stage_1",
+        "value": 21894419.304824807
+      },
+      {
+        "direction": "lower",
+        "limit": 0.0,
+        "name": "Hub degree of reaction",
+        "passed": true,
+        "scope": "stage_1",
+        "value": 0.10950818549252694
+      },
+      {
+        "direction": "upper",
+        "limit": 0,
+        "name": "KO chart extrapolations",
+        "passed": true,
+        "scope": "stage_1",
+        "value": 0
+      },
+      {
+        "direction": "lower",
+        "limit": 1.0,
+        "name": "Stator coolant supply P_c/P_0",
+        "passed": true,
+        "scope": "stage_1",
+        "value": 1.05
+      },
+      {
+        "direction": "lower",
+        "limit": 1.0,
+        "name": "Rotor coolant supply P_c/P_0",
+        "passed": true,
+        "scope": "stage_1",
+        "value": 2.401629845231434
+      },
+      {
+        "direction": "lower",
+        "limit": 0.7,
+        "name": "AMBRA rotor inlet hub/tip",
+        "passed": true,
+        "scope": "rig",
+        "value": 0.9013643185713662
+      },
+      {
+        "direction": "upper",
+        "limit": 0.94,
+        "name": "AMBRA rotor inlet hub/tip",
+        "passed": true,
+        "scope": "rig",
+        "value": 0.9013643185713662
+      },
+      {
+        "direction": "lower",
+        "limit": 0.7,
+        "name": "AMBRA rotor exit hub/tip",
+        "passed": true,
+        "scope": "rig",
+        "value": 0.8567970359592763
+      },
+      {
+        "direction": "upper",
+        "limit": 0.94,
+        "name": "AMBRA rotor exit hub/tip",
+        "passed": true,
+        "scope": "rig",
+        "value": 0.8567970359592763
+      }
+    ],
+    "converged": true,
+    "cooling_penalty": null,
+    "feasible": true,
+    "geometry_exports_succeeded": true,
+    "outputs": {
+      "turbine_report_csv": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\62c6f46c-0db0-49a6-8021-e368675a0db2\\candidates\\efficiency-1-116\\turbine_report.csv",
+      "turbine_report_json": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\62c6f46c-0db0-49a6-8021-e368675a0db2\\candidates\\efficiency-1-116\\turbine_report.json"
+    },
+    "performance": {
+      "exit_kinetic_energy_j_kg": 36363.47875336357,
+      "exit_swirl_kinetic_energy_j_kg": 7290.160674521144,
+      "power_w": 15649812.558684153,
+      "specific_work_j_kg": 521660.4186228051,
+      "total_to_static_efficiency": 0.7954076701974137,
+      "total_to_total_efficiency": 0.8425830968956876,
+      "work_shares": [
+        1.0
+      ]
+    },
+    "stage_count": 1
+  },
+  "run_id": "086824b4-50b6-4551-b52a-dabe57f3f222",
+  "schema_version": 1,
+  "status": "succeeded",
+  "warnings": [
+    "Coolant demand uses a flat-plate gas-side heat-transfer coefficient and airfoil wetted area only; endwalls, leakage and disc purge flows are excluded.",
+    "Required two-dimensional CFD validation is not included.",
+    "The AMBRA proposal is deferred; first-rotor hub-to-tip checks are limited rig checks."
+  ]
+}

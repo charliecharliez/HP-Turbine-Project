@@ -1,0 +1,14 @@
+============================== Midspan blade-to-blade CFD ==============================
+Row       Mesh     Conv.  Nodes  Inlet M        Y       xi  Exit angle   Exit M  M_is exit   max y+
+S1Stator  coarse     yes   5361    0.181   0.1466   0.0728       69.52    1.282      1.361     5.22
+S1Stator  fine       yes  11569    0.181   0.1421   0.0708       69.59    1.284      1.361     5.29
+S1Stator  meanln                   0.167   0.1909   0.0924       69.80    1.282      1.365         
+  Meanline Y and xi exclude the secondary loss; with it: Y 0.2380, xi 0.1111
+
+Row       Mesh     Conv.  Nodes  Inlet M        Y       xi  Exit angle   Exit M  M_is exit   max y+
+S1Rotor   coarse     yes   5361    0.730   0.2703   0.1553      -66.87    0.929      1.025     2.49
+S1Rotor   fine       yes  11569    0.729   0.2595   0.1500      -66.98    0.932      1.025     2.56
+S1Rotor   meanln                   0.690   0.1280   0.0800      -68.50    0.981      1.024         
+  Meanline Y and xi exclude the secondary loss; with it: Y 0.1306, xi 0.0814
+
+CFD outputs: C:\Users\Owner\Documents\GitHub\HP-Turbine-Project\runs\ui\62c6f46c-0db0-49a6-8021-e368675a0db2\workflow\efficiency-1-76\versions\da3432d3a94d4cdb9d6564c631559b7c\cfd\cfd_report.json

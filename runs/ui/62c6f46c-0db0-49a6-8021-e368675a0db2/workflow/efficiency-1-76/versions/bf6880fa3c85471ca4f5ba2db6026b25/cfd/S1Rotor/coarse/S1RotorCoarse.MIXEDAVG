@@ -1,0 +1,87 @@
+  
+ **************************************************************
+ *                                                            *
+ *        ----------      CODE Leo       ---------------      *
+ *        ---------- COPY RIGHT MATERIAL ---------------      *
+ *        -------- AERODYNAMIC SOLUTIONS INC -----------      *
+ *                                                            *
+ *                        CODE HISTORY                        *
+ *     ***** Release:  Code Leo version  13-26.11     ******  *
+ *                                                            *
+ **************************************************************
+DATE & TIME : 20261214  02:48:19
+ CASE TITLE  : 
+ S1RotorCoarse                                                                  
+  
+ 
+ ITERATION NUMBER           =        12000
+  
+ SECTOR NUMBER =            1
+    ---TURBULENT CASE WITH K-W MODEL---  
+    WITH FREESTREAM TURBULENCE =    5.0000001E-02
+  
+ RUN CASE TYPE      =       101001
+ 
+ MOLECULAR WEIGHT OF THE GAS =    28.96530          MOLES
+        Semi-PERFECT GAS WITH Cp = Cp(T)
+ 
+ IGRID =           1  - CYLINDRICAL COORDINATES -
+  WITH RPM (Negative:Clockwise)  =   0.0000000E+00
+ 
+ MAX. MACH NUMBER AT INLET  =   0.7881659    
+ MAX. TOTAL TEMP. AT INLET  =    1561.887     Deg K
+ MAX. TOTAL PRES. AT INLET  =    932.7473     KN/M^2
+ GAUGE PRESSURE VALUE       =    585.6411     KN/M^2
+ REF.  DENSITY: RREF        =    1.655471     Kg/M^3
+ REF. VELOCITY: UREF        =    508.3500     M/sec
+ 
+ REYNOLDS" NUMBER AT INLET  =    17945.14     /MM
+ DYNAMIC VISCOSITY AT INLET =   1.6759241E-05 KG/(MS)
+   WITH TREF AND TCNS           273.1667       110.0000     DEG-K
+ SURFACE ROUGHNESS VALUE    =   2.5399998E-03  MM
+ INLET TURBULENCE LEVEL     =    5.000000      %
+ INLET TURBULENCE LENGTH    =   0.1000000      MM
+ PRANDTL(KIN) NUMBER        =   0.7000000    
+ TURBULENT PRANDTL NUMBER   =   0.9000000    
+ WALL HEAT FLUX VALUE       =   0.0000000E+00 KCAL/M^2/H
+ 
+  
+ NUMBER OF BLADE            =           35
+ 
+ FULLY MIXED AVERAGE IN TANGENTIAL DIRECTION FOR EACH K PLANE
+  AND THEN MASS AVERAGED IN RADIAL DIRECTION
+ 
+ UPSTREAM      Cx          Cu          Cw          Wu        Mrel        Span        Mabs        Ttab        Ptab      Alpha*       Beta*         Phi          Ps         Xav         Rav          GA          Ts      PTmass        Kval         Twu      %_FLOW
+ STATION      M/s         M/s         M/s         M/s          --         %            --       Deg.K      KN/M^2         Deg         Deg         Deg      KN/M^2          MM          MM       Gamma         Deg      KN/M^2
+    1  3.66529E+2  4.38083E+2  7.14588E-5  4.38083E+2  7.83203E-1  0.0000E+00  7.83203E-1  1.54531E+3  9.24346E+2  5.00820E+1  5.00820E+1  1.11704E-5  6.29035E+2 -5.06620E+1  3.35718E+2  1.31410E+0  1.41040E+3  9.24271E+2  3.75000E-3  2.41092E-4  0.0000E+00
+    2  3.66530E+2  4.38085E+2  7.37180E-5  4.38085E+2  7.83207E-1  1.00000E+2  7.83207E-1  1.54531E+3  9.24347E+2  5.00820E+1  5.00820E+1  1.15235E-5  6.29033E+2 -5.06620E+1  3.38481E+2  1.31410E+0  1.41040E+3  9.24271E+2  3.75000E-3  2.41092E-4  1.00000E+2
+ 
+ DWSTREAM      Cx          Cu          Cw          Wu        Mrel        Span        Mabs        Ttab        Ptab      Alpha*       Beta*         Phi          Ps         Xav         Rav          GA          Ts      PTmass        Kval         Twu      %_FLOW
+ STATION      M/s         M/s         M/s         M/s          --         %            --       Deg.K      KN/M^2         Deg         Deg         Deg      KN/M^2          MM          MM       Gamma         Deg      KN/M^2
+    1  2.71004E+2 -5.87471E+2  9.82004E-4 -5.87471E+2  8.99590E-1  0.0000E+00  8.99590E-1  1.54325E+3  8.06162E+2 -6.52359E+1 -6.52359E+1  2.07616E-4  4.87806E+2  1.35099E+2  3.34778E+2  1.31581E+0  1.36973E+3  8.09951E+2  8.64088E-3  3.86743E-3  0.0000E+00
+    2  2.71460E+2 -5.97330E+2  1.16052E-3 -5.97330E+2  9.12592E-1  1.00000E+2  9.12592E-1  1.54733E+3  8.27238E+2 -6.55603E+1 -6.55603E+1  2.44944E-4  4.93584E+2  1.35099E+2  3.39422E+2  1.31584E+0  1.36888E+3  8.32199E+2  8.52659E-3  3.62463E-3  1.00000E+2
+ 
+  ITS     FLOW-UP     FLOW-DW       TT-UP       TT-DW       PT-UP       PT-DW       TR-UP       TR-DW       PR-UP       PR-DW     PT-LOSS  EFFICIENCY       PS-UP       PS-DW       GA-UP         GA-DW       PTM-loss
+   #         KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2       Deg.K       Deg.K      KN/M^2      KN/M^2         %           %        KN/M^2      KN/M^2         %  
+12000      3.3335      3.3345   1545.3053   1545.3154    924.3464    816.8483   1545.3053   1545.3154    924.3464    816.8483     11.6323      0.0000    629.0339    490.7151      1.3141      1.3158     11.6323
+ 
+  ***************************************************
+ 
+ 
+ LEAD-EDGE     Cx          Cu          Cw          Wu        Mrel        Span        Mabs        Ttab        Ptab      Alpha*       Beta*         Phi          Ps         Xav         Rav          GA          Ts      PTmass        Kval         Twu      %_FLOW
+ STATION      M/s         M/s         M/s         M/s          --         %            --       Deg.K      KN/M^2         Deg         Deg         Deg      KN/M^2          MM          MM       Gamma         Deg      KN/M^2
+    1  3.67215E+2  4.36576E+2 -4.07472E-1  4.36576E+2  7.81271E-1  0.0000E+00  7.81271E-1  1.54481E+3  9.14047E+2  4.99319E+1  4.99319E+1 -6.35769E-2  5.98057E+2 -3.70972E+0  3.35719E+2  1.31509E+0  1.41278E+3  9.20900E+2  7.09377E-4  1.73036E-4  0.0000E+00
+    2  3.67413E+2  4.39704E+2 -5.60659E-1  4.39704E+2  7.84779E-1  1.00000E+2  7.84779E-1  1.54583E+3  9.20770E+2  5.01181E+1  5.01181E+1 -8.74313E-2  6.00553E+2 -3.73460E+0  3.38481E+2  1.31509E+0  1.41259E+3  9.27731E+2  7.11029E-4  1.73047E-4  1.00000E+2
+ 
+ TRAIL-EDGE    Cx          Cu          Cw          Wu        Mrel        Span        Mabs        Ttab        Ptab      Alpha*       Beta*         Phi          Ps         Xav         Rav          GA          Ts      PTmass        Kval         Twu      %_FLOW
+ STATION      M/s         M/s         M/s         M/s          --         %            --       Deg.K      KN/M^2         Deg         Deg         Deg      KN/M^2          MM          MM       Gamma         Deg      KN/M^2
+    1  2.69576E+2 -5.91147E+2  1.38286E-1 -5.91147E+2  9.03885E-1  0.0000E+00  9.03885E-1  1.54383E+3  8.13007E+2 -6.54860E+1 -6.54860E+1  2.93914E-2  4.83596E+2  7.30373E+1  3.34778E+2  1.31568E+0  1.36842E+3  8.33514E+2  1.59901E-2  3.43014E-3  0.0000E+00
+    2  2.70491E+2 -5.97783E+2  9.20593E-2 -5.97783E+2  9.12974E-1  1.00000E+2  9.12974E-1  1.54680E+3  8.30145E+2 -6.56537E+1 -6.56537E+1  1.95001E-2  4.89262E+2  7.30615E+1  3.39421E+2  1.31570E+0  1.36793E+3  8.51613E+2  1.58345E-2  3.35861E-3  1.00000E+2
+ 
+  ITS     FLOW-LE     FLOW-TE       TT-LE       TT-TE       PT-LE       PT-TE       TR-LE       TR-TE       PR-LE       PR-TE     PT-LOSS  EFFICIENCY       PS-LE       PS-TE       GA-LE       GA-TE    PTM-loss
+   #         KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2       Deg.K       Deg.K      KN/M^2      KN/M^2         %           %        KN/M^2      KN/M^2         %  
+12000      3.3320      3.3307   1545.3228   1545.3375    917.4301    821.6995   1545.3228   1545.3375    917.4301    821.6995     10.4386      0.0000    599.3102    486.4485      1.3151      1.3157     10.4386
+ 
+       FLOWIN       FLOWOT       NETXFC       NETTFC       NETRFC       NET-TQ         XBPF         XBVF         TBPF         TBVF         RBPF         RBVF        TQ-PF        TQ-VF      POWERin     ENERGYout
+         Kg/s         Kg/s           KN           KN           KN         KN-M           KN           KN           KN           KN           KN           KN         KN-M         KN-M           Kw           Kw
+  3.33348E+00  3.33434E+00  9.20892E-01  3.43384E+00  1.00075E-02  1.15755E+00  9.13364E-01  7.52745E-03  3.43959E+00 -5.74821E-03  1.00075E-02  1.98845E-08  1.15948E+00 -1.93772E-03  0.00000E+00 -1.46676E+00  0.00000E+00

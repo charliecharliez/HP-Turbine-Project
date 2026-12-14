@@ -1,0 +1,16 @@
+============================== Midspan blade-to-blade CFD ==============================
+Row       Mesh     Conv.  Nodes  Inlet M        Y       xi  Exit angle   Exit M  M_is exit   max y+
+S1Stator  coarse     yes   5361    0.156   0.2224   0.1038       71.70    1.277      1.394     5.26
+S1Stator  fine        no  11569    0.156   0.2157   0.1010       71.80    1.279      1.394     5.37
+S1Stator  meanln                   0.138   0.2375   0.1099       72.80    1.295      1.398         
+  Meanline Y and xi exclude the secondary loss; with it: Y 0.2907, xi 0.1292
+
+Row       Mesh     Conv.  Nodes  Inlet M        Y       xi  Exit angle   Exit M  M_is exit   max y+
+S1Rotor   coarse      no   5361    0.503   0.4104   0.2235      -70.78    0.846      0.976     2.18
+S1Rotor   fine       yes  11569    0.515   0.4210   0.2279      -70.38    0.843      0.976     2.66
+S1Rotor   meanln                   0.679   0.1317   0.0847      -68.70    0.931      0.976         
+  Meanline Y and xi exclude the secondary loss; with it: Y 0.1317, xi 0.0847
+  Warning: CFD inlet Mach differs from the meanline by -0.164, so this row is not at its design inlet condition (meanline blade-height ratio across the row 1.49).
+
+CFD outputs: C:\Users\Owner\Documents\GitHub\HP-Turbine-Project\runs\ui\62c6f46c-0db0-49a6-8021-e368675a0db2\workflow\efficiency-1-116\versions\c35ffeeff69840b0aa74477340bf290c\cfd\cfd_report.json
+One or more CFD cases did not settle; raise the iteration count before using the results
