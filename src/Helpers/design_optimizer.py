@@ -71,7 +71,7 @@ class OptimizerCandidate:
     converged: bool | None = None
     error: str = ""
     cfd_status: str = "not_requested"
-    coolant_percentage: float = math.nan  # % of the 30 kg/s main flow
+    coolant_percentage: float = math.nan  # % of the main flow
 
 
 @dataclass(frozen=True)
@@ -248,11 +248,11 @@ class ScreenedTurbine:
         return not self.error and all(constraint.satisfied for constraint in self.constraints)
 
     @property
-    def coolant_percentage(self) -> float:  # % of the 30 kg/s main flow
+    def coolant_percentage(self) -> float:  # % of the main flow
         return coolant_percentage(stage.meanline for stage in self.stages)
 
 
-def coolant_percentage(meanlines: Iterable[MeanlineResult]) -> float:  # % of the 30 kg/s main flow
+def coolant_percentage(meanlines: Iterable[MeanlineResult]) -> float:  # % of the main flow
     coolant_mass_flow = math.fsum(meanline.coolant.total_mass_flow for meanline in meanlines)  # kg/s
     return 100 * coolant_mass_flow / boundary_conditions.m_dot
 

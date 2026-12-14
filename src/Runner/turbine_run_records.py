@@ -17,6 +17,18 @@ def _warning_messages(values: object, context: str) -> list[str]:
     return [f"{context}: {value}" for value in values]
 
 
+def geometry_exports_succeeded(report_path: Path) -> bool:
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    stages = report["stages"]
+    if not isinstance(stages, list) or not stages:
+        raise ValueError("Geometry report must contain at least one stage")
+    return all(
+        stage[row]["geometry_output"]["midspan_export_status"] == "written"
+        for stage in stages
+        for row in ("stator_row", "rotor_row")
+    )
+
+
 def turbine_report_warnings(report_path: Path) -> tuple[str, ...]:
     report: object = json.loads(report_path.read_text(encoding="utf-8"))
     if not isinstance(report, dict) or not isinstance(report.get("stages"), list):

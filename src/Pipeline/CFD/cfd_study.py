@@ -100,6 +100,8 @@ def run_study(cases: Sequence[BladeToBladeCase], directory: Path,
               settings: SolverSettings = SolverSettings(), workers: int = DEFAULT_WORKERS,
               on_solve_complete: Callable[[int, int], None] | None = None) -> CfdStudy:
     """Solve every case on every mesh, running up to workers solver processes at once."""
+    if len(cases) < 1:
+        raise ValueError("at least one case is required")
     if len(meshes) < 1:
         raise ValueError("at least one mesh is required")
     if workers < 1:
@@ -114,7 +116,11 @@ def run_study(cases: Sequence[BladeToBladeCase], directory: Path,
         futures = [executor.submit(solve, case, mesh) for case, mesh in jobs]
         if on_solve_complete is not None:
             on_solve_complete(0, len(futures))
-        for completed, _ in enumerate(as_completed(futures), start=1):
+        for completed, future in enumerate(as_completed(futures), start=1):
+            if future.exception() is not None:
+                for pending in futures:
+                    pending.cancel()
+                raise future.exception()
             if on_solve_complete is not None:
                 on_solve_complete(completed, len(futures))
         results = [future.result() for future in futures]

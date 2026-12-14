@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -19,7 +20,7 @@ from Pipeline.CFD.leo_results import (BladeToBladeResult, read_mixed_out_station
                                       read_performance_history, read_residual_history, read_surface)
 from Pipeline.CFD.leo_runner import CaseRun, ads_cfd_available
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import FREE_VORTEX
-from Runner.main import SELECTED_DESIGN
+from Helpers.design_config import SELECTED_DESIGN
 
 
 def example_case() -> BladeToBladeCase:
@@ -219,6 +220,41 @@ class LeoResultTests(unittest.TestCase):
         report = json.loads(report_path.read_text(encoding="utf-8"))
         self.assertTrue(report["rows"][0]["grids"][0]["diverged"])
         self.assertIsNone(report["rows"][0]["grids"][0]["loss_change_last_quarter"])
+
+
+class StudyExecutionTests(unittest.TestCase):
+    def test_study_requires_a_case(self) -> None:
+        from Pipeline.CFD.cfd_study import run_study
+
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
+            run_study((), Path(directory))
+
+    def test_failed_solve_stops_the_queued_solves(self) -> None:
+        from Pipeline.CFD.cfd_study import run_study
+
+        started: list[str] = []
+
+        def failing_case(case: BladeToBladeCase, mesh: MeshResolution, *arguments: object) -> object:
+            started.append(mesh.name)
+            raise RuntimeError("LEO.exe failed")
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch("Pipeline.CFD.cfd_study.run_case", side_effect=failing_case):
+            with self.assertRaisesRegex(RuntimeError, "LEO.exe failed"):
+                run_study((example_case(),) * 4, Path(directory), (COARSE_MESH, FINE_MESH), workers=1)
+        self.assertLess(len(started), 8)
+
+    def test_stale_mesh_and_solution_do_not_pass_for_new_output(self) -> None:
+        from Pipeline.CFD import leo_runner
+
+        with tempfile.TemporaryDirectory() as directory:
+            case_directory = Path(directory)
+            for name in ("Stale.REST", "Stale#.REST"):
+                (case_directory / name).write_text("old")
+            with patch.object(leo_runner, "ads_bin_directory", return_value=case_directory), \
+                    patch.object(leo_runner, "_run_tool"):
+                with self.assertRaisesRegex(RuntimeError, "wrote no mesh"):
+                    leo_runner.execute_case_files(case_directory, "Stale")
 
 
 class MidspanCaseTests(unittest.TestCase):

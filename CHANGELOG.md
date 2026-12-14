@@ -46,6 +46,9 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 - Support for custom vortex law selection in batch mode.
 
 ### Changed
+- The selected design and configuration parsing (`SELECTED_DESIGN`, `load_turbine_design`, `STAGE_INPUT_KEYS`, `VORTEX_LAWS`) moved from `Runner/main.py` to `Helpers/design_config.py`, so the cooling module and the browser interface no longer import the command-line runner; `geometry_exports_succeeded` moved to `Runner/turbine_run_records.py`.
+- The browser-interface tests moved to `tests/test_ui.py` so `unittest discover -s tests` and `tests/run_parallel.py` run them. `runs/` is git-ignored and no longer tracked.
+- Percentage-of-main-flow labels in the cooling tables and UI follow the boundary-condition mass flow instead of a fixed 30 kg/s.
 - The runner's selected design and the optimizer's base stage are cooled by default; a stage configuration can set `"cooled": false`. Cooled efficiencies charge each coolant stream its own ideal expansion from the 750 K, 21 bar supply. Feasibility messages say "not checked" only for uncooled designs.
 - Airfoil trailing edge: each side's Bezier now ends at a junction (`line_start_chord_ratio`), then a straight line at ε from the camber TE tangent runs to the trailing-edge circle. The ε point, two evenly spaced points and the junction lie on that line, so the curvature and its slope along the surface are both continuous and zero where the line starts. The circle sits one radius upstream of the camber TE, which replaces the TE-apex root solve. Default profiles drop the interior points, and geometry validation adds `line_junction_tangency` and `line_junction_curvature`. The airfoil editor plots κ·c against x/c.
 - The constant-height 2D cascade model is replaced by the two-plane stream tube (`2d`), which runs the rotor at its design inlet Mach at the same cost; the quasi-3D model uses 5 span planes instead of 17.
@@ -54,6 +57,10 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 - **Unit conventions:** All shared interfaces use SI units (Pa, K, m/s, rad/s, degrees). Legacy variable names and bar pressures retained internally for compatibility with existing meanline solver.
 
 ### Fixed
+- Specifying the rotor exit by flow coefficient (`beta_3=None`) crashed the meanline; the solver now resolves the angle through `rotor_exit_angle`, and the reported `beta_3` equals the input exactly when given.
+- CFD runs fail on a hung ADS tool (6 h limit per tool), no longer mistake stale `.REST` files for new output, stop queued solves after one fails, and reject a study with no cases.
+- The browser interface marks runs and workflow calculations left running by a stopped app as failed and releases their lock at start-up; concurrent status writes no longer share one temporary file.
+- Removed an unused spanwise velocity-triangle plot that referenced an undefined `VelocityTriangle`, and unused imports and variables.
 - Solver now explicitly reports feasibility status; design convergence no longer implies acceptance.
 - Geometry validation now catches self-intersecting outlines and pitch-separation errors before export.
 - Coolant accounting now preserves 30 kg/s reference denominator for percentage calculations across multi-stage designs.

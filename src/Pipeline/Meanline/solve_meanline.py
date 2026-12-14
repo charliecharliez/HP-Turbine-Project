@@ -10,7 +10,7 @@ from scipy.optimize import brentq, root_scalar
 from Constraints.boundary_conditions import boundary_conditions
 from Helpers.velocity_triangle import VelocityTriangle
 
-from .gas_props import AirState, GAS
+from .gas_props import AirState
 
 BAR = 1e5  # Pa
 
@@ -196,7 +196,6 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
         P_01 * BAR,
         P_s3 * BAR,
     )
-    overall_isentropic_drop = inlet_state.enthalpy_j_kg - rotor_overall_isentropic.enthalpy_j_kg
 
     def reaction_error(stator_pressure_bar: float) -> float:
         stator_isentropic = AirState.isentropic_from_temperature_pressure(
@@ -208,7 +207,6 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
         rotor_isentropic_drop = stator_isentropic.enthalpy_j_kg - rotor_overall_isentropic.enthalpy_j_kg
         overall_drop = stator_isentropic_drop + rotor_isentropic_drop
         stator_share = stator_isentropic_drop / overall_drop
-        rotor_share = rotor_isentropic_drop / overall_drop
         return stator_share - (1 - inputs.degree_of_reaction)
 
     P_s2 = brentq(reaction_error, P_s3, P_01)
@@ -228,8 +226,6 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
     m_dot_2 = m_dot + coolant.vane_mass_flow
     m_dot_3 = m_dot_2 + coolant.rotor_mass_flow
 
-    # Stator exit: the mainstream gives the vane coolant its heat pickup before expanding,
-    # then the heated vane coolant mixes in at the main-flow velocity
     vane_heat_removed = coolant.vane_mass_flow * coolant.vane_heat_pickup / m_dot  # J/kg of mainstream
     cooled_inlet = AirState.from_enthalpy_pressure(inlet_state.enthalpy_j_kg - vane_heat_removed, P_01 * BAR)
     cooled_stator_isentropic = AirState.isentropic_from_state(cooled_inlet, P_s2 * BAR)
@@ -252,7 +248,6 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
     blade_height_2 = m_dot_2 / (density_2 * v_x2) / (2 * math.pi * inputs.radius_2)
     speed_of_sound_2 = math.sqrt(stator_exit.gamma * stator_exit.gas_constant_j_kg_k * T_2)
 
-    # Rotor exit: the through-flow gives the rotor coolant its heat pickup at the rotor inlet, then conserves rothalpy
     rotor_heat_removed = coolant.rotor_mass_flow * coolant.rotor_heat_pickup / m_dot_2  # J/kg of through-flow
     cooled_rotor_inlet = AirState.from_enthalpy_pressure(stator_exit.enthalpy_j_kg - rotor_heat_removed, P_s2 * BAR)
     rotor_isentropic = AirState.isentropic_from_state(cooled_rotor_inlet, P_s3 * BAR)
@@ -266,13 +261,12 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
         * (rotor_relative_enthalpy - rotor_isentropic.enthalpy_j_kg)
     )
     through_flow_exit_enthalpy = rotor_relative_enthalpy - w_3**2 / 2
-    beta_3 = math.radians(inputs.beta_3)
+    beta_3 = rotor_exit_angle(inputs, v_x2, w_3, u_mean)
     v_x3 = w_3 * math.cos(beta_3)
     v_theta_3 = u_3 + w_3 * math.sin(beta_3)
     v_3 = math.hypot(v_x3, v_theta_3)
     through_flow_exit_total_enthalpy = through_flow_exit_enthalpy + v_3**2 / 2
 
-    # Rotor exit, with the rotor coolant ejected at the rotor exit mean radius and mixed in at the main-flow velocity
     blade_root_speed = omega * (inputs.radius_2 - blade_height_2 / 2)
     nozzle_disc_speed = coolant.pre_swirl_radius_ratio * blade_root_speed
     nozzle_swirl = coolant.pre_swirl_ratio * nozzle_disc_speed
@@ -332,7 +326,7 @@ def _solve_states(blade_height_3: float, inputs: Inputs, inlet: StageInlet) -> M
         beta_2=math.degrees(math.atan2(v_theta_2 - u_2, v_x2)),
         v_3=v_3, w_3=w_3, u_3=u_3,
         alpha_3=math.degrees(math.atan2(v_theta_3, v_x3)),
-        beta_3=math.degrees(beta_3),
+        beta_3=math.degrees(beta_3) if inputs.beta_3 is None else inputs.beta_3,
         M_2=v_2 / speed_of_sound_2,
         M_2rel=w_2 / speed_of_sound_2,
         M_3=v_3 / speed_of_sound_3,

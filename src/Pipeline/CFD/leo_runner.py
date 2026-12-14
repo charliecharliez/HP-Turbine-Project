@@ -14,6 +14,7 @@ DEFAULT_ADS_BIN = Path(r"C:\Program Files\ADS\bin")
 MESHER = "WAND.exe"
 SOLVER = "LEO.exe"
 VTK_CONVERTER = "ADS-VTK.exe"
+TOOL_TIMEOUT_S = 6 * 3600  # s, longest any one ADS tool may run before the case is failed
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,10 @@ def _run_tool(arguments: list[str], directory: Path, log_name: str, environment:
         input_stream = standard_input.open("r", encoding="ascii") if standard_input is not None else None
         try:
             completed = subprocess.run(arguments, cwd=directory, stdin=input_stream, stdout=log,
-                                       stderr=subprocess.STDOUT, env=environment, check=False)
+                                       stderr=subprocess.STDOUT, env=environment, check=False,
+                                       timeout=TOOL_TIMEOUT_S)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f"{Path(arguments[0]).name} exceeded {TOOL_TIMEOUT_S} s; see {log_path}") from error
         finally:
             if input_stream is not None:
                 input_stream.close()
@@ -83,6 +87,8 @@ def execute_case_files(directory: Path, stem: str) -> None:
     """Run Code Wand, Code Leo and ads-vtk on the stem's .WAND and .LEO files already in directory."""
     bin_directory = ads_bin_directory()
     environment = _ads_environment(bin_directory)
+    (directory / f"{stem}.REST").unlink(missing_ok=True)
+    (directory / f"{stem}#.REST").unlink(missing_ok=True)
     _run_tool([str(bin_directory / MESHER)], directory, "wand.log", environment,
               standard_input=directory / f"{stem}.WAND")
     if not (directory / f"{stem}.REST").is_file():

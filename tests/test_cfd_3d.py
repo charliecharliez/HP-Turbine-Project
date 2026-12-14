@@ -12,7 +12,6 @@ SRC_DIRECTORY = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
 from Helpers.turbine_solver import solve_turbine
-from Pipeline.CFD.blade_to_blade import midspan_cases
 from Pipeline.CFD.leo_files import (COARSE_MESH, STREAM_TUBE_SPAN_BAND, SolverSettings,
                                     stream_tube_case, write_case_files)
 from Pipeline.CFD.leo_results import read_mixed_out_stations, read_performance_history, read_surface
@@ -21,7 +20,7 @@ from Pipeline.CFD.row_geometry_3d import (AXIAL_GAP_RATIO, FlowPath, agf_3d_text
                                           stacked_sections, stage_flow_path)
 from Pipeline.CFD.stage_3d import isolated_rows, run_isolated_row
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import FREE_VORTEX
-from Runner.main import SELECTED_DESIGN
+from Helpers.design_config import SELECTED_DESIGN
 
 FLOW_PATH = FlowPath(
     vane_leading_edge=0.0, vane_trailing_edge=0.02, rotor_leading_edge=0.026, rotor_trailing_edge=0.056,

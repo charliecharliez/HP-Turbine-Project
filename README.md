@@ -130,7 +130,7 @@ python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
-Runs all test modules in `/tests/`. Current coverage: model validation, solver physics, loss correlations, radial equilibrium, hardware checks, runner/config behavior, reporting, and geometry export validation.
+Runs all test modules in `/tests/`, including the browser-interface tests in `tests/test_ui.py`. Current coverage: model validation, solver physics, loss correlations, radial equilibrium, hardware checks, runner/config behavior, reporting, geometry export validation, and the UI job and workflow handling.
 
 ### Run Examples
 
@@ -143,9 +143,7 @@ Then open `http://127.0.0.1:8051`.
 
 **Focused UI tests:**
 ```bash
-# PowerShell
-$env:PYTHONPATH="src"
-python -m unittest UI.test_ui -v
+python -m unittest discover -s tests -p test_ui.py -v
 ```
 
 **Single-stage meanline:**

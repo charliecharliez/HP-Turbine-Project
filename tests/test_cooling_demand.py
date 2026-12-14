@@ -111,7 +111,7 @@ class SelectedDesignTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         from Helpers.stage_solver import evaluate_stage
         from Helpers.turbine_solver import stage_in_turbine
-        from Runner.main import SELECTED_DESIGN
+        from Helpers.design_config import SELECTED_DESIGN
 
         first_exit_pressure = SELECTED_DESIGN.stage_exit_pressures()[0]
         stage = stage_in_turbine(SELECTED_DESIGN.stages[0], SELECTED_DESIGN.inlet, first_exit_pressure, 1)

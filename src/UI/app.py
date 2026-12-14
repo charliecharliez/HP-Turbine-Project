@@ -36,7 +36,7 @@ from UI.jobs import (
     ALL_CORES, candidate_design_values, cfd_request, design_configuration, list_runs, optimization_bounds, read_json,
     run_directory, start_job,
 )
-from UI import workflow
+from UI import jobs, workflow
 from UI.geometry import editor_rows, linked_alpha, linked_beta, require_current_interface, row_id
 
 CFD_FLOW_PLOTS = (
@@ -55,6 +55,7 @@ DEFAULT_CFD_WORKERS = 8  # every solve of a two-stage design at once: four rows 
 
 
 DEFAULT_SHAFT_SPEED = 12710.0  # rpm
+MAIN_FLOW_PERCENT_LABEL = f"% of {boundary_conditions.m_dot:g} kg/s"
 FIELDS = (
     ("degree_of_reaction", "Degree of reaction", 0.25, 0.01),
     ("radius_2_m", "Stator-exit mean radius (m)", 0.3745, 0.0001),
@@ -580,7 +581,7 @@ def cfd_results(run_id: str, directory: Path, point_id: str | None = None) -> li
 
 COOLANT_ROW_COLUMNS = (
     ("Coolant (kg/s)", "coolant_mass_flow_kg_s"),
-    ("% of 30 kg/s", "main_flow_percentage"),
+    (MAIN_FLOW_PERCENT_LABEL, "main_flow_percentage"),
     ("Limiting gas temperature (K)", "limiting_gas_temperature_k"),
     ("Coolant temperature, row frame (K)", "coolant_temperature_k"),
     ("Peak m*", "peak_mass_ratio"),
@@ -638,7 +639,7 @@ def cooling_penalty_view(result: dict[str, Any]) -> list[Any]:
         table(["Result", "Uncooled", "Cooled", "Change"], rows),
         table(["Quantity", "Value"], [
             ["Total coolant (kg/s)", penalty["coolant_mass_flow_kg_s"]],
-            ["Total coolant (% of 30 kg/s)", penalty["coolant_main_flow_percentage"]],
+            [f"Total coolant ({MAIN_FLOW_PERCENT_LABEL})", penalty["coolant_main_flow_percentage"]],
             ["Compressor delivery, main flow plus coolant (kg/s)", penalty["compressor_delivery_mass_flow_kg_s"]],
             ["Uncooled comparison converged", uncooled["converged"]],
         ]),
@@ -1117,7 +1118,7 @@ def compare_runs(first: str | None, second: str | None) -> Any:
                 ("Specific work (J/kg)", "specific_work_j_kg"),
             )
         ])
-        rows.append(["Total coolant (% of 30 kg/s)", *[total_coolant_percentage(report) for report in reports]])
+        rows.append([f"Total coolant ({MAIN_FLOW_PERCENT_LABEL})", *[total_coolant_percentage(report) for report in reports]])
         return table(["Result", first[:8], second[:8]], rows)
     except (OSError, ValueError, KeyError, TypeError) as error:
         return html.P(f"Cannot compare these runs: {error}", className="error")
@@ -1159,7 +1160,6 @@ def create_app() -> Dash:
         if not re.fullmatch(r"stage_[12]_(stator|rotor)_(geometry|channel)\.png", filename):
             abort(404)
         try:
-            directory = run_directory(run_id)
             report_directory = workflow.design_directory(run_id, report_id)
             image = (report_directory / filename).resolve()
             if image.parent != report_directory or not image.is_file():
@@ -1538,4 +1538,6 @@ def create_app() -> Dash:
 
 
 if __name__ == "__main__":
+    jobs.recover_interrupted_runs()
+    workflow.recover_interrupted_workflows()
     create_app().run(host="127.0.0.1", port=8051, debug=False)

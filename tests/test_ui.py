@@ -13,7 +13,7 @@ from typing import Any
 from unittest.mock import patch
 from uuid import uuid4
 
-SRC = Path(__file__).resolve().parents[1]
+SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
@@ -64,7 +64,7 @@ class DesignInputTests(unittest.TestCase):
                     patch("Helpers.turbine_solver.solve_turbine", return_value=solution), \
                     patch("Runner.turbine_reports.write_turbine_reports",
                           return_value=(directory / "report.csv", directory / "report.json")), \
-                    patch("Runner.main.geometry_exports_succeeded", return_value=True), \
+                    patch("Runner.turbine_run_records.geometry_exports_succeeded", return_value=True), \
                     patch("Runner.turbine_run_records.turbine_report_warnings", return_value=[]), \
                     patch("Runner.turbine_run_records.turbine_run_record", return_value={}), \
                     patch("Runner.run_records.write_run_record"), \
@@ -721,7 +721,7 @@ class ResultTests(unittest.TestCase):
             self.assertIn("Stator geometry values", rendered)
             self.assertIn("plot-card", rendered)
             self.assertIn(
-                f"/ui-candidate-geometry/{run_id}/efficiency-1-1/stage_1_stator_geometry.png",
+                f"/ui-candidate-geometry/{run_id}/efficiency-1-1/stage_1_stator_channel.png",
                 rendered,
             )
             self.assertNotIn("Full stage results and loss breakdown", rendered)
@@ -730,7 +730,7 @@ class ResultTests(unittest.TestCase):
             report_directory = directory / "candidates" / result["candidates"][0]["report_id"]
             regular_rendered = str(design_results(run_id, report_directory))
             self.assertIn("plot-card", regular_rendered)
-            self.assertIn(f"/ui-artifact/{run_id}/stage_1_stator_geometry.png", regular_rendered)
+            self.assertIn(f"/ui-artifact/{run_id}/stage_1_stator_channel.png", regular_rendered)
             self.assertIn("Full stage results and loss breakdown", regular_rendered)
             self.assertIn("Supply P_c/P_0", regular_rendered)
             client = create_app().server.test_client()
@@ -738,7 +738,7 @@ class ResultTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             response.close()
             self.assertEqual(client.get(
-                f"/ui-candidate-geometry/{run_id}/efficiency-1-2/stage_1_stator_geometry.png"
+                f"/ui-candidate-geometry/{run_id}/efficiency-1-9/stage_1_stator_geometry.png"
             ).status_code, 404)
             self.assertEqual(client.get(
                 f"/ui-candidate-geometry/{run_id}/efficiency-1-1/turbine_report.json"
@@ -1207,6 +1207,36 @@ class GeometryWorkflowTests(unittest.TestCase):
             self.assertEqual(workflow.current_state(target)["cfd_geometry"], workflow.geometry_revision(rows))
             self.assertEqual(workflow.cfd_directory(run_id, None), version)
 
+
+class InterruptedRunRecoveryTests(unittest.TestCase):
+    def test_restart_fails_unfinished_runs_and_releases_workflow_locks(self) -> None:
+        from UI import workflow
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            unfinished, finished = str(uuid4()), str(uuid4())
+            for run_id, status in ((unfinished, "running"), (finished, "completed")):
+                jobs.run_directory(run_id).mkdir()
+                jobs.write_json(jobs.run_directory(run_id) / "status.json", {"kind": "design", "status": status})
+            target = workflow.target_directory(unfinished, None)
+            target.mkdir(parents=True)
+            jobs.write_json(target / "status.json", {"status": "running", "kind": "rerun", "token": "a" * 32})
+            (target / "active.lock").write_text("a" * 32, encoding="ascii")
+
+            jobs.recover_interrupted_runs()
+            workflow.recover_interrupted_workflows()
+
+            self.assertEqual(jobs.read_json(jobs.run_directory(unfinished) / "status.json")["status"], "failed")
+            self.assertEqual(jobs.read_json(jobs.run_directory(finished) / "status.json")["status"], "completed")
+            self.assertEqual(jobs.read_json(target / "status.json")["status"], "failed")
+            self.assertFalse((target / "active.lock").exists())
+
+    def test_concurrent_writers_do_not_share_a_temporary_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "status.json"
+            jobs.write_json(path, {"status": "queued"})
+            jobs.write_json(path, {"status": "running"})
+            self.assertEqual(jobs.read_json(path), {"status": "running"})
+            self.assertEqual([item.name for item in Path(temporary).iterdir()], ["status.json"])
 
 if __name__ == "__main__":
     unittest.main()

@@ -49,7 +49,7 @@ from Pipeline.Losses.losses_solver import (
     stator_losses,
     stator_row_inputs,
 )
-from Runner.main import SELECTED_DESIGN
+from Helpers.design_config import SELECTED_DESIGN
 from Pipeline.Meanline.gas_props import AirState, GAS
 from Pipeline.Meanline.solve_meanline import Inputs, StageInlet, solve_meanline
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import FREE_VORTEX, solve_radial_equilibrium
@@ -58,7 +58,6 @@ from Helpers.stage_solver import (
     ENERGY_RELATIVE_TOLERANCE,
     LOSS_TOLERANCE,
     MASS_FLOW_TOLERANCE,
-    MAX_PASSES,
     StageDesign,
     evaluate_stage,
     print_stage_report,

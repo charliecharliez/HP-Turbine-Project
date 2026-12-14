@@ -9,13 +9,12 @@ from unittest.mock import patch
 SRC_DIRECTORY = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
+from Helpers.design_config import SELECTED_DESIGN, load_turbine_design
 from Helpers.turbine_solver import TurbineDesign
 from Helpers.stage_solver import Constraint
 from Runner.main import (
-    SELECTED_DESIGN,
     default_output_directory,
     geometry_exports_succeeded,
-    load_turbine_design,
     main,
 )
 from Runner.turbine_run_records import turbine_report_warnings

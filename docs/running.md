@@ -168,4 +168,4 @@ Each UI job runs in a separate process and stores its inputs, status and outputs
 
 The selected active run shows progress for its current calculation phase. Counts cover completed design stages, sweep candidates, or optimization generations and candidates; an indeterminate bar indicates work with no known count. Optimization generations are shown against the configured maximum and may finish early. These phase counts are not an overall percentage or a time estimate. Optional CFD retains its separate status message and has no progress bar.
 
-Run the focused interface tests with `$env:PYTHONPATH='src'; python -m unittest UI.test_ui -v`.
+Run the focused interface tests with `python -m unittest discover -s tests -p test_ui.py -v`. Starting the app marks any run or workflow calculation left queued or running by a previous session as failed and releases its lock, so an interrupted calculation never blocks a design.

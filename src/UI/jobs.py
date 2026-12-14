@@ -28,7 +28,7 @@ ALL_CORES = -1  # SciPy's workers value for one process per available CPU core
 
 
 def write_json(path: Path, value: object) -> None:
-    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary = path.with_name(f"{path.name}.{uuid4().hex}.tmp")
     temporary.write_text(json.dumps(value, indent=2, allow_nan=False), encoding="utf-8")
     temporary.replace(path)
 
@@ -94,6 +94,24 @@ def watch_worker(process: subprocess.Popen[Any], directory: Path) -> None:
         logging.exception("Could not update worker status for %s", directory)
 
 
+def recover_interrupted_runs() -> None:
+    """Mark runs left queued or running by a stopped application as failed."""
+    if not RUNS.exists():
+        return
+    for path in RUNS.glob("*/status.json"):
+        try:
+            status = read_json(path)
+            if status.get("status") in ("queued", "running"):
+                status.update(
+                    status="failed",
+                    error="Interrupted: the application stopped before this run finished.",
+                    finished=datetime.now(timezone.utc).isoformat(),
+                )
+                write_json(path, status)
+        except (OSError, ValueError):
+            logging.exception("Could not recover run status %s", path)
+
+
 def list_runs() -> list[dict[str, Any]]:
     if not RUNS.exists():
         return []
@@ -120,7 +138,7 @@ def stage_config(values: dict[str, Any], index: int, speed: float) -> dict[str, 
 
 def design_configuration(values: dict[str, Any]) -> dict[str, Any]:
     from Helpers.turbine_solver import TurbineDesign
-    from Runner.main import _stage_design
+    from Helpers.design_config import stage_design
 
     count = values["stage_count"]
     if isinstance(count, bool) or count not in (1, 2):
@@ -147,7 +165,7 @@ def design_configuration(values: dict[str, Any]) -> dict[str, Any]:
     parsed_stages = []
     for index, stage in enumerate(stages, start=1):
         try:
-            parsed = _stage_design(stage, index)
+            parsed = stage_design(stage, index)
             inputs = parsed.inputs
             if not 0 <= inputs.degree_of_reaction <= 1:
                 raise ValueError("degree of reaction must be between 0 and 1")
@@ -166,7 +184,7 @@ def design_configuration(values: dict[str, Any]) -> dict[str, Any]:
 
 def candidate_design_values(run_id: str, point_id: str) -> dict[str, Any]:
     """Design-form inputs of a saved optimizer candidate, validated as a design run would be."""
-    from Runner.main import STAGE_INPUT_KEYS
+    from Helpers.design_config import STAGE_INPUT_KEYS
 
     exploration = read_json(run_directory(run_id) / "exploration.json")
     candidate = next(
@@ -189,7 +207,7 @@ def candidate_design_values(run_id: str, point_id: str) -> dict[str, Any]:
 
 
 def validate_design(directory: Path, values: dict[str, Any]) -> Any:
-    from Runner.main import load_turbine_design
+    from Helpers.design_config import load_turbine_design
 
     configuration = design_configuration(values)
     path = directory / "design.json"
@@ -279,10 +297,9 @@ def execute_design(
 ) -> dict[str, Any]:
     from Helpers.design_models import RunStatus
     from Helpers.turbine_solver import solve_turbine
-    from Runner.main import geometry_exports_succeeded
     from Runner.run_records import write_run_record
     from Runner.turbine_reports import write_turbine_reports
-    from Runner.turbine_run_records import turbine_report_warnings, turbine_run_record
+    from Runner.turbine_run_records import geometry_exports_succeeded, turbine_report_warnings, turbine_run_record
 
     design = validate_design(directory, values)
     configuration_path = directory / "design.json"
@@ -393,10 +410,9 @@ def execute_optimization(
 ) -> dict[str, Any]:
     from Helpers.design_models import RunStatus
     from Helpers.design_optimizer import DesignSpace, design_key, optimize_turbine, pareto_frontier
-    from Runner.main import geometry_exports_succeeded
     from Runner.run_records import write_run_record
     from Runner.turbine_reports import write_turbine_reports
-    from Runner.turbine_run_records import turbine_report_warnings, turbine_run_record
+    from Runner.turbine_run_records import geometry_exports_succeeded, turbine_report_warnings, turbine_run_record
 
     design = validate_design(directory, request["design"])
     mode = request["mode"]

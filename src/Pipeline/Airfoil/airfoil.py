@@ -14,7 +14,7 @@ from Pipeline.Airfoil.bezier import bezier_curve, bezier_points
 from Pipeline.Airfoil.camberline import Camberline
 from Pipeline.Empirical.StaggerKO import beta_1_range, beta_2_range, get_stagger
 from Pipeline.Losses.losses_solver import AirfoilParams, RowKind, to_kacker_okapuu_angles, zweifel_pitch_chord
-from Pipeline.Meanline.gas_props import GAS, AirState
+from Pipeline.Meanline.gas_props import AirState
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import SpanwiseFlow
 
 __all__ = ["Airfoil", "AirfoilSide", "BladeRow", "BladeRowDesign", "BladeSection", "MidspanAirfoilDesign", "OffsetPoint",

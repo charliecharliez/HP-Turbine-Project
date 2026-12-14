@@ -17,7 +17,7 @@ from Helpers.turbine_solver import TurbineDesign
 from Pipeline.Cooling.cooling_demand import CoolingAssumptions, GasZone, row_cooling_demand
 from Pipeline.Meanline.gas_props import AirState
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import FREE_VORTEX
-from Runner.main import SELECTED_DESIGN, load_turbine_design
+from Helpers.design_config import SELECTED_DESIGN, load_turbine_design
 
 COOLED_STAGE = StageDesign(cooling=CoolingAssumptions())
 

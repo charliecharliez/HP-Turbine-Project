@@ -8,7 +8,7 @@ from typing import TypeVar
 from scipy.optimize import brentq
 
 from Constraints.boundary_conditions import boundary_conditions
-from Pipeline.Meanline.gas_props import AirState, GAS
+from Pipeline.Meanline.gas_props import AirState
 from Pipeline.Meanline.solve_meanline import MeanlineResult, StageInlet
 from Helpers.stage_solver import (Constraint, StageDesign, StageSolution, cooling_note, print_constraints,
                                   print_stage_report, solve_stage)

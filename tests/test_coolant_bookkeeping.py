@@ -94,7 +94,7 @@ class StageCoolantLoopTests(unittest.TestCase):
         from Helpers.stage_solver import evaluate_stage
         from Helpers.turbine_solver import stage_in_turbine
         from Pipeline.Cooling.cooling_demand import CoolingAssumptions, stage_coolant
-        from Runner.main import SELECTED_DESIGN
+        from Helpers.design_config import SELECTED_DESIGN
 
         first_exit_pressure = SELECTED_DESIGN.stage_exit_pressures()[0]
         cooled_stage = stage_in_turbine(SELECTED_DESIGN.stages[0], SELECTED_DESIGN.inlet, first_exit_pressure, 1)

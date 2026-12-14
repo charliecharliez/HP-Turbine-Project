@@ -15,6 +15,8 @@ from Pipeline.Meanline.solve_meanline import BAR, MeanlineResult, StageCoolant
 
 RowKind = Literal["stator", "rotor"]
 
+MAIN_FLOW_PERCENT_HEADER = f"% of {boundary_conditions.m_dot:g}"
+
 HISTORICAL_MAX_MASS_RATIO = 2.8  # highest m* reached by the 1990s designs of Dailey Fig. 25
 HISTORICAL_COOLANT_PERCENTAGE = {"stator": (9.0, 12.0), "rotor": (3.0, 4.0)}  # % of core flow, ME533 highlights; context only
 FLAT_PLATE_NUSSELT_COEFFICIENT = 0.037  # chord-averaged, fully turbulent: Nu = 0.037 Re^0.8 Pr^(1/3)
@@ -512,7 +514,7 @@ def rotor_ejection_relative_swirl(mixing: CoolantMixing, meanline: MeanlineResul
 # ---------------------------------------------------------------------------
 def print_cooling_demand(demands: tuple[RowCoolingDemand, ...]) -> None:
     print(f"{'Row':<12}{'T_g [K]':>9}{'T_c [K]':>9}{'eps':>7}{'m*':>7}{'h_g [W/m2K]':>13}{'St':>9}"
-          f"{'A_g [m2]':>10}{'P_c/P_0':>9}{'mdot_c [kg/s]':>15}{'% of 30':>9}")
+          f"{'A_g [m2]':>10}{'P_c/P_0':>9}{'mdot_c [kg/s]':>15}{MAIN_FLOW_PERCENT_HEADER:>9}")
     for demand in demands:
         label = demand.row_kind
         for zone in demand.zones:
@@ -543,7 +545,7 @@ def print_coolant_mixing(mixings: tuple[CoolantMixing, ...]) -> None:
 
 if __name__ == "__main__":
     from Helpers.turbine_solver import solve_turbine
-    from Runner.main import SELECTED_DESIGN
+    from Helpers.design_config import SELECTED_DESIGN
 
     final = solve_turbine(SELECTED_DESIGN).stages[0].final
     print_cooling_demand((

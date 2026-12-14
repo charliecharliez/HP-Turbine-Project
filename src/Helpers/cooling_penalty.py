@@ -7,8 +7,8 @@ from dataclasses import dataclass, replace
 from Constraints.boundary_conditions import boundary_conditions
 from Helpers.design_models import JsonObject
 from Helpers.turbine_solver import TurbineDesign, TurbineSolution, solve_turbine
-from Pipeline.Cooling.cooling_demand import (HISTORICAL_COOLANT_PERCENTAGE, HISTORICAL_MAX_MASS_RATIO, CoolantMixing,
-                                             RowCoolingDemand)
+from Pipeline.Cooling.cooling_demand import (HISTORICAL_COOLANT_PERCENTAGE, HISTORICAL_MAX_MASS_RATIO,
+                                             MAIN_FLOW_PERCENT_HEADER, CoolantMixing, RowCoolingDemand)
 
 
 @dataclass(frozen=True)
@@ -124,8 +124,8 @@ def row_coolant_snapshot(row: RowCoolantLedger) -> JsonObject:
 
 def cooling_penalty_snapshot(penalty: CoolingPenalty) -> JsonObject:
     return {
-        "basis": "Work per kg of the 30 kg/s main flow; efficiencies charge each coolant stream its own ideal "
-                 "expansion from the compressor-delivery supply state.",
+        "basis": f"Work per kg of the {boundary_conditions.m_dot:g} kg/s main flow; efficiencies charge each coolant "
+                 "stream its own ideal expansion from the compressor-delivery supply state.",
         "uncooled": _performance_snapshot(penalty.uncooled),
         "cooled": _performance_snapshot(penalty.cooled),
         "specific_work_change_j_kg": penalty.specific_work_change_j_kg,
@@ -155,7 +155,7 @@ def print_cooling_penalty(penalty: CoolingPenalty) -> None:
         print(f"  {label:<34}{uncooled_value:>12{number_format}}{cooled_value:>12{number_format}}"
               f"{change:>+12{number_format}}")
     print()
-    print(f"  {'Stage':<7}{'Row':<8}{'mdot_c [kg/s]':>14}{'% of 30':>9}{'historical %':>14}{'peak m*':>9}"
+    print(f"  {'Stage':<7}{'Row':<8}{'mdot_c [kg/s]':>14}{MAIN_FLOW_PERCENT_HEADER:>9}{'historical %':>14}{'peak m*':>9}"
           f"{'P_c/P_0':>9}{'Y_mix':>9}")
     for row in penalty.rows:
         demand = row.demand

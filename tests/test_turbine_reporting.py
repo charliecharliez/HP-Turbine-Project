@@ -22,7 +22,7 @@ from Helpers.turbine_solver import TurbineDesign, TurbineSolution, print_turbine
 from Pipeline.Losses.losses_solver import classify_mach
 from Pipeline.Meanline.solve_meanline import Inputs, plot_velocity_triangles
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import EXPONENTIAL
-from Runner.main import SELECTED_DESIGN
+from Helpers.design_config import SELECTED_DESIGN
 from Runner.turbine_reports import CSV_FIELDS, RUNS_DIRECTORY, _span_profile_snapshot, write_turbine_reports
 
 

@@ -15,7 +15,8 @@ from Pipeline.CFD.cfd_study import DEFAULT_WORKERS
 from Pipeline.CFD.leo_files import COARSE_MESH, FINE_MESH, MODEL_SPAN_PLANES, SolverSettings
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, run_cfd_stage
-from Runner.main import default_output_directory, load_turbine_design
+from Runner.main import default_output_directory
+from Helpers.design_config import load_turbine_design
 
 MESHES = {mesh.name: mesh for mesh in (COARSE_MESH, FINE_MESH)}
 

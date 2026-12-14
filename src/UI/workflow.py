@@ -172,6 +172,23 @@ def watch_workflow(process: subprocess.Popen[Any], target: Path, token: str) -> 
         traceback.print_exc()
 
 
+def recover_interrupted_workflows() -> None:
+    """Fail workflow calculations left running by a stopped application and release their locks."""
+    for lock in jobs.RUNS.glob("*/workflow/*/active.lock"):
+        status_path = lock.parent / "status.json"
+        try:
+            status = jobs.read_json(status_path) if status_path.is_file() else {}
+            if status.get("status") in ("queued", "running"):
+                status.update(
+                    status="failed",
+                    message="Interrupted: the application stopped before the calculation finished.",
+                )
+                jobs.write_json(status_path, status)
+            lock.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            traceback.print_exc()
+
+
 def solve_selected(run_id: str, point_id: str | None, directory: Path) -> TurbineSolution:
     design = jobs.validate_design(directory, design_values(run_id, point_id))
     current = current_state(target_directory(run_id, point_id))
@@ -216,10 +233,9 @@ def cfd_solution(solution: TurbineSolution, rows: dict[str, Any]) -> TurbineSolu
 def rerun(run_id: str, point_id: str | None, directory: Path, rows: dict[str, Any],
           progress: Callable[[int, int], None] | None = None) -> None:
     from Helpers.design_models import RunStatus
-    from Runner.main import geometry_exports_succeeded
     from Runner.run_records import write_run_record
     from Runner.turbine_reports import write_turbine_reports
-    from Runner.turbine_run_records import turbine_report_warnings, turbine_run_record
+    from Runner.turbine_run_records import geometry_exports_succeeded, turbine_report_warnings, turbine_run_record
 
     values = design_values(run_id, point_id)
     for index in range(1, values["stage_count"] + 1):

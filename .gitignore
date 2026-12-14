@@ -5,3 +5,6 @@ __pycache__/
 
 # Virtual environment directory
 .venv/
+
+# Generated run outputs
+runs/

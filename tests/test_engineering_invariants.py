@@ -8,7 +8,7 @@ import numpy as np
 SRC_DIRECTORY = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(SRC_DIRECTORY))
 
-from Pipeline.Meanline.gas_props import AirState, GAS
+from Pipeline.Meanline.gas_props import AirState
 from Pipeline.Meanline.solve_meanline import solve_meanline
 from Pipeline.RadialEquilibrium.radial_equilibrium_solver import (
     Annulus,
