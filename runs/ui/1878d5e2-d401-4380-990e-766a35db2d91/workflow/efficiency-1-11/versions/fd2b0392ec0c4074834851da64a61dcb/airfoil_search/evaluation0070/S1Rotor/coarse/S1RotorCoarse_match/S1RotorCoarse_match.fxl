@@ -1,0 +1,74 @@
+ <Foil>
+   <Control>
+    <parameter name="title" value="S1RotorCoarse_match"/>
+     <parameter name="units" value="1"/>
+     <parameter name="cb_tmax" value="0"/>
+     <parameter name="nsupper" value="0"/>
+     <parameter name="nslower" value="0"/>
+     <parameter name="ncamber" value="0"/>
+     <parameter name="nblade" value="64"/>
+     <parameter name="nsection" value="2"/>
+     <parameter name="irotate" value="0"/>
+     <parameter name="iflip" value="0"/>
+     <parameter name="hratio" value="1.0"/>
+     <parameter name="istack" value="0"/>
+   </Control>
+   <Sections>
+     <Section>
+       <parameter name="id" value="           0 "/>
+       <parameter name="srcfxl" value=""/>
+       <parameter name="srcsectionno" value=""/>
+       <parameter name="xval_rot" value="0.0"/>
+       <parameter name="rtval_rot" value="0.0"/>
+       <parameter name="rot_amt" value="0.0"/>
+       <parameter name="xval_le" value="  4.4736560E-02 "/>
+       <parameter name="rtval_le" value="  3.8033653E-02 "/>
+       <parameter name="rval_le" value="   276.5484     "/>
+       <parameter name="dia_le" value="  0.8637303     "/>
+       <parameter name="phi_le" value=" -0.1137956     "/>
+       <parameter name="beta_le" value="   43.22301     "/>
+       <parameter name="wedge_le" value="   54.91750     "/>
+       <parameter name="abr_le" value="1.0"/>
+       <parameter name="xval_te" value="   31.14982     "/>
+       <parameter name="rtval_te" value="  -21.68133     "/>
+       <parameter name="rval_te" value="   275.2618     "/>
+       <parameter name="dia_te" value="  0.7038609     "/>
+       <parameter name="phi_te" value=" -0.2646634     "/>
+       <parameter name="beta_te" value="  -70.00022     "/>
+       <parameter name="wedge_te" value="   12.47801     "/>
+       <parameter name="abr_te" value="1.0"/>
+       <parameter name="cmp_file" value="|workspace_relative|\
+ S1RotorCoarse-01.TXT"/>
+       <parameter name="cmp_ity" value="5"/>
+       <parameter name="cmp_nbnod" value="129"/>
+     </Section>
+     <Section>
+       <parameter name="id" value="           1 "/>
+       <parameter name="srcfxl" value=""/>
+       <parameter name="srcsectionno" value=""/>
+       <parameter name="xval_rot" value="0.0"/>
+       <parameter name="rtval_rot" value="0.0"/>
+       <parameter name="rot_amt" value="0.0"/>
+       <parameter name="xval_le" value="  4.4744130E-02 "/>
+       <parameter name="rtval_le" value="  3.8021538E-02 "/>
+       <parameter name="rval_le" value="   279.6516     "/>
+       <parameter name="dia_le" value="  0.8637540     "/>
+       <parameter name="phi_le" value="  0.1136968     "/>
+       <parameter name="beta_le" value="   43.22277     "/>
+       <parameter name="wedge_le" value="   54.92410     "/>
+       <parameter name="abr_le" value="1.0"/>
+       <parameter name="xval_te" value="   31.14986     "/>
+       <parameter name="rtval_te" value="  -21.68132     "/>
+       <parameter name="rval_te" value="   280.9382     "/>
+       <parameter name="dia_te" value="  0.7038674     "/>
+       <parameter name="phi_te" value="  0.2646109     "/>
+       <parameter name="beta_te" value="  -70.00019     "/>
+       <parameter name="wedge_te" value="   12.47514     "/>
+       <parameter name="abr_te" value="1.0"/>
+       <parameter name="cmp_file" value="|workspace_relative|\
+ S1RotorCoarse-02.TXT"/>
+       <parameter name="cmp_ity" value="5"/>
+       <parameter name="cmp_nbnod" value="129"/>
+     </Section>
+   </Sections>
+ </Foil>

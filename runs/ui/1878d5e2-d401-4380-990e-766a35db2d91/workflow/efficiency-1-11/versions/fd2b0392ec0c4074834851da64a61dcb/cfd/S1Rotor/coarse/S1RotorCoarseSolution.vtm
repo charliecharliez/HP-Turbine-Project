@@ -1,0 +1,14 @@
+<VTKFile type="vtkMultiBlockDataSet" version="1.0" byte_order="LittleEndian">
+ <vtkMultiBlockDataSet>
+  <DataSet index="0000" file="vtk/S1RotorCoarseSolution0001.vts">
+  </DataSet>
+  <DataSet index="0001" file="vtk/S1RotorCoarseSolution0002.vts">
+  </DataSet>
+  <DataSet index="0002" file="vtk/S1RotorCoarseSolution0003.vts">
+  </DataSet>
+  <DataSet index="0003" file="vtk/S1RotorCoarseSolution0004.vts">
+  </DataSet>
+  <DataSet index="0004" file="vtk/S1RotorCoarseSolution0005.vts">
+  </DataSet>
+ </vtkMultiBlockDataSet>
+</VTKFile>

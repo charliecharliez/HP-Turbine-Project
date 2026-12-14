@@ -7,7 +7,7 @@ The program evaluates one- and two-stage transonic turbine designs: boundary con
 | Folder | Role | Main modules |
 |--------|------|--------------|
 | `Constraints/` | Project boundary conditions, hardware limits and AMBRA facility data. | `boundary_conditions.py`, `hardware_limits.py`, `ambra_facility.py` |
-| `Pipeline/` | Physics and geometry models, one folder per topic. | `Meanline/` (`gas_props.py`, `solve_meanline.py`), `RadialEquilibrium/`, `Losses/` (Kacker-Okapuu), `Airfoil/` (Bezier sections, throat, validation), `Cooling/` (m* demand and mixing), `CFD/` (ADS Code Leo cases and results), `Empirical/StaggerKO/` |
+| `Pipeline/` | Physics and geometry models, one folder per topic. | `Meanline/` (`gas_props.py`, `solve_meanline.py`), `RadialEquilibrium/`, `Losses/` (Kacker-Okapuu), `Airfoil/` (Bezier sections, throat, validation), `Cooling/` (m* demand and mixing), `CFD/` (ADS Code Leo cases and results), `Empirical/StaggerKO/`, `Empirical/SmithChart/` (Smith 1965 η_tt contours) |
 | `Helpers/` | Solvers that combine the models, plus shared data models. | `design_models.py`, `design_config.py`, `stage_solver.py`, `turbine_solver.py`, `cooling_penalty.py`, `design_space.py`, `design_optimizer.py`, `design_sweep.py`, `turbine_reporting.py` |
 | `Runner/` | Command-line entry points and output writers. | `main.py`, `run_meanline.py`, `run_cfd.py`, `turbine_reports.py`, `turbine_run_records.py`, `geometry_outputs.py`, `cfd_outputs.py`, `run_records.py` |
 | `UI/` | Dash browser interface that runs jobs in worker processes. | `app.py`, `jobs.py`, `workflow.py`, `geometry.py` |

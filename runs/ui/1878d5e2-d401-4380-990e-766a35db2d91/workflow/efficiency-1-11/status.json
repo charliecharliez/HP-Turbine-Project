@@ -1,0 +1,11 @@
+{
+  "status": "completed",
+  "kind": "cfd_optimize",
+  "token": "fd2b0392ec0c4074834851da64a61dcb",
+  "phase": "Verifying on the coarse and fine meshes",
+  "progress": {
+    "completed": 4,
+    "total": 4
+  },
+  "message": "Airfoil search over 96 evaluations: Y 0.3565, 29% of the suction side separated -> Y 0.1130, 0% of the suction side separated. The geometry is loaded in the editor with rotor Zweifel 0.986 (53 blades, the design has 50); set that Zweifel as a design input and rerun to adopt it."
+}

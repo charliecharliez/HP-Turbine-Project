@@ -541,32 +541,41 @@ class ResultTests(unittest.TestCase):
         self.assertEqual(design_panel[run_actions + 1]["props"]["children"], "Optimization")
         self.assertIsNotNone(find_component(design_panel, "id", "run-optimization"))
 
-    def test_optimization_plot_filters_candidates_and_counts_population(self) -> None:
+    def test_optimization_plot_is_a_smith_chart_with_candidate_iso_lines(self) -> None:
         def candidate(identifier: str, **changes: Any) -> dict:
             value = {"candidate_id": identifier, "point_id": identifier, "status": "feasible",
-                     "verification": "verified", "converged": True, "power_w": 100.0,
-                     "efficiency": 0.8}
+                     "verification": "verified", "converged": True, "flow_coefficient": 0.6,
+                     "loading_coefficient": 1.5, "total_to_total_efficiency": 0.915}
             value.update(changes)
             return value
 
         data = {"kind": "optimization", "candidates": [
             candidate("efficiency-1-1"), candidate("power-1-1"),
+            candidate("above-chart", flow_coefficient=0.5, total_to_total_efficiency=0.96),
             candidate("screened", verification="screened"),
             candidate("infeasible", status="infeasible"),
             candidate("not-converged", converged=False),
-            candidate("nan", efficiency=float("nan")),
-        ], "searches": [{"mode": "efficiency", "population_size": 3},
+            candidate("nan", flow_coefficient=float("nan")),
+        ], "searches": [{"mode": "efficiency", "population_size": 4},
                          {"mode": "power", "population_size": 3}]}
         result = optimization_results("run", data)
         figure = result[0].figure
-        self.assertEqual(list(figure.data[0].x), [100.0])
-        self.assertEqual(list(figure.data[0].text), ["efficiency-1-1, power-1-1"])
-        self.assertIn("Final population size: 6", str(result))
-        self.assertIn("Efficiency: 3", str(result))
+        markers = figure.data[-1]
+        self.assertEqual(list(markers.x), [0.6, 0.5])
+        self.assertEqual(list(markers.y), [1.5, 1.5])
+        self.assertEqual(list(markers.text), ["efficiency-1-1, power-1-1", "above-chart"])
+        self.assertEqual(list(markers.customdata[0]), ["run", "efficiency-1-1"])
+        iso_lines = [trace for trace in figure.data if trace.name == "Candidate iso-efficiency lines"]
+        self.assertEqual(len(iso_lines), 1)
+        self.assertIn("total-to-total", figure.layout.title.text)
+        self.assertIn("Final population size: 7", str(result))
+        self.assertIn("Efficiency: 4", str(result))
         self.assertNotIn("Table(", str(result))
         self.assertEqual(sum(type(item).__name__ == "Details" for item in result), 1)
         data["candidates"] = [candidate("not-verified", verification="screened")]
         self.assertIn("No feasible, verified, converged", str(optimization_results("run", data)))
+        data["candidates"] = [{key: value for key, value in candidate("legacy").items() if key != "flow_coefficient"}]
+        self.assertIn("Run the optimization again", str(optimization_results("run", data)))
 
     def test_embedded_airfoil_editor_keeps_graph_next_to_controls(self) -> None:
         from Pipeline.Airfoil.visualizer import build_app
@@ -911,6 +920,23 @@ class CfdOptionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not found"):
                 jobs.cfd_request(True, 8000, 2)
 
+    def test_cfd_optimization_options_take_all_cores_and_validated_ranges(self) -> None:
+        bounds = {"zweifel": (0.85, 1.1), "le_radius": [0.05, 0.1]}
+        with patch("Pipeline.CFD.leo_runner.ads_cfd_available", return_value=True):
+            options = jobs.cfd_optimization_request(8000, None, True, "2d", 4, bounds)
+            self.assertEqual(options["workers"], jobs.ALL_CORES)
+            self.assertEqual(options["generations"], 4)
+            self.assertEqual(options["bounds"]["zweifel"], (0.85, 1.1))
+            self.assertEqual(jobs.cfd_optimization_request(8000, 3, False, "2d", 4, {})["workers"], 3)
+            with self.assertRaisesRegex(ValueError, "zweifel"):
+                jobs.cfd_optimization_request(8000, 3, False, "2d", 4, {"zweifel": (0.7, 1.0)})
+            with self.assertRaisesRegex(ValueError, "Unknown airfoil search ranges"):
+                jobs.cfd_optimization_request(8000, 3, False, "2d", 4, {"chord": (1, 2)})
+            with self.assertRaisesRegex(ValueError, "generations"):
+                jobs.cfd_optimization_request(8000, 3, False, "2d", 0, {})
+            with self.assertRaisesRegex(ValueError, "Simultaneous"):
+                jobs.cfd_optimization_request(8000, 0, False, "2d", 4, {})
+
     def test_cfd_outcomes_keep_the_design_result(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -1033,8 +1059,9 @@ class GeometryWorkflowTests(unittest.TestCase):
             directory = jobs.run_directory(run_id)
             directory.mkdir()
             candidate = {"status": "feasible", "verification": "verified", "converged": True,
-                         "efficiency": 0.8, "power_w": 100.0}
-            candidates = [{**candidate, "point_id": "efficiency-1-1"}, {**candidate, "point_id": "power-1-1"}]
+                         "flow_coefficient": 0.6, "loading_coefficient": 1.5, "total_to_total_efficiency": 0.92}
+            candidates = [{**candidate, "point_id": "efficiency-1-1"}, {**candidate, "point_id": "power-1-1"},
+                          {**candidate, "point_id": "power-1-2", "flow_coefficient": 0.7}]
             jobs.write_json(directory / "exploration.json", {"candidates": candidates})
             click = {"points": [{"customdata": [run_id, "efficiency-1-1"]}]}
             options, selected = selected_point_options(run_id, click)
@@ -1177,6 +1204,129 @@ class GeometryWorkflowTests(unittest.TestCase):
             self.assertEqual(jobs.read_json(target / "status.json")["status"], "completed")
             self.assertTrue((root / "turbine_report.json").is_file())
 
+    def test_cfd_optimization_runs_only_on_feasible_designs(self) -> None:
+        from UI import workflow
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            root = jobs.run_directory(run_id)
+            root.mkdir()
+            jobs.write_json(root / "status.json", {"kind": "design"})
+            jobs.write_json(root / "turbine_report.json", self.report())
+            target = workflow.target_directory(run_id, None)
+            with self.assertRaisesRegex(ValueError, "feasible"):
+                workflow.start_workflow(run_id, None, "cfd_optimize", workflow.report_revision(run_id, None), {})
+            self.assertFalse((target / "active.lock").exists())
+
+    def test_candidate_row_round_trips_the_edited_profile(self) -> None:
+        from Pipeline.Airfoil.airfoil_space import AirfoilSearchBounds
+        from UI.geometry import candidate_row, editor_rows, profile_shape, rotor_candidate
+
+        row = editor_rows(self.report())["s1-rotor"]
+        start = rotor_candidate(row, 0.9)
+        bounds = AirfoilSearchBounds()
+        vector = bounds.vector(start, start)
+        vector[bounds.names.index("suction_alpha")] = 20.0
+        vector[bounds.names.index("stagger_offset")] = 2.0
+        candidate = bounds.candidate(start, vector)
+        edited = candidate_row(row, candidate)
+        self.assertEqual(edited["values"]["suction-alpha"], 20.0)
+        self.assertEqual(edited["values"]["stagger"], row["values"]["stagger"] + 2.0)
+        self.assertEqual(edited["values"]["inlet_metal_angle"], row["values"]["inlet_metal_angle"])
+        self.assertEqual(profile_shape(edited), candidate.shape)
+        self.assertEqual(row["values"]["suction-alpha"], start.shape.suction.alpha)
+
+    def test_cfd_optimize_worker_proposes_the_best_airfoil_and_verifies_it(self) -> None:
+        from Pipeline.CFD.airfoil_optimizer import AirfoilEvaluation, AirfoilSearchResult, resolve_workers
+        from UI import workflow
+        from UI.geometry import candidate_row, editor_rows, rotor_candidate
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            root = jobs.run_directory(run_id)
+            root.mkdir()
+            jobs.write_json(root / "status.json", {"kind": "design"})
+            jobs.write_json(root / "turbine_report.json", self.report())
+            target = workflow.target_directory(run_id, None)
+            token = "e" * 32
+            version = workflow.version_directory(target, token)
+            version.mkdir(parents=True)
+            rows = editor_rows(self.report())
+            options = {"iterations": 1000, "workers": jobs.ALL_CORES, "model": "2d", "generations": 2,
+                       "bounds": {}}
+            jobs.write_json(version / "workflow_request.json", {
+                "kind": "cfd_optimize", "revision": workflow.report_revision(run_id, None), "rows": rows,
+                "options": options,
+            })
+            start = rotor_candidate(rows["s1-rotor"], 0.9)
+            better = replace(start, zweifel=1.0, stagger=start.stagger + 1.0)
+            search = AirfoilSearchResult(
+                baseline=AirfoilEvaluation(start, 0.5, "evaluated", loss_coefficient=0.1, separated_fraction=0.4),
+                best=AirfoilEvaluation(better, 0.2, "evaluated", loss_coefficient=0.1, separated_fraction=0.0,
+                                       blade_count=31),
+                evaluations=(),
+            )
+            stage = SimpleNamespace(design=SimpleNamespace(rotor=SimpleNamespace(zweifel=0.9)),
+                                    final=SimpleNamespace(rotor=SimpleNamespace(blade_count=35)))
+            solved, verified = SimpleNamespace(stages=[stage]), object()
+            study = SimpleNamespace(diverged_runs=(), converged=True)
+            with patch("UI.workflow.solve_selected", return_value=solved), \
+                    patch("UI.workflow.optimize_rotor_airfoil", return_value=search) as optimize, \
+                    patch("UI.workflow.cfd_solution", return_value=verified) as apply_geometry, \
+                    patch("UI.workflow.run_cfd_stage", return_value=study) as run_cfd:
+                workflow.worker(run_id, None, token)
+            self.assertEqual(optimize.call_args.kwargs["workers"], resolve_workers(jobs.ALL_CORES))
+            self.assertEqual(optimize.call_args.kwargs["generations"], 2)
+            best_rows = {**rows, "s1-rotor": candidate_row(rows["s1-rotor"], better)}
+            apply_geometry.assert_called_once_with(solved, best_rows, 1.0)
+            self.assertIs(run_cfd.call_args.args[0], verified)
+            self.assertEqual(workflow.current_state(target), {
+                "design": None, "cfd": token, "cfd_geometry": workflow.geometry_revision(best_rows)})
+            proposal = workflow.read_proposal(run_id, None)
+            self.assertEqual((proposal["rotor_zweifel"], proposal["blade_count"]), (1.0, 31))
+            self.assertEqual(proposal["rows"], best_rows)
+            self.assertEqual(workflow.proposal_zweifel(run_id, None, best_rows), 1.0)
+            self.assertIsNone(workflow.proposal_zweifel(run_id, None, rows))
+            status = jobs.read_json(target / "status.json")
+            self.assertEqual(status["status"], "completed")
+            self.assertIn("31 blades, the design has 35", status["message"])
+            self.assertTrue((version / workflow.AIRFOIL_SEARCH_RECORD_NAME).is_file())
+            jobs.write_json(root / "turbine_report.json", {**self.report(), "changed": True})
+            self.assertIsNone(workflow.read_proposal(run_id, None))
+
+    def test_cfd_optimize_worker_keeps_the_geometry_when_no_airfoil_improves(self) -> None:
+        from Pipeline.CFD.airfoil_optimizer import AirfoilEvaluation, AirfoilSearchResult
+        from UI import workflow
+        from UI.geometry import editor_rows, rotor_candidate
+
+        with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
+            run_id = str(uuid4())
+            root = jobs.run_directory(run_id)
+            root.mkdir()
+            jobs.write_json(root / "status.json", {"kind": "design"})
+            jobs.write_json(root / "turbine_report.json", self.report())
+            target = workflow.target_directory(run_id, None)
+            token = "f" * 32
+            version = workflow.version_directory(target, token)
+            version.mkdir(parents=True)
+            rows = editor_rows(self.report())
+            jobs.write_json(version / "workflow_request.json", {
+                "kind": "cfd_optimize", "revision": workflow.report_revision(run_id, None), "rows": rows,
+                "options": {"iterations": 1000, "workers": 2, "model": "2d", "generations": 1, "bounds": {}},
+            })
+            baseline = AirfoilEvaluation(rotor_candidate(rows["s1-rotor"], 0.9), 0.2, "evaluated",
+                                         loss_coefficient=0.1, separated_fraction=0.0)
+            search = AirfoilSearchResult(baseline=baseline, best=baseline, evaluations=(baseline,))
+            stage = SimpleNamespace(design=SimpleNamespace(rotor=SimpleNamespace(zweifel=0.9)))
+            with patch("UI.workflow.solve_selected", return_value=SimpleNamespace(stages=[stage])), \
+                    patch("UI.workflow.optimize_rotor_airfoil", return_value=search), \
+                    patch("UI.workflow.run_cfd_stage") as run_cfd:
+                workflow.worker(run_id, None, token)
+            run_cfd.assert_not_called()
+            self.assertIsNone(workflow.read_proposal(run_id, None))
+            self.assertEqual(workflow.current_state(target), {"design": None, "cfd": None})
+            self.assertIn("No airfoil beat", jobs.read_json(target / "status.json")["message"])
+
     def test_cfd_worker_uses_submitted_geometry_and_records_revision(self) -> None:
         from UI import workflow
         from UI.geometry import editor_rows
@@ -1202,7 +1352,7 @@ class GeometryWorkflowTests(unittest.TestCase):
                     patch("UI.workflow.cfd_solution", return_value=edited) as apply_geometry, \
                     patch("UI.workflow.run_cfd_stage", return_value=study) as run_cfd:
                 workflow.worker(run_id, None, token)
-            apply_geometry.assert_called_once_with(solved, rows)
+            apply_geometry.assert_called_once_with(solved, rows, None)
             self.assertIs(run_cfd.call_args.args[0], edited)
             self.assertEqual(workflow.current_state(target)["cfd_geometry"], workflow.geometry_revision(rows))
             self.assertEqual(workflow.cfd_directory(run_id, None), version)

@@ -1,0 +1,286 @@
+  
+START OF JOB WITH CODE Leo ON 2026 12/14 16:56:00
+  
+ PROCESS NUMBER=       37820
+  
+ **************************************************************
+ *                                                            *
+ *        ----------      CODE Leo       ---------------      *
+ *        ---------- COPY RIGHT MATERIAL ---------------      *
+ *        -------- AERODYNAMIC SOLUTIONS INC -----------      *
+ *                                                            *
+ *                        CODE HISTORY                        *
+ *     ***** Release:  Code Leo version  13-26.11     ******  *
+ *                                                            *
+ **************************************************************
+ 
+ IN SUBROUTINE DATAIN TO 
+ READ RESTART FILE NAME = 
+ S1RotorCoarse.REST                                                             
+                                                                                
+                                                                                
+                    
+ BOUNDARY CONDITION AND # OF NODES FOR SECTOR           1
+   5144 # OF NODES WTH BC TYPE =    -7 NO FLOW NORMAL TO THE SURFACE                     
+   5144 # OF NODES WTH BC TYPE =  -107 NO FLOW NORMAL TO THE SURFACE                     
+    170 # OF NODES WTH BC TYPE =    14 PERIODIC WITH FACE 13                             
+     74 # OF NODES WTH BC TYPE =     5 CASCADE UP-STREAM                                 
+     74 # OF NODES WTH BC TYPE =     6 CASCADE DOWN-STREAM                               
+    170 # OF NODES WTH BC TYPE =    13 PERIODIC FACE                                     
+    256 # OF NODES WTH BC TYPE =    10 NON-SLIP WALL Velocities = 0.0                    
+ BOUNDARY CONDITION AND # OF NODES FOR SECTOR           1
+   5144 # OF NODES WITH BC TYPE =    -7 NO FLOW NORMAL TO THE SURFACE                     
+   5144 # OF NODES WITH BC TYPE =  -107 NO FLOW NORMAL TO THE SURFACE                     
+    170 # OF NODES WITH BC TYPE =    14 PERIODIC WITH FACE 13                             
+     74 # OF NODES WITH BC TYPE =     5 CASCADE UP-STREAM                                 
+     74 # OF NODES WITH BC TYPE =     6 CASCADE DOWN-STREAM                               
+    170 # OF NODES WITH BC TYPE =    13 PERIODIC FACE                                     
+    256 # OF NODES WITH BC TYPE =    10 NON-SLIP WALL Velocities = 0.0                    
+ 
+ NON-REFELECTION BOUNDARY FOR SECTOR           1
+ AT   UPSTREAM           5          37           2
+ 
+ NON-REFELECTION BOUNDARY FOR SECTOR           1
+ AT DOWNSTREAM           6          37           2
+ IT=    50 CPU=      0.88(SEC)  OVERALL TIME=      0.63(SEC)  CPUeff=    139.45%  ITS/HR=   286875.
+ IT=   100 CPU=      1.31(SEC)  OVERALL TIME=      1.07(SEC)  CPUeff=    122.68%  ITS/HR=   336495.
+ IT=   150 CPU=      1.77(SEC)  OVERALL TIME=      1.52(SEC)  CPUeff=    116.46%  ITS/HR=   356196.
+ IT=   200 CPU=      2.19(SEC)  OVERALL TIME=      1.94(SEC)  CPUeff=    112.90%  ITS/HR=   371594.
+ IT=   250 CPU=      2.64(SEC)  OVERALL TIME=      2.39(SEC)  CPUeff=    110.37%  ITS/HR=   376169.
+ IT=   300 CPU=      3.06(SEC)  OVERALL TIME=      2.81(SEC)  CPUeff=    108.91%  ITS/HR=   384075.
+ IT=   350 CPU=      3.45(SEC)  OVERALL TIME=      3.22(SEC)  CPUeff=    107.22%  ITS/HR=   391224.
+ IT=   400 CPU=      3.86(SEC)  OVERALL TIME=      3.64(SEC)  CPUeff=    106.11%  ITS/HR=   395903.
+ IT=   450 CPU=      4.28(SEC)  OVERALL TIME=      4.06(SEC)  CPUeff=    105.54%  ITS/HR=   399370.
+ IT=   500 CPU=      4.75(SEC)  OVERALL TIME=      4.56(SEC)  CPUeff=    104.24%  ITS/HR=   395019.
+ IT=   550 CPU=      5.17(SEC)  OVERALL TIME=      4.98(SEC)  CPUeff=    103.89%  ITS/HR=   397731.
+ IT=   600 CPU=      5.61(SEC)  OVERALL TIME=      5.42(SEC)  CPUeff=    103.53%  ITS/HR=   398677.
+ IT=   650 CPU=      6.06(SEC)  OVERALL TIME=      5.92(SEC)  CPUeff=    102.40%  ITS/HR=   395258.
+ IT=   700 CPU=      6.58(SEC)  OVERALL TIME=      6.44(SEC)  CPUeff=    102.15%  ITS/HR=   391325.
+ IT=   750 CPU=      7.05(SEC)  OVERALL TIME=      6.91(SEC)  CPUeff=    102.00%  ITS/HR=   390814.
+ IT=   800 CPU=      7.50(SEC)  OVERALL TIME=      7.38(SEC)  CPUeff=    101.67%  ITS/HR=   390401.
+ IT=   850 CPU=      7.97(SEC)  OVERALL TIME=      7.85(SEC)  CPUeff=    101.51%  ITS/HR=   389790.
+ IT=   900 CPU=      8.48(SEC)  OVERALL TIME=      8.36(SEC)  CPUeff=    101.46%  ITS/HR=   387453.
+ IT=   950 CPU=      8.95(SEC)  OVERALL TIME=      8.85(SEC)  CPUeff=    101.17%  ITS/HR=   386445.
+ IT=  1000 CPU=      9.39(SEC)  OVERALL TIME=      9.31(SEC)  CPUeff=    100.88%  ITS/HR=   386732.
+ IT=  1050 CPU=     10.00(SEC)  OVERALL TIME=      9.95(SEC)  CPUeff=    100.47%  ITS/HR=   379789.
+ IT=  1100 CPU=     10.48(SEC)  OVERALL TIME=     10.46(SEC)  CPUeff=    100.20%  ITS/HR=   378473.
+ IT=  1150 CPU=     10.95(SEC)  OVERALL TIME=     10.96(SEC)  CPUeff=     99.98%  ITS/HR=   377895.
+ IT=  1200 CPU=     11.39(SEC)  OVERALL TIME=     11.40(SEC)  CPUeff=     99.88%  ITS/HR=   378822.
+ IT=  1250 CPU=     11.84(SEC)  OVERALL TIME=     11.86(SEC)  CPUeff=     99.90%  ITS/HR=   379577.
+ IT=  1300 CPU=     12.27(SEC)  OVERALL TIME=     12.29(SEC)  CPUeff=     99.77%  ITS/HR=   380691.
+ IT=  1350 CPU=     12.72(SEC)  OVERALL TIME=     12.77(SEC)  CPUeff=     99.57%  ITS/HR=   380479.
+ IT=  1400 CPU=     13.20(SEC)  OVERALL TIME=     13.26(SEC)  CPUeff=     99.60%  ITS/HR=   380213.
+ IT=  1450 CPU=     13.62(SEC)  OVERALL TIME=     13.69(SEC)  CPUeff=     99.54%  ITS/HR=   381360.
+ IT=  1500 CPU=     14.05(SEC)  OVERALL TIME=     14.15(SEC)  CPUeff=     99.24%  ITS/HR=   381498.
+ IT=  1550 CPU=     14.56(SEC)  OVERALL TIME=     14.67(SEC)  CPUeff=     99.29%  ITS/HR=   380449.
+ IT=  1600 CPU=     15.03(SEC)  OVERALL TIME=     15.14(SEC)  CPUeff=     99.31%  ITS/HR=   380574.
+ IT=  1650 CPU=     15.52(SEC)  OVERALL TIME=     15.64(SEC)  CPUeff=     99.22%  ITS/HR=   379856.
+ IT=  1700 CPU=     15.98(SEC)  OVERALL TIME=     16.10(SEC)  CPUeff=     99.30%  ITS/HR=   380191.
+ IT=  1750 CPU=     16.48(SEC)  OVERALL TIME=     16.61(SEC)  CPUeff=     99.22%  ITS/HR=   379206.
+ IT=  1800 CPU=     16.98(SEC)  OVERALL TIME=     17.11(SEC)  CPUeff=     99.26%  ITS/HR=   378688.
+ IT=  1850 CPU=     17.41(SEC)  OVERALL TIME=     17.58(SEC)  CPUeff=     99.03%  ITS/HR=   378905.
+ IT=  1900 CPU=     17.86(SEC)  OVERALL TIME=     18.06(SEC)  CPUeff=     98.91%  ITS/HR=   378817.
+ IT=  1950 CPU=     18.36(SEC)  OVERALL TIME=     18.57(SEC)  CPUeff=     98.87%  ITS/HR=   378030.
+ IT=  2000 CPU=     18.81(SEC)  OVERALL TIME=     19.03(SEC)  CPUeff=     98.86%  ITS/HR=   378365.
+ IT=  2050 CPU=     19.42(SEC)  OVERALL TIME=     19.66(SEC)  CPUeff=     98.79%  ITS/HR=   375388.
+ IT=  2100 CPU=     19.89(SEC)  OVERALL TIME=     20.15(SEC)  CPUeff=     98.73%  ITS/HR=   375246.
+ IT=  2150 CPU=     20.38(SEC)  OVERALL TIME=     20.64(SEC)  CPUeff=     98.72%  ITS/HR=   375000.
+ IT=  2200 CPU=     20.80(SEC)  OVERALL TIME=     21.07(SEC)  CPUeff=     98.68%  ITS/HR=   375810.
+ IT=  2250 CPU=     21.27(SEC)  OVERALL TIME=     21.55(SEC)  CPUeff=     98.66%  ITS/HR=   375786.
+ IT=  2300 CPU=     21.73(SEC)  OVERALL TIME=     22.03(SEC)  CPUeff=     98.67%  ITS/HR=   375887.
+ IT=  2350 CPU=     22.25(SEC)  OVERALL TIME=     22.56(SEC)  CPUeff=     98.64%  ITS/HR=   375047.
+ IT=  2400 CPU=     22.70(SEC)  OVERALL TIME=     23.00(SEC)  CPUeff=     98.71%  ITS/HR=   375656.
+ IT=  2450 CPU=     23.16(SEC)  OVERALL TIME=     23.45(SEC)  CPUeff=     98.73%  ITS/HR=   376051.
+ IT=  2500 CPU=     23.58(SEC)  OVERALL TIME=     23.89(SEC)  CPUeff=     98.70%  ITS/HR=   376754.
+ IT=  2550 CPU=     24.06(SEC)  OVERALL TIME=     24.38(SEC)  CPUeff=     98.71%  ITS/HR=   376570.
+ IT=  2600 CPU=     24.52(SEC)  OVERALL TIME=     24.85(SEC)  CPUeff=     98.65%  ITS/HR=   376645.
+ IT=  2650 CPU=     24.97(SEC)  OVERALL TIME=     25.32(SEC)  CPUeff=     98.63%  ITS/HR=   376833.
+ IT=  2700 CPU=     25.41(SEC)  OVERALL TIME=     25.82(SEC)  CPUeff=     98.41%  ITS/HR=   376506.
+ IT=  2750 CPU=     25.91(SEC)  OVERALL TIME=     26.34(SEC)  CPUeff=     98.37%  ITS/HR=   375903.
+ IT=  2800 CPU=     26.39(SEC)  OVERALL TIME=     26.84(SEC)  CPUeff=     98.33%  ITS/HR=   375567.
+ IT=  2850 CPU=     26.84(SEC)  OVERALL TIME=     27.32(SEC)  CPUeff=     98.26%  ITS/HR=   375573.
+ IT=  2900 CPU=     27.31(SEC)  OVERALL TIME=     27.78(SEC)  CPUeff=     98.30%  ITS/HR=   375754.
+ IT=  2950 CPU=     27.78(SEC)  OVERALL TIME=     28.27(SEC)  CPUeff=     98.27%  ITS/HR=   375661.
+ IT=  3000 CPU=     28.28(SEC)  OVERALL TIME=     28.80(SEC)  CPUeff=     98.21%  ITS/HR=   375037.
+ IT=  3050 CPU=     28.91(SEC)  OVERALL TIME=     29.41(SEC)  CPUeff=     98.29%  ITS/HR=   373360.
+ IT=  3100 CPU=     29.34(SEC)  OVERALL TIME=     29.88(SEC)  CPUeff=     98.22%  ITS/HR=   373555.
+ IT=  3150 CPU=     29.81(SEC)  OVERALL TIME=     30.38(SEC)  CPUeff=     98.14%  ITS/HR=   373315.
+ IT=  3200 CPU=     30.33(SEC)  OVERALL TIME=     30.89(SEC)  CPUeff=     98.17%  ITS/HR=   372904.
+ IT=  3250 CPU=     30.78(SEC)  OVERALL TIME=     31.36(SEC)  CPUeff=     98.14%  ITS/HR=   373038.
+ IT=  3300 CPU=     31.20(SEC)  OVERALL TIME=     31.80(SEC)  CPUeff=     98.13%  ITS/HR=   373615.
+ IT=  3350 CPU=     31.72(SEC)  OVERALL TIME=     32.30(SEC)  CPUeff=     98.19%  ITS/HR=   373330.
+ IT=  3400 CPU=     32.16(SEC)  OVERALL TIME=     32.74(SEC)  CPUeff=     98.22%  ITS/HR=   373865.
+ IT=  3450 CPU=     32.59(SEC)  OVERALL TIME=     33.20(SEC)  CPUeff=     98.17%  ITS/HR=   374098.
+ IT=  3500 CPU=     33.08(SEC)  OVERALL TIME=     33.67(SEC)  CPUeff=     98.23%  ITS/HR=   374184.
+ IT=  3550 CPU=     33.56(SEC)  OVERALL TIME=     34.16(SEC)  CPUeff=     98.25%  ITS/HR=   374125.
+ IT=  3600 CPU=     34.02(SEC)  OVERALL TIME=     34.67(SEC)  CPUeff=     98.11%  ITS/HR=   373803.
+ IT=  3650 CPU=     34.52(SEC)  OVERALL TIME=     35.19(SEC)  CPUeff=     98.09%  ITS/HR=   373429.
+ IT=  3700 CPU=     34.97(SEC)  OVERALL TIME=     35.65(SEC)  CPUeff=     98.08%  ITS/HR=   373597.
+ IT=  3750 CPU=     35.44(SEC)  OVERALL TIME=     36.11(SEC)  CPUeff=     98.13%  ITS/HR=   373817.
+ IT=  3800 CPU=     35.92(SEC)  OVERALL TIME=     36.62(SEC)  CPUeff=     98.11%  ITS/HR=   373615.
+ IT=  3850 CPU=     36.38(SEC)  OVERALL TIME=     37.08(SEC)  CPUeff=     98.09%  ITS/HR=   373740.
+ IT=  3900 CPU=     36.84(SEC)  OVERALL TIME=     37.55(SEC)  CPUeff=     98.12%  ITS/HR=   373903.
+ IT=  3950 CPU=     37.30(SEC)  OVERALL TIME=     38.02(SEC)  CPUeff=     98.10%  ITS/HR=   374020.
+ IT=  4000 CPU=     37.72(SEC)  OVERALL TIME=     38.51(SEC)  CPUeff=     97.94%  ITS/HR=   373916.
+ IT=  4050 CPU=     38.36(SEC)  OVERALL TIME=     39.16(SEC)  CPUeff=     97.96%  ITS/HR=   372353.
+ IT=  4100 CPU=     38.80(SEC)  OVERALL TIME=     39.63(SEC)  CPUeff=     97.89%  ITS/HR=   372407.
+ IT=  4150 CPU=     39.28(SEC)  OVERALL TIME=     40.11(SEC)  CPUeff=     97.93%  ITS/HR=   372464.
+ IT=  4200 CPU=     39.80(SEC)  OVERALL TIME=     40.66(SEC)  CPUeff=     97.87%  ITS/HR=   371853.
+ IT=  4250 CPU=     40.28(SEC)  OVERALL TIME=     41.16(SEC)  CPUeff=     97.87%  ITS/HR=   371758.
+ IT=  4300 CPU=     40.75(SEC)  OVERALL TIME=     41.63(SEC)  CPUeff=     97.89%  ITS/HR=   371858.
+ IT=  4350 CPU=     41.23(SEC)  OVERALL TIME=     42.11(SEC)  CPUeff=     97.91%  ITS/HR=   371839.
+ IT=  4400 CPU=     41.75(SEC)  OVERALL TIME=     42.64(SEC)  CPUeff=     97.92%  ITS/HR=   371521.
+ IT=  4450 CPU=     42.17(SEC)  OVERALL TIME=     43.07(SEC)  CPUeff=     97.92%  ITS/HR=   371976.
+ IT=  4500 CPU=     42.62(SEC)  OVERALL TIME=     43.52(SEC)  CPUeff=     97.94%  ITS/HR=   372229.
+ IT=  4550 CPU=     43.06(SEC)  OVERALL TIME=     43.96(SEC)  CPUeff=     97.96%  ITS/HR=   372613.
+ IT=  4600 CPU=     43.56(SEC)  OVERALL TIME=     44.47(SEC)  CPUeff=     97.96%  ITS/HR=   372390.
+ IT=  4650 CPU=     44.02(SEC)  OVERALL TIME=     44.92(SEC)  CPUeff=     97.98%  ITS/HR=   372639.
+ IT=  4700 CPU=     44.47(SEC)  OVERALL TIME=     45.38(SEC)  CPUeff=     98.00%  ITS/HR=   372864.
+ IT=  4750 CPU=     44.92(SEC)  OVERALL TIME=     45.83(SEC)  CPUeff=     98.02%  ITS/HR=   373114.
+ IT=  4800 CPU=     45.39(SEC)  OVERALL TIME=     46.31(SEC)  CPUeff=     98.02%  ITS/HR=   373162.
+ IT=  4850 CPU=     45.88(SEC)  OVERALL TIME=     46.79(SEC)  CPUeff=     98.03%  ITS/HR=   373117.
+ IT=  4900 CPU=     46.41(SEC)  OVERALL TIME=     47.32(SEC)  CPUeff=     98.07%  ITS/HR=   372795.
+ IT=  4950 CPU=     46.84(SEC)  OVERALL TIME=     47.77(SEC)  CPUeff=     98.06%  ITS/HR=   373045.
+ IT=  5000 CPU=     47.33(SEC)  OVERALL TIME=     48.25(SEC)  CPUeff=     98.08%  ITS/HR=   373038.
+ IT=  5050 CPU=     47.98(SEC)  OVERALL TIME=     48.96(SEC)  CPUeff=     98.01%  ITS/HR=   371338.
+ IT=  5100 CPU=     48.58(SEC)  OVERALL TIME=     49.60(SEC)  CPUeff=     97.94%  ITS/HR=   370167.
+ IT=  5150 CPU=     49.20(SEC)  OVERALL TIME=     50.24(SEC)  CPUeff=     97.94%  ITS/HR=   369053.
+ IT=  5200 CPU=     49.77(SEC)  OVERALL TIME=     50.83(SEC)  CPUeff=     97.90%  ITS/HR=   368271.
+ IT=  5250 CPU=     50.42(SEC)  OVERALL TIME=     51.49(SEC)  CPUeff=     97.93%  ITS/HR=   367082.
+ IT=  5300 CPU=     51.16(SEC)  OVERALL TIME=     52.24(SEC)  CPUeff=     97.92%  ITS/HR=   365214.
+ IT=  5350 CPU=     51.94(SEC)  OVERALL TIME=     53.06(SEC)  CPUeff=     97.89%  ITS/HR=   363004.
+ IT=  5400 CPU=     52.52(SEC)  OVERALL TIME=     53.63(SEC)  CPUeff=     97.93%  ITS/HR=   362509.
+ IT=  5450 CPU=     52.95(SEC)  OVERALL TIME=     54.08(SEC)  CPUeff=     97.92%  ITS/HR=   362826.
+ IT=  5500 CPU=     53.47(SEC)  OVERALL TIME=     54.63(SEC)  CPUeff=     97.87%  ITS/HR=   362411.
+ IT=  5550 CPU=     53.94(SEC)  OVERALL TIME=     55.10(SEC)  CPUeff=     97.89%  ITS/HR=   362603.
+ IT=  5600 CPU=     54.39(SEC)  OVERALL TIME=     55.57(SEC)  CPUeff=     97.88%  ITS/HR=   362779.
+ IT=  5650 CPU=     54.88(SEC)  OVERALL TIME=     56.05(SEC)  CPUeff=     97.90%  ITS/HR=   362870.
+ IT=  5700 CPU=     55.41(SEC)  OVERALL TIME=     56.58(SEC)  CPUeff=     97.92%  ITS/HR=   362648.
+ IT=  5750 CPU=     55.89(SEC)  OVERALL TIME=     57.07(SEC)  CPUeff=     97.93%  ITS/HR=   362689.
+ IT=  5800 CPU=     56.33(SEC)  OVERALL TIME=     57.56(SEC)  CPUeff=     97.86%  ITS/HR=   362762.
+ IT=  5850 CPU=     56.80(SEC)  OVERALL TIME=     58.03(SEC)  CPUeff=     97.88%  ITS/HR=   362943.
+ IT=  5900 CPU=     57.33(SEC)  OVERALL TIME=     58.55(SEC)  CPUeff=     97.92%  ITS/HR=   362787.
+ IT=  5950 CPU=     57.78(SEC)  OVERALL TIME=     59.01(SEC)  CPUeff=     97.92%  ITS/HR=   363004.
+ IT=  6000 CPU=     58.25(SEC)  OVERALL TIME=     59.49(SEC)  CPUeff=     97.92%  ITS/HR=   363110.
+ IT=  6050 CPU=     58.80(SEC)  OVERALL TIME=     60.12(SEC)  CPUeff=     97.80%  ITS/HR=   362268.
+ IT=  6100 CPU=     59.34(SEC)  OVERALL TIME=     60.70(SEC)  CPUeff=     97.77%  ITS/HR=   361796.
+ IT=  6150 CPU=     59.92(SEC)  OVERALL TIME=     61.29(SEC)  CPUeff=     97.77%  ITS/HR=   361253.
+ IT=  6200 CPU=     60.48(SEC)  OVERALL TIME=     61.86(SEC)  CPUeff=     97.78%  ITS/HR=   360816.
+ IT=  6250 CPU=     61.09(SEC)  OVERALL TIME=     62.48(SEC)  CPUeff=     97.77%  ITS/HR=   360092.
+ IT=  6300 CPU=     61.69(SEC)  OVERALL TIME=     63.08(SEC)  CPUeff=     97.79%  ITS/HR=   359539.
+ IT=  6350 CPU=     62.17(SEC)  OVERALL TIME=     63.57(SEC)  CPUeff=     97.81%  ITS/HR=   359628.
+ IT=  6400 CPU=     62.66(SEC)  OVERALL TIME=     64.05(SEC)  CPUeff=     97.83%  ITS/HR=   359727.
+ IT=  6450 CPU=     63.12(SEC)  OVERALL TIME=     64.57(SEC)  CPUeff=     97.77%  ITS/HR=   359620.
+ IT=  6500 CPU=     63.58(SEC)  OVERALL TIME=     65.04(SEC)  CPUeff=     97.75%  ITS/HR=   359756.
+ IT=  6550 CPU=     64.03(SEC)  OVERALL TIME=     65.50(SEC)  CPUeff=     97.75%  ITS/HR=   359973.
+ IT=  6600 CPU=     64.52(SEC)  OVERALL TIME=     65.99(SEC)  CPUeff=     97.77%  ITS/HR=   360063.
+ IT=  6650 CPU=     64.98(SEC)  OVERALL TIME=     66.49(SEC)  CPUeff=     97.73%  ITS/HR=   360050.
+ IT=  6700 CPU=     65.45(SEC)  OVERALL TIME=     66.97(SEC)  CPUeff=     97.74%  ITS/HR=   360176.
+ IT=  6750 CPU=     65.91(SEC)  OVERALL TIME=     67.44(SEC)  CPUeff=     97.73%  ITS/HR=   360336.
+ IT=  6800 CPU=     66.36(SEC)  OVERALL TIME=     67.90(SEC)  CPUeff=     97.72%  ITS/HR=   360506.
+ IT=  6850 CPU=     66.84(SEC)  OVERALL TIME=     68.40(SEC)  CPUeff=     97.72%  ITS/HR=   360503.
+ IT=  6900 CPU=     67.34(SEC)  OVERALL TIME=     68.90(SEC)  CPUeff=     97.74%  ITS/HR=   360528.
+ IT=  6950 CPU=     67.81(SEC)  OVERALL TIME=     69.38(SEC)  CPUeff=     97.74%  ITS/HR=   360628.
+ IT=  7000 CPU=     68.25(SEC)  OVERALL TIME=     69.86(SEC)  CPUeff=     97.69%  ITS/HR=   360720.
+ IT=  7050 CPU=     68.89(SEC)  OVERALL TIME=     70.56(SEC)  CPUeff=     97.63%  ITS/HR=   359686.
+ IT=  7100 CPU=     69.34(SEC)  OVERALL TIME=     71.04(SEC)  CPUeff=     97.62%  ITS/HR=   359811.
+ IT=  7150 CPU=     69.78(SEC)  OVERALL TIME=     71.50(SEC)  CPUeff=     97.60%  ITS/HR=   360006.
+ IT=  7200 CPU=     70.25(SEC)  OVERALL TIME=     71.95(SEC)  CPUeff=     97.63%  ITS/HR=   360230.
+ IT=  7250 CPU=     70.73(SEC)  OVERALL TIME=     72.46(SEC)  CPUeff=     97.61%  ITS/HR=   360181.
+ IT=  7300 CPU=     71.22(SEC)  OVERALL TIME=     72.95(SEC)  CPUeff=     97.63%  ITS/HR=   360261.
+ IT=  7350 CPU=     71.66(SEC)  OVERALL TIME=     73.40(SEC)  CPUeff=     97.62%  ITS/HR=   360490.
+ IT=  7400 CPU=     72.14(SEC)  OVERALL TIME=     73.88(SEC)  CPUeff=     97.65%  ITS/HR=   360593.
+ IT=  7450 CPU=     72.61(SEC)  OVERALL TIME=     74.35(SEC)  CPUeff=     97.65%  ITS/HR=   360705.
+ IT=  7500 CPU=     73.11(SEC)  OVERALL TIME=     74.85(SEC)  CPUeff=     97.68%  ITS/HR=   360725.
+ IT=  7550 CPU=     73.53(SEC)  OVERALL TIME=     75.32(SEC)  CPUeff=     97.63%  ITS/HR=   360868.
+ IT=  7600 CPU=     74.00(SEC)  OVERALL TIME=     75.79(SEC)  CPUeff=     97.64%  ITS/HR=   360988.
+ IT=  7650 CPU=     74.48(SEC)  OVERALL TIME=     76.27(SEC)  CPUeff=     97.66%  ITS/HR=   361072.
+ IT=  7700 CPU=     74.95(SEC)  OVERALL TIME=     76.78(SEC)  CPUeff=     97.62%  ITS/HR=   361039.
+ IT=  7750 CPU=     75.42(SEC)  OVERALL TIME=     77.25(SEC)  CPUeff=     97.64%  ITS/HR=   361184.
+ IT=  7800 CPU=     75.86(SEC)  OVERALL TIME=     77.67(SEC)  CPUeff=     97.67%  ITS/HR=   361522.
+ IT=  7850 CPU=     76.33(SEC)  OVERALL TIME=     78.14(SEC)  CPUeff=     97.68%  ITS/HR=   361651.
+ IT=  7900 CPU=     76.83(SEC)  OVERALL TIME=     78.66(SEC)  CPUeff=     97.67%  ITS/HR=   361552.
+ IT=  7950 CPU=     77.30(SEC)  OVERALL TIME=     79.15(SEC)  CPUeff=     97.66%  ITS/HR=   361600.
+ IT=  8000 CPU=     77.75(SEC)  OVERALL TIME=     79.62(SEC)  CPUeff=     97.65%  ITS/HR=   361707.
+ IT=  8050 CPU=     78.39(SEC)  OVERALL TIME=     80.28(SEC)  CPUeff=     97.64%  ITS/HR=   360971.
+ IT=  8100 CPU=     78.88(SEC)  OVERALL TIME=     80.78(SEC)  CPUeff=     97.64%  ITS/HR=   360976.
+ IT=  8150 CPU=     79.34(SEC)  OVERALL TIME=     81.25(SEC)  CPUeff=     97.65%  ITS/HR=   361096.
+ IT=  8200 CPU=     79.81(SEC)  OVERALL TIME=     81.72(SEC)  CPUeff=     97.66%  ITS/HR=   361214.
+ IT=  8250 CPU=     80.27(SEC)  OVERALL TIME=     82.20(SEC)  CPUeff=     97.65%  ITS/HR=   361328.
+ IT=  8300 CPU=     80.77(SEC)  OVERALL TIME=     82.71(SEC)  CPUeff=     97.65%  ITS/HR=   361271.
+ IT=  8350 CPU=     81.22(SEC)  OVERALL TIME=     83.18(SEC)  CPUeff=     97.65%  ITS/HR=   361404.
+ IT=  8400 CPU=     81.67(SEC)  OVERALL TIME=     83.63(SEC)  CPUeff=     97.66%  ITS/HR=   361604.
+ IT=  8450 CPU=     82.12(SEC)  OVERALL TIME=     84.09(SEC)  CPUeff=     97.67%  ITS/HR=   361776.
+ IT=  8500 CPU=     82.61(SEC)  OVERALL TIME=     84.59(SEC)  CPUeff=     97.66%  ITS/HR=   361745.
+ IT=  8550 CPU=     83.06(SEC)  OVERALL TIME=     85.05(SEC)  CPUeff=     97.67%  ITS/HR=   361919.
+ IT=  8600 CPU=     83.52(SEC)  OVERALL TIME=     85.53(SEC)  CPUeff=     97.64%  ITS/HR=   361973.
+ IT=  8650 CPU=     83.97(SEC)  OVERALL TIME=     86.05(SEC)  CPUeff=     97.58%  ITS/HR=   361880.
+ IT=  8700 CPU=     84.45(SEC)  OVERALL TIME=     86.54(SEC)  CPUeff=     97.59%  ITS/HR=   361926.
+ IT=  8750 CPU=     84.91(SEC)  OVERALL TIME=     86.99(SEC)  CPUeff=     97.60%  ITS/HR=   362103.
+ IT=  8800 CPU=     85.36(SEC)  OVERALL TIME=     87.44(SEC)  CPUeff=     97.62%  ITS/HR=   362290.
+ IT=  8850 CPU=     85.81(SEC)  OVERALL TIME=     87.90(SEC)  CPUeff=     97.62%  ITS/HR=   362441.
+ IT=  8900 CPU=     86.28(SEC)  OVERALL TIME=     88.42(SEC)  CPUeff=     97.58%  ITS/HR=   362367.
+ IT=  8950 CPU=     86.77(SEC)  OVERALL TIME=     88.91(SEC)  CPUeff=     97.59%  ITS/HR=   362406.
+ IT=  9000 CPU=     87.27(SEC)  OVERALL TIME=     89.41(SEC)  CPUeff=     97.61%  ITS/HR=   362393.
+ IT=  9050 CPU=     87.83(SEC)  OVERALL TIME=     89.98(SEC)  CPUeff=     97.61%  ITS/HR=   362073.
+ IT=  9100 CPU=     88.36(SEC)  OVERALL TIME=     90.51(SEC)  CPUeff=     97.63%  ITS/HR=   361962.
+ IT=  9150 CPU=     88.84(SEC)  OVERALL TIME=     90.99(SEC)  CPUeff=     97.64%  ITS/HR=   362012.
+ IT=  9200 CPU=     89.30(SEC)  OVERALL TIME=     91.44(SEC)  CPUeff=     97.65%  ITS/HR=   362186.
+ IT=  9250 CPU=     89.75(SEC)  OVERALL TIME=     91.91(SEC)  CPUeff=     97.66%  ITS/HR=   362330.
+ IT=  9300 CPU=     90.27(SEC)  OVERALL TIME=     92.41(SEC)  CPUeff=     97.68%  ITS/HR=   362299.
+ IT=  9350 CPU=     90.67(SEC)  OVERALL TIME=     92.86(SEC)  CPUeff=     97.65%  ITS/HR=   362495.
+ IT=  9400 CPU=     91.16(SEC)  OVERALL TIME=     93.34(SEC)  CPUeff=     97.67%  ITS/HR=   362564.
+ IT=  9450 CPU=     91.64(SEC)  OVERALL TIME=     93.82(SEC)  CPUeff=     97.68%  ITS/HR=   362607.
+ IT=  9500 CPU=     92.12(SEC)  OVERALL TIME=     94.32(SEC)  CPUeff=     97.67%  ITS/HR=   362601.
+ IT=  9550 CPU=     92.72(SEC)  OVERALL TIME=     94.92(SEC)  CPUeff=     97.68%  ITS/HR=   362190.
+ IT=  9600 CPU=     93.52(SEC)  OVERALL TIME=     95.84(SEC)  CPUeff=     97.58%  ITS/HR=   360609.
+ IT=  9650 CPU=     94.09(SEC)  OVERALL TIME=     96.48(SEC)  CPUeff=     97.53%  ITS/HR=   360077.
+ IT=  9700 CPU=     94.67(SEC)  OVERALL TIME=     97.05(SEC)  CPUeff=     97.55%  ITS/HR=   359815.
+ IT=  9750 CPU=     95.11(SEC)  OVERALL TIME=     97.56(SEC)  CPUeff=     97.48%  ITS/HR=   359765.
+ IT=  9800 CPU=     95.52(SEC)  OVERALL TIME=     97.99(SEC)  CPUeff=     97.47%  ITS/HR=   360031.
+ IT=  9850 CPU=     95.95(SEC)  OVERALL TIME=     98.44(SEC)  CPUeff=     97.48%  ITS/HR=   360225.
+ IT=  9900 CPU=     96.38(SEC)  OVERALL TIME=     98.86(SEC)  CPUeff=     97.48%  ITS/HR=   360493.
+ IT=  9950 CPU=     96.89(SEC)  OVERALL TIME=     99.41(SEC)  CPUeff=     97.47%  ITS/HR=   360341.
+ IT= 10000 CPU=     97.36(SEC)  OVERALL TIME=     99.95(SEC)  CPUeff=     97.41%  ITS/HR=   360182.
+ IT= 10050 CPU=     97.97(SEC)  OVERALL TIME=    100.62(SEC)  CPUeff=     97.37%  ITS/HR=   359586.
+ IT= 10100 CPU=     98.41(SEC)  OVERALL TIME=    101.07(SEC)  CPUeff=     97.37%  ITS/HR=   359768.
+ IT= 10150 CPU=     98.83(SEC)  OVERALL TIME=    101.51(SEC)  CPUeff=     97.36%  ITS/HR=   359955.
+ IT= 10200 CPU=     99.27(SEC)  OVERALL TIME=    101.95(SEC)  CPUeff=     97.37%  ITS/HR=   360184.
+ IT= 10250 CPU=     99.73(SEC)  OVERALL TIME=    102.41(SEC)  CPUeff=     97.38%  ITS/HR=   360305.
+ IT= 10300 CPU=    100.22(SEC)  OVERALL TIME=    102.94(SEC)  CPUeff=     97.36%  ITS/HR=   360207.
+ IT= 10350 CPU=    100.64(SEC)  OVERALL TIME=    103.40(SEC)  CPUeff=     97.33%  ITS/HR=   360350.
+ IT= 10400 CPU=    101.14(SEC)  OVERALL TIME=    103.90(SEC)  CPUeff=     97.35%  ITS/HR=   360350.
+ IT= 10450 CPU=    101.56(SEC)  OVERALL TIME=    104.32(SEC)  CPUeff=     97.36%  ITS/HR=   360630.
+ IT= 10500 CPU=    102.05(SEC)  OVERALL TIME=    104.80(SEC)  CPUeff=     97.37%  ITS/HR=   360681.
+ IT= 10550 CPU=    102.48(SEC)  OVERALL TIME=    105.24(SEC)  CPUeff=     97.38%  ITS/HR=   360879.
+ IT= 10600 CPU=    102.97(SEC)  OVERALL TIME=    105.72(SEC)  CPUeff=     97.40%  ITS/HR=   360945.
+ IT= 10650 CPU=    103.39(SEC)  OVERALL TIME=    106.14(SEC)  CPUeff=     97.41%  ITS/HR=   361207.
+ IT= 10700 CPU=    103.84(SEC)  OVERALL TIME=    106.60(SEC)  CPUeff=     97.42%  ITS/HR=   361367.
+ IT= 10750 CPU=    104.25(SEC)  OVERALL TIME=    107.00(SEC)  CPUeff=     97.43%  ITS/HR=   361676.
+ IT= 10800 CPU=    104.67(SEC)  OVERALL TIME=    107.42(SEC)  CPUeff=     97.44%  ITS/HR=   361937.
+ IT= 10850 CPU=    105.09(SEC)  OVERALL TIME=    107.86(SEC)  CPUeff=     97.43%  ITS/HR=   362133.
+ IT= 10900 CPU=    105.52(SEC)  OVERALL TIME=    108.30(SEC)  CPUeff=     97.43%  ITS/HR=   362342.
+ IT= 10950 CPU=    105.95(SEC)  OVERALL TIME=    108.75(SEC)  CPUeff=     97.43%  ITS/HR=   362485.
+ IT= 11000 CPU=    106.44(SEC)  OVERALL TIME=    109.22(SEC)  CPUeff=     97.45%  ITS/HR=   362568.
+ IT= 11050 CPU=    106.97(SEC)  OVERALL TIME=    109.79(SEC)  CPUeff=     97.43%  ITS/HR=   362329.
+ IT= 11100 CPU=    107.41(SEC)  OVERALL TIME=    110.23(SEC)  CPUeff=     97.44%  ITS/HR=   362524.
+ IT= 11150 CPU=    107.92(SEC)  OVERALL TIME=    110.74(SEC)  CPUeff=     97.46%  ITS/HR=   362472.
+ IT= 11200 CPU=    108.42(SEC)  OVERALL TIME=    111.24(SEC)  CPUeff=     97.47%  ITS/HR=   362471.
+ IT= 11250 CPU=    108.89(SEC)  OVERALL TIME=    111.72(SEC)  CPUeff=     97.47%  ITS/HR=   362521.
+ IT= 11300 CPU=    109.38(SEC)  OVERALL TIME=    112.22(SEC)  CPUeff=     97.47%  ITS/HR=   362508.
+ IT= 11350 CPU=    109.88(SEC)  OVERALL TIME=    112.76(SEC)  CPUeff=     97.44%  ITS/HR=   362374.
+ IT= 11400 CPU=    110.31(SEC)  OVERALL TIME=    113.24(SEC)  CPUeff=     97.41%  ITS/HR=   362404.
+ IT= 11450 CPU=    110.80(SEC)  OVERALL TIME=    113.76(SEC)  CPUeff=     97.39%  ITS/HR=   362330.
+ IT= 11500 CPU=    111.25(SEC)  OVERALL TIME=    114.21(SEC)  CPUeff=     97.41%  ITS/HR=   362478.
+ IT= 11550 CPU=    111.69(SEC)  OVERALL TIME=    114.65(SEC)  CPUeff=     97.42%  ITS/HR=   362672.
+ IT= 11600 CPU=    112.08(SEC)  OVERALL TIME=    115.07(SEC)  CPUeff=     97.40%  ITS/HR=   362918.
+ IT= 11650 CPU=    112.48(SEC)  OVERALL TIME=    115.47(SEC)  CPUeff=     97.41%  ITS/HR=   363204.
+ IT= 11700 CPU=    112.78(SEC)  OVERALL TIME=    115.78(SEC)  CPUeff=     97.41%  ITS/HR=   363787.
+ IT= 11750 CPU=    113.06(SEC)  OVERALL TIME=    116.06(SEC)  CPUeff=     97.42%  ITS/HR=   364464.
+ IT= 11800 CPU=    113.34(SEC)  OVERALL TIME=    116.34(SEC)  CPUeff=     97.42%  ITS/HR=   365128.
+ IT= 11850 CPU=    113.66(SEC)  OVERALL TIME=    116.65(SEC)  CPUeff=     97.43%  ITS/HR=   365713.
+ IT= 11900 CPU=    113.94(SEC)  OVERALL TIME=    116.92(SEC)  CPUeff=     97.45%  ITS/HR=   366398.
+ IT= 11950 CPU=    114.20(SEC)  OVERALL TIME=    117.20(SEC)  CPUeff=     97.45%  ITS/HR=   367077.
+ IT= 12000 CPU=    114.45(SEC)  OVERALL TIME=    117.44(SEC)  CPUeff=     97.46%  ITS/HR=   367844.
+  
+  END OF JOB WITH CODE Leo ON 2026 12/14 16:57:59 ELAPSED TIME=    0HRS  1M 58S  532MS

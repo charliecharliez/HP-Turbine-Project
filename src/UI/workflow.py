@@ -20,11 +20,20 @@ if str(SRC) not in sys.path:
 
 from Helpers.turbine_solver import TurbineSolution, solve_turbine
 from Pipeline.Airfoil.airfoil import METAL_ANGLE_TOLERANCE, MidspanAirfoilDesign, edited_midspan_section
+from Pipeline.Airfoil.airfoil_space import repitched_row
 from Pipeline.Airfoil.geometry_validation import validate_section
+from Pipeline.CFD.airfoil_optimizer import (
+    CfdAirfoilEvaluator, optimize_rotor_airfoil, resolve_workers, search_record, search_summary,
+)
 from Pipeline.CFD.leo_files import SolverSettings
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, run_cfd_stage
 from UI import jobs
-from UI.geometry import ROW_KINDS, edited_design, profile_shape, row_id
+from UI.geometry import ROW_KINDS, candidate_row, edited_design, profile_shape, rotor_candidate, row_id
+
+AIRFOIL_SEARCH_DIRECTORY_NAME = "airfoil_search"
+AIRFOIL_SEARCH_RECORD_NAME = "airfoil_search.json"
+PROPOSAL_NAME = "proposal.json"
+WORKFLOW_KINDS = ("rerun", "cfd", "cfd_optimize")
 
 
 def target_directory(run_id: str, point_id: str | None) -> Path:
@@ -115,7 +124,7 @@ def design_values(run_id: str, point_id: str | None) -> dict[str, Any]:
 
 def start_workflow(run_id: str, point_id: str | None, kind: str, revision: str,
                    rows: dict[str, Any], options: dict[str, Any] | None = None) -> str:
-    if kind not in ("rerun", "cfd"):
+    if kind not in WORKFLOW_KINDS:
         raise ValueError("Unknown workflow operation")
     target = target_directory(run_id, point_id)
     target.mkdir(parents=True, exist_ok=True)
@@ -129,6 +138,10 @@ def start_workflow(run_id: str, point_id: str | None, kind: str, revision: str,
     try:
         if revision != report_revision(run_id, point_id):
             raise ValueError("The design changed; reload its geometry before starting")
+        if kind == "cfd_optimize":
+            report = jobs.read_json(design_directory(run_id, point_id) / "turbine_report.json")
+            if report.get("converged") is not True or report.get("feasible") is not True:
+                raise ValueError("Airfoil optimization runs only on converged feasible designs")
         version = version_directory(target, token)
         version.mkdir(parents=True)
         request = {"run_id": run_id, "point_id": point_id, "kind": kind, "revision": revision,
@@ -201,7 +214,7 @@ def solve_selected(run_id: str, point_id: str | None, directory: Path) -> Turbin
     return solution
 
 
-def cfd_solution(solution: TurbineSolution, rows: dict[str, Any]) -> TurbineSolution:
+def cfd_solution(solution: TurbineSolution, rows: dict[str, Any], rotor_zweifel: float | None = None) -> TurbineSolution:
     stages = []
     expected = {row_id(index, kind) for index in range(1, len(solution.stages) + 1) for kind in ROW_KINDS}
     if set(rows) != expected:
@@ -210,6 +223,8 @@ def cfd_solution(solution: TurbineSolution, rows: dict[str, Any]) -> TurbineSolu
         updated = {}
         for kind in ROW_KINDS:
             row = getattr(stage.final, kind)
+            if rotor_zweifel is not None and index == 1 and kind == "rotor":
+                row = repitched_row(row, rotor_zweifel)
             data = rows[row_id(index, kind)]
             values = data["values"]
             original = row.midspan
@@ -263,6 +278,65 @@ def rerun(run_id: str, point_id: str | None, directory: Path, rows: dict[str, An
     jobs.write_json(directory / "workflow_geometry.json", rows)
 
 
+def read_proposal(run_id: str, point_id: str | None) -> dict[str, Any] | None:
+    """The airfoil optimization's best geometry, while the design it was found for is unchanged."""
+    path = target_directory(run_id, point_id) / PROPOSAL_NAME
+    if not path.is_file():
+        return None
+    proposal = jobs.read_json(path)
+    return proposal if proposal["revision"] == report_revision(run_id, point_id) else None
+
+
+def proposal_zweifel(run_id: str, point_id: str | None, rows: dict[str, Any]) -> float | None:
+    """The rotor Zweifel the airfoil optimization found, when rows are exactly its geometry."""
+    proposal = read_proposal(run_id, point_id)
+    if proposal is None or proposal["geometry"] != geometry_revision(rows):
+        return None
+    return proposal["rotor_zweifel"]
+
+
+def cfd_optimize(run_id: str, point_id: str | None, target: Path, token: str, directory: Path,
+                 request: dict[str, Any], set_phase: Callable[[str], None],
+                 report_progress: Callable[[int, int], None]) -> str:
+    options = request["options"]
+    if not isinstance(options, dict):
+        raise ValueError("CFD optimization options are required")
+    rows = request["rows"]
+    rotor_id = row_id(1, "rotor")
+    solution = solve_selected(run_id, point_id, directory)
+    stage = solution.stages[0]
+    settings = SolverSettings(iterations=options["iterations"], model=options["model"])
+    workers = resolve_workers(options["workers"])
+
+    set_phase("Searching rotor airfoils")
+    search = optimize_rotor_airfoil(
+        rotor_candidate(rows[rotor_id], stage.design.rotor.zweifel),
+        CfdAirfoilEvaluator(stage, directory / AIRFOIL_SEARCH_DIRECTORY_NAME, settings),
+        jobs.airfoil_search_bounds(options["bounds"]),
+        workers=workers, generations=options["generations"], progress=report_progress,
+    )
+    jobs.write_json(directory / AIRFOIL_SEARCH_RECORD_NAME, search_record(search))
+    if not search.improved:
+        return search_summary(search)
+
+    best = search.best.candidate
+    best_rows = {**rows, rotor_id: candidate_row(rows[rotor_id], best)}
+    jobs.write_json(target / PROPOSAL_NAME, {
+        "token": token, "revision": request["revision"], "geometry": geometry_revision(best_rows),
+        "rotor_zweifel": best.zweifel, "blade_count": search.best.blade_count, "rows": best_rows,
+    })
+
+    set_phase("Verifying on the coarse and fine meshes")
+    run_cfd_stage(cfd_solution(solution, best_rows, best.zweifel), directory / CFD_DIRECTORY_NAME,
+                  settings=settings, workers=workers, on_solve_complete=report_progress)
+    current = current_state(target)
+    current.update(cfd=token, cfd_geometry=geometry_revision(best_rows))
+    jobs.write_json(target / "current.json", current)
+    return (f"{search_summary(search)} The geometry is loaded in the editor with rotor Zweifel "
+            f"{best.zweifel:.3f} ({search.best.blade_count} blades, the design has {stage.final.rotor.blade_count}); "
+            "set that Zweifel as a design input and rerun to adopt it.")
+
+
 def worker(run_id: str, point_id: str | None, token: str) -> None:
     target = target_directory(run_id, point_id)
     directory = version_directory(target, token)
@@ -272,6 +346,11 @@ def worker(run_id: str, point_id: str | None, token: str) -> None:
 
     def report_progress(completed: int, total: int) -> None:
         status["progress"] = {"completed": completed, "total": total}
+        jobs.write_json(target / "status.json", status)
+
+    def set_phase(phase: str) -> None:
+        status["phase"] = phase
+        status.pop("progress", None)
         jobs.write_json(target / "status.json", status)
 
     try:
@@ -285,7 +364,8 @@ def worker(run_id: str, point_id: str | None, token: str) -> None:
             options = request["options"]
             if not isinstance(options, dict):
                 raise ValueError("CFD options are required")
-            solution = cfd_solution(solve_selected(run_id, point_id, directory), request["rows"])
+            solution = cfd_solution(solve_selected(run_id, point_id, directory), request["rows"],
+                                    proposal_zweifel(run_id, point_id, request["rows"]))
             study = run_cfd_stage(
                 solution, directory / CFD_DIRECTORY_NAME,
                 settings=SolverSettings(iterations=options["iterations"], model=options["model"]),
@@ -298,6 +378,8 @@ def worker(run_id: str, point_id: str | None, token: str) -> None:
             jobs.write_json(target / "current.json", current)
             message = ("CFD diverged: " + ", ".join(study.diverged_runs) if study.diverged_runs else
                        "CFD completed." if study.converged else "CFD did not converge.")
+        elif request["kind"] == "cfd_optimize":
+            message = cfd_optimize(run_id, point_id, target, token, directory, request, set_phase, report_progress)
         else:
             raise ValueError("Unknown workflow operation")
         status.update(status="completed", message=message)

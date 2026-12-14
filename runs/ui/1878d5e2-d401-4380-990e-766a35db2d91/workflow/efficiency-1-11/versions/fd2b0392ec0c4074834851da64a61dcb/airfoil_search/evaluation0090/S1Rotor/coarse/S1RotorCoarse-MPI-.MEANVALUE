@@ -1,0 +1,27 @@
+DATE & TIME : 20261214  17:02:16
+ MPI-MEANVALUE-VERSION 2.0
+ 
+ MEANLINE VALUE PER ROW FOR THE CASE 
+ S1RotorCoarse                                                                  
+  
+ AFTER       12000  NUMBER OF ITERATIONS
+ 
+   PASSAGE  FLOW-UP     FLOW-DW       TT-UP       TT-DW       PT-UP       PT-DW       TR-UP       TR-DW       PR-UP       PR-DW     PT-LOSS  EFFICIENCY       PS-UP       PS-DW       SPEED    Mass-ADD      Hx-ADD  EFF-COOLED     EFF_ACC
+      #        KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2       Deg.K       Deg.K      KN/M^2      KN/M^2         %           %        KN/M^2      KN/M^2         RPM        KG/S       KJ/S          %           %  
+      1      3.1116      3.1126   1566.5829   1566.6122    998.9173    921.3693   1566.5829   1566.6122    998.9173    921.3693      7.7712      0.0000    780.6222    493.7782      0.0000      0.0000      0.0000      0.0000 -1.01106E+5
+ 
+  OVERALL PERFORMANCE
+ 
+     ITS    FLOW-UP     FLOW-DW       TT-UP       TT-DW       PT-UP       PT-DW       PS-UP       PS-DW    Enthalpy          PT  Efficiency       PT-PS   EFF-PT/PS    Mass-ADD      HX-ADD  EFF-COOLED       Ga-UP       Ga-DW       OmgIn  OMGOT
+      #        KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2      KN/M^2      KN/M^2       Ratio       Ratio         %         RATIO         %          KG/s        KJ/S         %  
+  12000      3.1116      3.1126   1566.5828   1566.6123    998.9173    921.3693    780.6222    493.7782      1.0000      1.0842      0.0000      2.0230      0.0000      0.0000      0.0000      0.0000      1.3113      1.3166      0.3552      0.1814
+ 
+ 
+  *************************************************
+ 
+ 
+ LEADING AND TRAILING EDGE DATA FROM INTERPOLATION
+ 
+     ROW    FLOW-LE     FLOW-TE       TT-LE       TT-TE       PT-LE       PT-TE       TR-LE       TR-TE       PR-LE       PR-TE     PT-LOSS  EFFICIENCY       PS-LE       PS-TE       SPEED        H-LE        H-TE  EFF-COOLED    GAMMA-IN    GAMMA-OT      CAVITY      NBLADE
+      #        KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2       Deg.K       Deg.K      KN/M^2      KN/M^2         %           %        KN/M^2      KN/M^2         RPM       KJ/KG       KJ/KG         %           -           -    FLOW(Kg/S)
+      1      3.1105      3.1125   1566.6082   1566.6221    995.3934    922.2240   1566.6082   1566.6221    995.3934    922.2240      7.3546      0.0000    761.0375    492.5451      0.0000   1716.6569   1716.6737      0.0000      1.3117      1.3166      0.0000          56

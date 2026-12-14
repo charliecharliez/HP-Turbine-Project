@@ -1,0 +1,8 @@
+DATE & TIME : 20261214  16:54:11
+ OVERALL PERFORMANCE:
+ S1RotorCoarse PLUS                                                             
+             1  PASSAGES
+    
+     ITS    FLOW-UP     FLOW-DW       TT-UP       TT-DW       PT-UP       PT-DW       PS-UP       PS-DW    Enthalpy          PT  Efficiency       PT-PS   EFF-PT/PS    Mass-ADD      HX-ADD  EFF-COOLED       Ga-UP       Ga-DW       OmgIn  OMGOT
+      #        KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2      KN/M^2      KN/M^2       Ratio       Ratio         %         RATIO         %          KG/s        KJ/S         %  
+*******      3.9513      3.1516   1566.5829   1566.4905    999.0050    876.7955    856.1539    487.8055      1.0001      1.1394      0.0000      2.0480      0.0000      0.0000      0.0000      0.0000      1.3099      1.3161      0.8555      0.3142

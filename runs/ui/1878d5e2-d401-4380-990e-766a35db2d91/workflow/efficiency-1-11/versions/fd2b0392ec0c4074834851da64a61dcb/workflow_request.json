@@ -1,0 +1,118 @@
+{
+  "run_id": "1878d5e2-d401-4380-990e-766a35db2d91",
+  "point_id": "efficiency-1-11",
+  "kind": "cfd_optimize",
+  "revision": "bc78c16694366fd6df685a9bc4688526d692dfcc7d3e5880773ce0b2cdb566bf",
+  "rows": {
+    "s1-stator": {
+      "values": {
+        "inlet_metal_angle": 0,
+        "exit_metal_angle": 69.40000000000002,
+        "stagger": 52.31000936085982,
+        "le_radius": 0.1,
+        "te_diam": 0.03,
+        "suction-alpha": 35,
+        "suction-epsilon": 3,
+        "suction-alpha_chord_ratio": 0.1,
+        "suction-epsilon_chord_ratio": 0.3,
+        "suction-line_start_chord_ratio": 0.7,
+        "pressure-alpha": 5,
+        "pressure-epsilon": 8,
+        "pressure-alpha_chord_ratio": 0.1,
+        "pressure-epsilon_chord_ratio": 0.3,
+        "pressure-line_start_chord_ratio": 0.9
+      },
+      "interior_points": {
+        "suction": [],
+        "pressure": []
+      },
+      "absolute_speed": 904.8007462300673,
+      "blade_speed": 496.039677643458,
+      "interface_flow_angle": 69.40000000000002,
+      "zero_deviation_adjusted": true
+    },
+    "s1-rotor": {
+      "values": {
+        "inlet_metal_angle": 47.78540443235382,
+        "exit_metal_angle": -68.4010222757004,
+        "stagger": -35.69775049311276,
+        "le_radius": 0.1,
+        "te_diam": 0.03,
+        "suction-alpha": 35,
+        "suction-epsilon": 3,
+        "suction-alpha_chord_ratio": 0.1,
+        "suction-epsilon_chord_ratio": 0.3,
+        "suction-line_start_chord_ratio": 0.7,
+        "pressure-alpha": 5,
+        "pressure-epsilon": 8,
+        "pressure-alpha_chord_ratio": 0.1,
+        "pressure-epsilon_chord_ratio": 0.3,
+        "pressure-line_start_chord_ratio": 0.9
+      },
+      "interior_points": {
+        "suction": [],
+        "pressure": []
+      },
+      "absolute_speed": 904.8007462300673,
+      "blade_speed": 496.039677643458,
+      "interface_flow_angle": 47.78540443235382,
+      "zero_deviation_adjusted": false
+    }
+  },
+  "options": {
+    "iterations": 12000,
+    "workers": -1,
+    "model": "2d",
+    "generations": 3,
+    "bounds": {
+      "stagger_offset": [
+        -6,
+        6
+      ],
+      "exit_metal_angle_offset": [
+        -3,
+        3
+      ],
+      "zweifel": [
+        0.8,
+        1.2
+      ],
+      "le_radius": [
+        0.04,
+        0.14
+      ],
+      "te_diam": [
+        0.02,
+        0.04
+      ],
+      "suction_alpha": [
+        15,
+        45
+      ],
+      "suction_epsilon": [
+        0,
+        10
+      ],
+      "suction_alpha_chord_ratio": [
+        0.05,
+        0.2
+      ],
+      "suction_epsilon_chord_ratio": [
+        0.25,
+        0.45
+      ],
+      "suction_line_start_chord_ratio": [
+        0.55,
+        0.85
+      ],
+      "pressure_alpha": [
+        0,
+        15
+      ],
+      "pressure_epsilon": [
+        3,
+        12
+      ]
+    }
+  }
+}

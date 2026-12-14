@@ -1,0 +1,21 @@
+DATE & TIME : 20261214  16:59:48
+ MEANVALUE-VERSION: 3.0
+ 
+ MEANLINE VALUE FOR THE CASE: 
+ S1RotorCoarse                                                                  
+  
+ AFTER  -631838600  NUMBER OF ITERATIONS
+ 
+   ROW    FLOW-UP     FLOW-DW       TT-UP       TT-DW       PT-UP       PT-DW       TR-UP       TR-DW       PR-UP       PR-DW     PT-LOSS  EFFICIENCY       PS-UP       PS-DW       SPEED    Mass-ADD      Tt-ADD  EFF-COOLED    BETA*-DW
+    #        KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2       Deg.K       Deg.K      KN/M^2      KN/M^2         %           %        KN/M^2      KN/M^2         RPM        KG/s       Deg.K         %          DEG
+    1      3.7136  2.35452E-6   1566.5826   3670.9763    998.9498  28919.3711   1566.5826   3670.9763    998.9498  28919.3711     45.1232      0.0000    827.6964  58355.7070      0.0000      0.0000      0.0000      0.0000    -90.0000
+ 
+  OVERALL PERFORMANCE
+ 
+   ITS    FLOW-UP     FLOW-DW       TT-UP       TT-DW       PT-UP       PT-DW       PS-UP       PS-DW      Enthalpy       PT   Efficiency       PT-PS   EFF-PT/PS    Mass-ADD      Tt-ADD  EFF-COOLED       Ga-UP       Ga-DW      Omg-UP      Omg_DW
+    #        KG/s        KG/s       Deg.K       Deg.K      KN/M^2      KN/M^2      KN/M^2      KN/M^2       Ratio       Ratio         %         RATIO         %          KG/s       Deg.K         %  
+*****      3.7136  2.35452E-6   1566.5826   3670.9763    998.9498  28919.3711    827.6964  58355.7070      2.4858     28.9498      0.0000     58.4171      0.0000      0.0000      0.0000      0.0000      1.3104      1.3041    163.0356     -0.9485
+  
+  Ht-DW-Is     Ht-DW        Ht-UP
+  KJ/Kg        KJ/Kg        KJ/Kg
+  3.77477E+03  4.26715E+03  1.71663E+03

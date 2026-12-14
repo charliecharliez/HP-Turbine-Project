@@ -22,6 +22,7 @@ if str(SRC) not in sys.path:
 
 from Helpers.design_models import ProgressCallback
 from Helpers.design_space import VariableBounds
+from Pipeline.Airfoil.airfoil_space import AirfoilSearchBounds
 
 RUNS = ROOT / "runs" / "ui"
 ALL_CORES = -1  # SciPy's workers value for one process per available CPU core
@@ -235,6 +236,35 @@ def cfd_request(enabled: bool, iterations: Any, workers: Any, model: Any = "2d")
     return {"iterations": int(iterations), "workers": int(workers), "model": model}
 
 
+def cfd_optimization_request(iterations: Any, workers: Any, all_cores: bool, model: Any, generations: Any,
+                             bounds: Any) -> dict[str, Any]:
+    """Validated options of a CFD airfoil optimization; all_cores replaces the simultaneous-solves count."""
+    options = dict(cfd_request(True, iterations, 1 if all_cores else workers, model) or {})
+    if isinstance(generations, bool) or not isinstance(generations, (int, float)) or generations < 1 \
+            or generations != int(generations):
+        raise ValueError("Search generations must be a positive whole number")
+    if all_cores:
+        options["workers"] = ALL_CORES
+    options["generations"] = int(generations)
+    options["bounds"] = asdict(airfoil_search_bounds(bounds))
+    return options
+
+
+def airfoil_search_bounds(values: object) -> AirfoilSearchBounds:
+    if not isinstance(values, dict):
+        raise ValueError("Airfoil search ranges must be an object")
+    names = {item.name for item in fields(AirfoilSearchBounds)}
+    unknown = values.keys() - names
+    if unknown:
+        raise ValueError(f"Unknown airfoil search ranges: {', '.join(sorted(unknown))}")
+    bounds: dict[str, tuple[float, float]] = {}
+    for name, limits in values.items():
+        if not isinstance(limits, (list, tuple)) or len(limits) != 2:
+            raise ValueError(f"{name} must contain a lower and upper bound")
+        bounds[name] = (limits[0], limits[1])
+    return AirfoilSearchBounds(**bounds)
+
+
 def mark_phase(directory: Path, phase: str) -> None:
     status_path = directory / "status.json"
     status = read_json(status_path)
@@ -362,6 +392,16 @@ def finite_value(value: float) -> float | None:
     return value if math.isfinite(value) else None
 
 
+def smith_chart_coordinates(solution: Any) -> dict[str, float]:
+    """Stage-averaged flow and loading coefficients with the total-to-total efficiency of a verified turbine."""
+    meanlines = [stage.final.meanline for stage in solution.stages]
+    return {
+        "flow_coefficient": sum(meanline.flow_coefficient for meanline in meanlines) / len(meanlines),
+        "loading_coefficient": sum(meanline.stage_loading for meanline in meanlines) / len(meanlines),
+        "total_to_total_efficiency": solution.performance.total_to_total,
+    }
+
+
 def candidate_summary(candidate: Any) -> dict[str, Any]:
     from Helpers.design_optimizer import CandidateStatus, optimizer_candidate_record
     from Runner.turbine_run_records import turbine_input_snapshot
@@ -450,6 +490,7 @@ def execute_optimization(
                 solution = solutions.get(key)
                 if solution is None or not solution.converged or not solution.feasible:
                     raise ValueError(f"Verified solution missing for candidate {data['point_id']}")
+                data.update(smith_chart_coordinates(solution))
                 if key not in report_directories:
                     report_id = data["point_id"]
                     report_directory = directory / "candidates" / report_id

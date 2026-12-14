@@ -48,6 +48,7 @@ class SurfaceSide:
     isentropic_mach: np.ndarray
     static_pressure_pa: np.ndarray
     y_plus: np.ndarray
+    skin_friction: np.ndarray  # Cf; zero or negative where the boundary layer is separated
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ class SurfaceDistribution:
     static_pressure_pa: np.ndarray
     isentropic_mach: np.ndarray
     y_plus: np.ndarray
+    skin_friction: np.ndarray
 
     def sides(self, axial_chord_m: float) -> tuple[SurfaceSide, SurfaceSide]:
         """Suction and pressure sides split at the leading edge; the suction side carries the lower mean pressure."""
@@ -75,6 +77,7 @@ class SurfaceDistribution:
                 isentropic_mach=self.isentropic_mach[indices],
                 static_pressure_pa=self.static_pressure_pa[indices],
                 y_plus=self.y_plus[indices],
+                skin_friction=self.skin_friction[indices],
             )
 
         return side("suction", suction_indices), side("pressure", pressure_indices)
@@ -113,6 +116,7 @@ def read_surface(load_path: Path) -> SurfaceDistribution:
         static_pressure_pa=data[:, column["PS"]] * PA_PER_KPA,
         isentropic_mach=data[:, column["M-Isen"]],
         y_plus=data[:, column["Yplus"]],
+        skin_friction=data[:, column["Cf"]],
     )
 
 

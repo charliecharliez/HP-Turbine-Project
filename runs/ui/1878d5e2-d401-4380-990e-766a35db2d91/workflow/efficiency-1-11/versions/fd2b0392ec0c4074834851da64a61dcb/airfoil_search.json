@@ -1,0 +1,3631 @@
+{
+  "improved": true,
+  "baseline": {
+    "status": "evaluated",
+    "objective": 0.7395736905583888,
+    "loss_coefficient": 0.35654133302900093,
+    "suction_side_separated_fraction": 0.2948842490794406,
+    "peak_suction_isentropic_mach": 1.8278,
+    "exit_flow_angle_error_deg": -3.5634999999999906,
+    "converged": true,
+    "blade_count": 50,
+    "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0000",
+    "detail": "",
+    "candidate": {
+      "shape": {
+        "le_radius": 0.1,
+        "te_diam": 0.03,
+        "suction": {
+          "alpha": 35,
+          "epsilon": 3,
+          "alpha_chord_ratio": 0.1,
+          "epsilon_chord_ratio": 0.3,
+          "line_start_chord_ratio": 0.7,
+          "interior_points": []
+        },
+        "pressure": {
+          "alpha": 5,
+          "epsilon": 8,
+          "alpha_chord_ratio": 0.1,
+          "epsilon_chord_ratio": 0.3,
+          "line_start_chord_ratio": 0.9,
+          "interior_points": []
+        }
+      },
+      "stagger": -35.69775049311276,
+      "exit_metal_angle": -68.4010222757004,
+      "zweifel": 1.0439802668239868
+    }
+  },
+  "best": {
+    "status": "evaluated",
+    "objective": 0.13737257261893002,
+    "loss_coefficient": 0.11302067908224596,
+    "suction_side_separated_fraction": 0.0,
+    "peak_suction_isentropic_mach": 1.2885,
+    "exit_flow_angle_error_deg": -1.7209999999999894,
+    "converged": true,
+    "blade_count": 53,
+    "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0085",
+    "detail": "",
+    "candidate": {
+      "shape": {
+        "le_radius": 0.04292721214031126,
+        "te_diam": 0.033354677181333475,
+        "suction": {
+          "alpha": 16.90784867484812,
+          "epsilon": 3.067433648631595,
+          "alpha_chord_ratio": 0.18454372634621974,
+          "epsilon_chord_ratio": 0.37534673928496803,
+          "line_start_chord_ratio": 0.6771280777931177,
+          "interior_points": []
+        },
+        "pressure": {
+          "alpha": 9.67072553946102,
+          "epsilon": 6.11375451984418,
+          "alpha_chord_ratio": 0.1,
+          "epsilon_chord_ratio": 0.3,
+          "line_start_chord_ratio": 0.9,
+          "interior_points": []
+        }
+      },
+      "stagger": -31.408473779256823,
+      "exit_metal_angle": -68.79155536785237,
+      "zweifel": 0.9859921203389803
+    }
+  },
+  "evaluations": [
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04022326327331633,
+          "te_diam": 0.03016362482433871,
+          "suction": {
+            "alpha": 23.578269849166205,
+            "epsilon": 3.118390176599808,
+            "alpha_chord_ratio": 0.19080957084976635,
+            "epsilon_chord_ratio": 0.3321774461941473,
+            "line_start_chord_ratio": 0.6800753159142209,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 4.073795798690344,
+            "epsilon": 5.137248268740283,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -37.26913568860854,
+        "exit_metal_angle": -69.30114323995934,
+        "zweifel": 1.0409711371700934
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07792655998241144,
+          "te_diam": 0.029425519992369455,
+          "suction": {
+            "alpha": 34.60444511319635,
+            "epsilon": 5.862578875848748,
+            "alpha_chord_ratio": 0.18620087644040806,
+            "epsilon_chord_ratio": 0.43588269777793476,
+            "line_start_chord_ratio": 0.800738915899883,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 6.12195436887845,
+            "epsilon": 6.945405245951386,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -36.98209337676343,
+        "exit_metal_angle": -71.32922834720654,
+        "zweifel": 0.8775438807730881
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.11460335655351137,
+          "te_diam": 0.021399935172226207,
+          "suction": {
+            "alpha": 35.902574591892666,
+            "epsilon": 2.336842832862997,
+            "alpha_chord_ratio": 0.11069376412150275,
+            "epsilon_chord_ratio": 0.3845954337205877,
+            "line_start_chord_ratio": 0.741622153925101,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 4.95941972540059,
+            "epsilon": 3.414417057001865,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -38.14357209792952,
+        "exit_metal_angle": -66.54688969552977,
+        "zweifel": 0.8481408716789194
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.08440392634106608,
+          "te_diam": 0.03374642064433032,
+          "suction": {
+            "alpha": 43.95343805069409,
+            "epsilon": 7.308120032149042,
+            "alpha_chord_ratio": 0.09512030901719448,
+            "epsilon_chord_ratio": 0.2512588958757646,
+            "line_start_chord_ratio": 0.6561571717889869,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 7.906606241467447,
+            "epsilon": 5.945774457642212,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -40.73144894656578,
+        "exit_metal_angle": -70.83222924590542,
+        "zweifel": 0.9272471842434216
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07165256789778829,
+          "te_diam": 0.036664722420434545,
+          "suction": {
+            "alpha": 40.71928979039407,
+            "epsilon": 1.6455573186247943,
+            "alpha_chord_ratio": 0.09800436056478312,
+            "epsilon_chord_ratio": 0.40821691449439124,
+            "line_start_chord_ratio": 0.6156912494846308,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 7.727918588855754,
+            "epsilon": 9.07217776113939,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -40.275514869780785,
+        "exit_metal_angle": -68.5333071005534,
+        "zweifel": 1.0844222452943488
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.0989269002098502,
+          "te_diam": 0.02489403950446078,
+          "suction": {
+            "alpha": 27.42120781873389,
+            "epsilon": 7.770599701523448,
+            "alpha_chord_ratio": 0.14637495522208954,
+            "epsilon_chord_ratio": 0.27119955139043733,
+            "line_start_chord_ratio": 0.7797247506653572,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 1.4402242137454309,
+            "epsilon": 4.719729160717495,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -39.80002711418642,
+        "exit_metal_angle": -67.94731500211348,
+        "zweifel": 0.973452442627757
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.0691842799904522,
+          "te_diam": 0.021928034375716377,
+          "suction": {
+            "alpha": 39.45486837629859,
+            "epsilon": 6.489038647037216,
+            "alpha_chord_ratio": 0.1676334918797181,
+            "epsilon_chord_ratio": 0.3235651199556829,
+            "line_start_chord_ratio": 0.5529492048145678,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 14.654854690675851,
+            "epsilon": 9.412860105506677,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -31.71232441561032,
+        "exit_metal_angle": -67.15729032022013,
+        "zweifel": 0.8069248096041989
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.0637522953062096,
+          "te_diam": 0.02308605314245966,
+          "suction": {
+            "alpha": 32.01222473836495,
+            "epsilon": 0.45471681005798104,
+            "alpha_chord_ratio": 0.16219643840998854,
+            "epsilon_chord_ratio": 0.42676880318277655,
+            "line_start_chord_ratio": 0.8259344814143259,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 13.735596633600077,
+            "epsilon": 10.425932193044215,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -41.200004674332156,
+        "exit_metal_angle": -66.75097937254326,
+        "zweifel": 1.005360022317851
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.13317145826977175,
+          "te_diam": 0.038122995622620254,
+          "suction": {
+            "alpha": 17.67126617122672,
+            "epsilon": 6.889411464109823,
+            "alpha_chord_ratio": 0.1966719353277912,
+            "epsilon_chord_ratio": 0.42266084456504993,
+            "line_start_chord_ratio": 0.7232516731377447,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 8.950230642981422,
+            "epsilon": 4.121425835821911,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.97630297164311,
+        "exit_metal_angle": -69.88453367031444,
+        "zweifel": 0.9100054018185256
+      }
+    },
+    {
+      "status": "failed",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0002",
+      "detail": "RuntimeError: Code Leo wrote no solution for S1RotorCoarse; see C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0002\\S1Rotor\\coarse\\leo.log",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.12498479178486674,
+          "te_diam": 0.02423126808935029,
+          "suction": {
+            "alpha": 43.16985262637331,
+            "epsilon": 2.085454243184283,
+            "alpha_chord_ratio": 0.12655013038842272,
+            "epsilon_chord_ratio": 0.34782291589017345,
+            "line_start_chord_ratio": 0.7941685814175734,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 9.466179799283717,
+            "epsilon": 9.65971153051256,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -29.86978443215576,
+        "exit_metal_angle": -68.99800367659476,
+        "zweifel": 1.020814002968841
+      }
+    },
+    {
+      "status": "failed",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0022",
+      "detail": "FileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\Owner\\\\Documents\\\\GitHub\\\\HP-Turbine-Project\\\\runs\\\\ui\\\\1878d5e2-d401-4380-990e-766a35db2d91\\\\workflow\\\\efficiency-1-11\\\\versions\\\\fd2b0392ec0c4074834851da64a61dcb\\\\airfoil_search\\\\evaluation0022\\\\S1Rotor\\\\coarse\\\\S1RotorCoarse.LOAD'",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.10788844415366283,
+          "te_diam": 0.036504492047417444,
+          "suction": {
+            "alpha": 29.24105478642099,
+            "epsilon": 9.036324530435193,
+            "alpha_chord_ratio": 0.11903489025342666,
+            "epsilon_chord_ratio": 0.35901530403228366,
+            "line_start_chord_ratio": 0.8123758061093289,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.228266233364774,
+            "epsilon": 5.730731526674143,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -37.7479056990113,
+        "exit_metal_angle": -68.18846669045688,
+        "zweifel": 1.1624983191321114
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.6400662188059185,
+      "loss_coefficient": 0.2677765321004435,
+      "suction_side_separated_fraction": 0.34400462049004615,
+      "peak_suction_isentropic_mach": 1.6558,
+      "exit_flow_angle_error_deg": -0.740799999999993,
+      "converged": true,
+      "blade_count": 45,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0016",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.09060962205872777,
+          "te_diam": 0.03161607513956034,
+          "suction": {
+            "alpha": 21.02480668787858,
+            "epsilon": 9.399350898852209,
+            "alpha_chord_ratio": 0.13801867641177484,
+            "epsilon_chord_ratio": 0.44985458415969237,
+            "line_start_chord_ratio": 0.7131273274789992,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 0.6706966868824642,
+            "epsilon": 7.975252736562165,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.498378250012586,
+        "exit_metal_angle": -67.74577503254045,
+        "zweifel": 1.169420767617325
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.24874822826287224,
+      "loss_coefficient": 0.15102455370715262,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.4366,
+      "exit_flow_angle_error_deg": -5.019499999999994,
+      "converged": true,
+      "blade_count": 61,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0008",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04837743446786537,
+          "te_diam": 0.03281930163565501,
+          "suction": {
+            "alpha": 16.613310609725147,
+            "epsilon": 5.348741925789965,
+            "alpha_chord_ratio": 0.15350865296314892,
+            "epsilon_chord_ratio": 0.3162935782484514,
+            "line_start_chord_ratio": 0.6358140687658592,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 13.261966795850896,
+            "epsilon": 6.343332144895925,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.347911114044216,
+        "exit_metal_angle": -68.33403500551944,
+        "zweifel": 0.8650979570917026
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.6038717810135484,
+      "loss_coefficient": 0.3791728168858258,
+      "suction_side_separated_fraction": 0.09357215363960845,
+      "peak_suction_isentropic_mach": 1.5079,
+      "exit_flow_angle_error_deg": -6.512199999999993,
+      "converged": true,
+      "blade_count": 56,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0011",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.13669883260634966,
+          "te_diam": 0.028176532408240213,
+          "suction": {
+            "alpha": 24.23779270803794,
+            "epsilon": 2.7436390628490948,
+            "alpha_chord_ratio": 0.10543245806041171,
+            "epsilon_chord_ratio": 0.30150361905651707,
+            "line_start_chord_ratio": 0.6479767492119279,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.90467543782152,
+            "epsilon": 10.774162318351259,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -39.07428439343611,
+        "exit_metal_angle": -71.08136944133268,
+        "zweifel": 0.9427628878578642
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.8444246102884206,
+      "loss_coefficient": 0.27493938517106853,
+      "suction_side_separated_fraction": 0.543029495867445,
+      "peak_suction_isentropic_mach": 1.5653,
+      "exit_flow_angle_error_deg": 1.1348000000000127,
+      "converged": true,
+      "blade_count": 53,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0015",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07954346708339943,
+          "te_diam": 0.02607232410027808,
+          "suction": {
+            "alpha": 38.08237966095716,
+            "epsilon": 4.348249616380897,
+            "alpha_chord_ratio": 0.06785556437267398,
+            "epsilon_chord_ratio": 0.37305178676644113,
+            "line_start_chord_ratio": 0.6073171763218821,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 5.343889755960571,
+            "epsilon": 4.318571313087334,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.609864210891857,
+        "exit_metal_angle": -66.03827155137097,
+        "zweifel": 0.9876646775196907
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.32934084598356195,
+      "loss_coefficient": 0.19769559012717136,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.5937,
+      "exit_flow_angle_error_deg": -6.322999999999993,
+      "converged": true,
+      "blade_count": 49,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0010",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.1210217075499628,
+          "te_diam": 0.030914437991874363,
+          "suction": {
+            "alpha": 30.17256577866521,
+            "epsilon": 5.169680580866654,
+            "alpha_chord_ratio": 0.1334571203646474,
+            "epsilon_chord_ratio": 0.2649234218352684,
+            "line_start_chord_ratio": 0.6893808622312744,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.187142700769606,
+            "epsilon": 11.383030545814062,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.65593396797825,
+        "exit_metal_angle": -70.57659217229404,
+        "zweifel": 1.0656265459076109
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.8348445058376013,
+      "loss_coefficient": 0.2808832779112863,
+      "suction_side_separated_fraction": 0.5181838490253277,
+      "peak_suction_isentropic_mach": 1.8057,
+      "exit_flow_angle_error_deg": 0.4779000000000053,
+      "converged": true,
+      "blade_count": 46,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0023",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.10102964470982725,
+          "te_diam": 0.03934489963641012,
+          "suction": {
+            "alpha": 34.12453799637488,
+            "epsilon": 3.8555744166873063,
+            "alpha_chord_ratio": 0.08008653974018351,
+            "epsilon_chord_ratio": 0.30792004441060716,
+            "line_start_chord_ratio": 0.6951159843290112,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.813856727838669,
+            "epsilon": 6.8809389106895384,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -32.737519195775974,
+        "exit_metal_angle": -66.1997649544935,
+        "zweifel": 1.1462088349102222
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.7395736905583888,
+      "loss_coefficient": 0.35654133302900093,
+      "suction_side_separated_fraction": 0.2948842490794406,
+      "peak_suction_isentropic_mach": 1.8278,
+      "exit_flow_angle_error_deg": -3.5634999999999906,
+      "converged": true,
+      "blade_count": 50,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0000",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.1,
+          "te_diam": 0.03,
+          "suction": {
+            "alpha": 35,
+            "epsilon": 3,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.7,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 5,
+            "epsilon": 8,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.69775049311276,
+        "exit_metal_angle": -68.4010222757004,
+        "zweifel": 1.0439802668239868
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.42395994471911796,
+      "loss_coefficient": 0.17415325100158047,
+      "suction_side_separated_fraction": 0.19665351129049918,
+      "peak_suction_isentropic_mach": 1.8358,
+      "exit_flow_angle_error_deg": -1.7930999999999955,
+      "converged": true,
+      "blade_count": 47,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0021",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.09391511098672489,
+          "te_diam": 0.020643161545784255,
+          "suction": {
+            "alpha": 19.872600353305664,
+            "epsilon": 0.30942261363136225,
+            "alpha_chord_ratio": 0.17979750658097138,
+            "epsilon_chord_ratio": 0.27833961345010294,
+            "line_start_chord_ratio": 0.593686881353048,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 0.2566251582774379,
+            "epsilon": 3.3779821634565224,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.802848872495815,
+        "exit_metal_angle": -70.19065633257439,
+        "zweifel": 1.1114158808166503
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.3035597811818349,
+      "loss_coefficient": 0.17679415536721213,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.2603,
+      "exit_flow_angle_error_deg": -6.912399999999991,
+      "converged": true,
+      "blade_count": 64,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0007",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.11319779449359088,
+          "te_diam": 0.02663030695956814,
+          "suction": {
+            "alpha": 26.325993695795262,
+            "epsilon": 7.960288245531418,
+            "alpha_chord_ratio": 0.08796583557712367,
+            "epsilon_chord_ratio": 0.39438038119811314,
+            "line_start_chord_ratio": 0.7586196791942437,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 3.089677361249933,
+            "epsilon": 7.530839159649539,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -39.522763450328995,
+        "exit_metal_angle": -69.33042695115364,
+        "zweifel": 0.8204262988975034
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 1.2580143345383656,
+      "loss_coefficient": 0.2940320159193501,
+      "suction_side_separated_fraction": 0.43729919189952293,
+      "peak_suction_isentropic_mach": 1.6238,
+      "exit_flow_angle_error_deg": -0.7975999999999885,
+      "converged": false,
+      "blade_count": 47,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0012",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05839664452213405,
+          "te_diam": 0.03519510476246761,
+          "suction": {
+            "alpha": 42.196893882559934,
+            "epsilon": 9.580448806965332,
+            "alpha_chord_ratio": 0.07346758984420533,
+            "epsilon_chord_ratio": 0.3430849195159766,
+            "line_start_chord_ratio": 0.7606913256004296,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 3.831873696185556,
+            "epsilon": 8.191203732623332,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.13569740921504,
+        "exit_metal_angle": -65.86669669985613,
+        "zweifel": 1.1253042357772953
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.2974754757775002,
+      "loss_coefficient": 0.16245076009133833,
+      "suction_side_separated_fraction": 0.08701748408676195,
+      "peak_suction_isentropic_mach": 1.5702,
+      "exit_flow_angle_error_deg": -2.199699999999993,
+      "converged": true,
+      "blade_count": 58,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0009",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05423785244314679,
+          "te_diam": 0.03856185564254922,
+          "suction": {
+            "alpha": 15.741878153768601,
+            "epsilon": 3.970730214938174,
+            "alpha_chord_ratio": 0.052399118798911945,
+            "epsilon_chord_ratio": 0.2864323969382061,
+            "line_start_chord_ratio": 0.5716287644703464,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 2.2541287241292682,
+            "epsilon": 8.792753392781183,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.97040505139484,
+        "exit_metal_angle": -67.39228139205777,
+        "zweifel": 0.8977317518280603
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.37981792996994695,
+      "loss_coefficient": 0.1912695286552352,
+      "suction_side_separated_fraction": 0.1039702510397025,
+      "peak_suction_isentropic_mach": 1.95,
+      "exit_flow_angle_error_deg": -3.07889999999999,
+      "converged": true,
+      "blade_count": 50,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0006",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.13119786661959407,
+          "te_diam": 0.03419699140247571,
+          "suction": {
+            "alpha": 21.6272757135211,
+            "epsilon": 8.336162900192729,
+            "alpha_chord_ratio": 0.15509443304319603,
+            "epsilon_chord_ratio": 0.4007795184302563,
+            "line_start_chord_ratio": 0.8467971443403064,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 6.67270630506766,
+            "epsilon": 11.13456205724054,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -32.251515290780326,
+        "exit_metal_angle": -65.51129625142529,
+        "zweifel": 1.0506173554420166
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.8843241425963337,
+      "loss_coefficient": 0.3039003374629824,
+      "suction_side_separated_fraction": 0.5305166481358431,
+      "peak_suction_isentropic_mach": 1.9165,
+      "exit_flow_angle_error_deg": 1.429700000000011,
+      "converged": true,
+      "blade_count": 44,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0004",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05277239313413098,
+          "te_diam": 0.02726841028770489,
+          "suction": {
+            "alpha": 30.84439194980784,
+            "epsilon": 1.0465473834329195,
+            "alpha_chord_ratio": 0.06134719055823551,
+            "epsilon_chord_ratio": 0.36443581286059645,
+            "line_start_chord_ratio": 0.5824848363279803,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.405942031869653,
+            "epsilon": 11.705336005681756,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.45753808093756,
+        "exit_metal_angle": -69.71282817046388,
+        "zweifel": 1.1920115498628625
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.06867116496064307,
+          "te_diam": 0.02276709379585893,
+          "suction": {
+            "alpha": 43.95343805069409,
+            "epsilon": 6.602891544200826,
+            "alpha_chord_ratio": 0.12058868778012506,
+            "epsilon_chord_ratio": 0.2512588958757646,
+            "line_start_chord_ratio": 0.5656342139171439,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 7.906606241467447,
+            "epsilon": 4.374541170718804,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -40.73144894656578,
+        "exit_metal_angle": -66.3514520837053,
+        "zweifel": 0.9539415751601616
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.11460335655351137,
+          "te_diam": 0.03130992840671588,
+          "suction": {
+            "alpha": 32.19816814649054,
+            "epsilon": 6.8304020033057755,
+            "alpha_chord_ratio": 0.11069376412150275,
+            "epsilon_chord_ratio": 0.3845954337205877,
+            "line_start_chord_ratio": 0.6761780508778987,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 8.135245264408633,
+            "epsilon": 7.7812398345436655,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -40.88406728102131,
+        "exit_metal_angle": -66.14724823709687,
+        "zweifel": 1.0366806053909499
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.13317145826977175,
+          "te_diam": 0.034825792503388034,
+          "suction": {
+            "alpha": 26.377210236455387,
+            "epsilon": 6.863849804885587,
+            "alpha_chord_ratio": 0.1966719353277912,
+            "epsilon_chord_ratio": 0.42266084456504993,
+            "line_start_chord_ratio": 0.6122747185487852,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 8.950230642981422,
+            "epsilon": 10.631454531991285,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.97630297164311,
+        "exit_metal_angle": -68.515156684782,
+        "zweifel": 0.8777863238111538
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04556954568419099,
+          "te_diam": 0.03755440104217629,
+          "suction": {
+            "alpha": 32.01222473836495,
+            "epsilon": 7.53395021977954,
+            "alpha_chord_ratio": 0.15840233135443416,
+            "epsilon_chord_ratio": 0.257558374621196,
+            "line_start_chord_ratio": 0.5615708168110694,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 3.7745871353377924,
+            "epsilon": 7.564322627798225,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -41.200004674332156,
+        "exit_metal_angle": -69.45248232290754,
+        "zweifel": 0.8968481368071605
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.0691842799904522,
+          "te_diam": 0.026596904049656638,
+          "suction": {
+            "alpha": 43.28287726298848,
+            "epsilon": 1.414269616232998,
+            "alpha_chord_ratio": 0.1489717949656134,
+            "epsilon_chord_ratio": 0.35357200963446433,
+            "line_start_chord_ratio": 0.5529492048145678,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 9.106316517727688,
+            "epsilon": 3.8157736409063703,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -31.71232441561032,
+        "exit_metal_angle": -67.5273442061833,
+        "zweifel": 1.0307988422644672
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05277946634670158,
+          "te_diam": 0.03988012624939309,
+          "suction": {
+            "alpha": 27.42120781873389,
+            "epsilon": 9.777437781772885,
+            "alpha_chord_ratio": 0.17373260544850086,
+            "epsilon_chord_ratio": 0.3538139137952442,
+            "line_start_chord_ratio": 0.7797247506653572,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.282760090422125,
+            "epsilon": 4.719729160717495,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.0353936320193,
+        "exit_metal_angle": -67.94731500211348,
+        "zweifel": 0.8862139602259009
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.09218535233647633,
+          "te_diam": 0.03016362482433871,
+          "suction": {
+            "alpha": 20.197088663544548,
+            "epsilon": 3.118390176599808,
+            "alpha_chord_ratio": 0.1884712432610609,
+            "epsilon_chord_ratio": 0.3321774461941473,
+            "line_start_chord_ratio": 0.7485646091680903,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 4.073795798690344,
+            "epsilon": 6.616793315710536,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.25099576777285,
+        "exit_metal_angle": -66.09093276326136,
+        "zweifel": 1.0452844846177038
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.049775745866164886,
+          "te_diam": 0.029425519992369455,
+          "suction": {
+            "alpha": 22.17947122312514,
+            "epsilon": 5.862578875848748,
+            "alpha_chord_ratio": 0.18296677078207035,
+            "epsilon_chord_ratio": 0.33179673856098946,
+            "line_start_chord_ratio": 0.5862301552927689,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 14.875617847385627,
+            "epsilon": 4.982555890143548,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.98696416735803,
+        "exit_metal_angle": -66.02252266095931,
+        "zweifel": 0.8775438807730881
+      }
+    },
+    {
+      "status": "failed",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0031",
+      "detail": "RuntimeError: Code Leo wrote no solution for S1RotorCoarse; see C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0031\\S1Rotor\\coarse\\leo.log",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05396822335931568,
+          "te_diam": 0.025314470884536863,
+          "suction": {
+            "alpha": 33.16437003092804,
+            "epsilon": 2.7436390628490948,
+            "alpha_chord_ratio": 0.132147899153393,
+            "epsilon_chord_ratio": 0.30150361905651707,
+            "line_start_chord_ratio": 0.6298809457955571,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.572856137821962,
+            "epsilon": 9.90097128513392,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -36.50197240950098,
+        "exit_metal_angle": -71.08136944133268,
+        "zweifel": 1.1637247954619747
+      }
+    },
+    {
+      "status": "failed",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0030",
+      "detail": "FileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\Owner\\\\Documents\\\\GitHub\\\\HP-Turbine-Project\\\\runs\\\\ui\\\\1878d5e2-d401-4380-990e-766a35db2d91\\\\workflow\\\\efficiency-1-11\\\\versions\\\\fd2b0392ec0c4074834851da64a61dcb\\\\airfoil_search\\\\evaluation0030\\\\S1Rotor\\\\coarse\\\\S1RotorCoarse.LOAD'",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.10562293317171315,
+          "te_diam": 0.030914437991874363,
+          "suction": {
+            "alpha": 26.72751692690439,
+            "epsilon": 5.169680580866654,
+            "alpha_chord_ratio": 0.12205029052037236,
+            "epsilon_chord_ratio": 0.30482697616866594,
+            "line_start_chord_ratio": 0.561296430884495,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.04808440397597,
+            "epsilon": 4.186568775247519,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -37.52249818838822,
+        "exit_metal_angle": -69.06776435463033,
+        "zweifel": 1.0656265459076109
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.15940538382708633,
+      "loss_coefficient": 0.11641957968637028,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.3952,
+      "exit_flow_angle_error_deg": -2.3858999999999924,
+      "converged": true,
+      "blade_count": 55,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0024",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.056020592886523744,
+          "te_diam": 0.03281930163565501,
+          "suction": {
+            "alpha": 16.613310609725147,
+            "epsilon": 3.158443814700342,
+            "alpha_chord_ratio": 0.16554837879949363,
+            "epsilon_chord_ratio": 0.3024635854962915,
+            "line_start_chord_ratio": 0.6358140687658592,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.25936478762763,
+            "epsilon": 7.208889126176341,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -31.630924685274298,
+        "exit_metal_angle": -68.33403500551944,
+        "zweifel": 0.9499503774147438
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.28757623764310714,
+      "loss_coefficient": 0.16157367004836187,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.411,
+      "exit_flow_angle_error_deg": -6.497499999999988,
+      "converged": true,
+      "blade_count": 59,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0027",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.050876617994742385,
+          "te_diam": 0.02663030695956814,
+          "suction": {
+            "alpha": 26.325993695795262,
+            "epsilon": 7.960288245531418,
+            "alpha_chord_ratio": 0.08886447947043041,
+            "epsilon_chord_ratio": 0.3352696308472461,
+            "line_start_chord_ratio": 0.5824809569632619,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 5.185482317632535,
+            "epsilon": 11.056869138511768,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.54286503646444,
+        "exit_metal_angle": -69.18200631729346,
+        "zweifel": 0.8883069963599427
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.3193947758293867,
+      "loss_coefficient": 0.16557354618015963,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.2584,
+      "exit_flow_angle_error_deg": -8.269899999999993,
+      "converged": true,
+      "blade_count": 49,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0034",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.047339140423929546,
+          "te_diam": 0.024817771347294765,
+          "suction": {
+            "alpha": 27.313607797381046,
+            "epsilon": 9.399350898852209,
+            "alpha_chord_ratio": 0.15984846025445848,
+            "epsilon_chord_ratio": 0.44985458415969237,
+            "line_start_chord_ratio": 0.643505715119309,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 0.6706966868824642,
+            "epsilon": 8.406928971393041,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.69305022508395,
+        "exit_metal_angle": -69.97816792949101,
+        "zweifel": 1.0735984317690745
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.29321913155826623,
+      "loss_coefficient": 0.14806428788031942,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.2762,
+      "exit_flow_angle_error_deg": -7.791999999999987,
+      "converged": true,
+      "blade_count": 52,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0032",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.08980556248280076,
+          "te_diam": 0.023752446498815152,
+          "suction": {
+            "alpha": 26.72751692690439,
+            "epsilon": 9.580448806965332,
+            "alpha_chord_ratio": 0.12205029052037236,
+            "epsilon_chord_ratio": 0.30482697616866594,
+            "line_start_chord_ratio": 0.561296430884495,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 3.831873696185556,
+            "epsilon": 10.58609856173565,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.13569740921504,
+        "exit_metal_angle": -69.06776435463033,
+        "zweifel": 1.0018802432383578
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.7831658557627564,
+      "loss_coefficient": 0.25913097461113604,
+      "suction_side_separated_fraction": 0.48629623690574775,
+      "peak_suction_isentropic_mach": 1.6573,
+      "exit_flow_angle_error_deg": 1.468900000000005,
+      "converged": true,
+      "blade_count": 54,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0047",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.10102964470982725,
+          "te_diam": 0.030037684450405017,
+          "suction": {
+            "alpha": 19.416186895847396,
+            "epsilon": 3.8555744166873063,
+            "alpha_chord_ratio": 0.08008653974018351,
+            "epsilon_chord_ratio": 0.30792004441060716,
+            "line_start_chord_ratio": 0.7233473944035482,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.813856727838669,
+            "epsilon": 6.8809389106895384,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.7088580607304,
+        "exit_metal_angle": -66.1997649544935,
+        "zweifel": 0.9647230732960549
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.20749263419113595,
+      "loss_coefficient": 0.1270201079154934,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.2889,
+      "exit_flow_angle_error_deg": -4.5261,
+      "converged": true,
+      "blade_count": 64,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0046",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.09402609403968999,
+          "te_diam": 0.020970829313565156,
+          "suction": {
+            "alpha": 29.24105478642099,
+            "epsilon": 9.036324530435193,
+            "alpha_chord_ratio": 0.09259217270145093,
+            "epsilon_chord_ratio": 0.35901530403228366,
+            "line_start_chord_ratio": 0.6488297565221841,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.228266233364774,
+            "epsilon": 5.8424086463429745,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.8834451350744,
+        "exit_metal_angle": -65.96927752745302,
+        "zweifel": 0.8212662568324988
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.28401413793522196,
+      "loss_coefficient": 0.18594101677610972,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.4608,
+      "exit_flow_angle_error_deg": -4.976599999999991,
+      "converged": true,
+      "blade_count": 58,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0028",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.0735426587446732,
+          "te_diam": 0.03856185564254922,
+          "suction": {
+            "alpha": 35.24914814427316,
+            "epsilon": 2.2148205573352877,
+            "alpha_chord_ratio": 0.12008687358898307,
+            "epsilon_chord_ratio": 0.27042081655017836,
+            "line_start_chord_ratio": 0.6444297061972049,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.72886387060264,
+            "epsilon": 8.641700419465511,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.98655125660826,
+        "exit_metal_angle": -71.39760797902316,
+        "zweifel": 0.8977317518280603
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.7913773952336433,
+      "loss_coefficient": 0.2881705362273548,
+      "suction_side_separated_fraction": 0.46634594888847364,
+      "peak_suction_isentropic_mach": 1.6672,
+      "exit_flow_angle_error_deg": 1.4004000000000048,
+      "converged": true,
+      "blade_count": 63,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0040",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.1100726036482538,
+          "te_diam": 0.020643161545784255,
+          "suction": {
+            "alpha": 18.797210512937127,
+            "epsilon": 0.30942261363136225,
+            "alpha_chord_ratio": 0.13073396665681572,
+            "epsilon_chord_ratio": 0.3680515729138951,
+            "line_start_chord_ratio": 0.5701472684609283,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 13.505616471544858,
+            "epsilon": 3.7349994158466493,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -29.743087704378524,
+        "exit_metal_angle": -66.66000012151856,
+        "zweifel": 0.8251977424657123
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.6632596543777869,
+      "loss_coefficient": 0.2923788813593608,
+      "suction_side_separated_fraction": 0.33840827245941646,
+      "peak_suction_isentropic_mach": 1.7396,
+      "exit_flow_angle_error_deg": -0.5251999999999981,
+      "converged": true,
+      "blade_count": 64,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0035",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07954346708339943,
+          "te_diam": 0.02607232410027808,
+          "suction": {
+            "alpha": 29.530393213026638,
+            "epsilon": 2.1231969615922486,
+            "alpha_chord_ratio": 0.09259217270145093,
+            "epsilon_chord_ratio": 0.2893238158561279,
+            "line_start_chord_ratio": 0.6488297565221841,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.43443335244124,
+            "epsilon": 5.8424086463429745,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.8834451350744,
+        "exit_metal_angle": -66.03827155137097,
+        "zweifel": 0.8212662568324988
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 1.228197996765878,
+      "loss_coefficient": 0.5246474776793039,
+      "suction_side_separated_fraction": 0.07690906441270776,
+      "peak_suction_isentropic_mach": 1.7422,
+      "exit_flow_angle_error_deg": -5.702799999999996,
+      "converged": false,
+      "blade_count": 49,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0026",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.08573601816909986,
+          "te_diam": 0.02888234214033229,
+          "suction": {
+            "alpha": 15.353552119217573,
+            "epsilon": 6.424779962547884,
+            "alpha_chord_ratio": 0.13182309773754966,
+            "epsilon_chord_ratio": 0.26196822131276193,
+            "line_start_chord_ratio": 0.6028639359298147,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.422030410972681,
+            "epsilon": 11.13456205724054,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -37.8080881343434,
+        "exit_metal_angle": -65.51129625142529,
+        "zweifel": 1.0762823884895196
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.9640204555089028,
+      "loss_coefficient": 0.48478035432624855,
+      "suction_side_separated_fraction": 0.45769703410940266,
+      "peak_suction_isentropic_mach": 1.5213,
+      "exit_flow_angle_error_deg": 0.7515000000000072,
+      "converged": true,
+      "blade_count": 44,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0044",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05277239313413098,
+          "te_diam": 0.026041934625801965,
+          "suction": {
+            "alpha": 25.073791622933996,
+            "epsilon": 8.83028508563834,
+            "alpha_chord_ratio": 0.10598447729321578,
+            "epsilon_chord_ratio": 0.3586332860476189,
+            "line_start_chord_ratio": 0.5824848363279803,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.405942031869653,
+            "epsilon": 11.705336005681756,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.45753808093756,
+        "exit_metal_angle": -69.71282817046388,
+        "zweifel": 1.1920115498628625
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.8377376805112127,
+      "loss_coefficient": 0.2850459183801735,
+      "suction_side_separated_fraction": 0.5155332280379713,
+      "peak_suction_isentropic_mach": 1.8257,
+      "exit_flow_angle_error_deg": 1.0191000000000088,
+      "converged": true,
+      "blade_count": 45,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0029",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.1,
+          "te_diam": 0.03,
+          "suction": {
+            "alpha": 29.671212089983666,
+            "epsilon": 3.2867536751012927,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3395378000291257,
+            "line_start_chord_ratio": 0.7853372256375769,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 6.854485508423256,
+            "epsilon": 7.361892782854397,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -31.37396131922722,
+        "exit_metal_angle": -67.91708711212496,
+        "zweifel": 1.150944189877925
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.20776062507920967,
+      "loss_coefficient": 0.13988300337430223,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.7127,
+      "exit_flow_angle_error_deg": -2.8369,
+      "converged": true,
+      "blade_count": 49,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0042",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.06992473164285333,
+          "te_diam": 0.03232218399686112,
+          "suction": {
+            "alpha": 23.09459857240648,
+            "epsilon": 2.3519739691785317,
+            "alpha_chord_ratio": 0.1502767403159171,
+            "epsilon_chord_ratio": 0.2506225715650384,
+            "line_start_chord_ratio": 0.7941685814175734,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.623449700868967,
+            "epsilon": 8.757780216319459,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -32.75103007135496,
+        "exit_metal_angle": -70.33970009467946,
+        "zweifel": 1.0789232077057362
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.8620359492935881,
+      "loss_coefficient": 0.27390974932583656,
+      "suction_side_separated_fraction": 0.5589479348410977,
+      "peak_suction_isentropic_mach": 1.6737,
+      "exit_flow_angle_error_deg": 0.6510999999999996,
+      "converged": true,
+      "blade_count": 48,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0045",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.049523030938695284,
+          "te_diam": 0.030443525453069133,
+          "suction": {
+            "alpha": 19.07746550227133,
+            "epsilon": 1.6455573186247943,
+            "alpha_chord_ratio": 0.06965969728646276,
+            "epsilon_chord_ratio": 0.40821691449439124,
+            "line_start_chord_ratio": 0.6156912494846308,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.710699457058382,
+            "epsilon": 4.482191402112042,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -38.216016935858256,
+        "exit_metal_angle": -67.71779573725289,
+        "zweifel": 1.0844222452943488
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.1311977959520717,
+          "te_diam": 0.0347744627432255,
+          "suction": {
+            "alpha": 26.12743156357394,
+            "epsilon": 7.960288245531418,
+            "alpha_chord_ratio": 0.19587573699083716,
+            "epsilon_chord_ratio": 0.3352696308472461,
+            "line_start_chord_ratio": 0.612876898813074,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 9.009302579830912,
+            "epsilon": 11.056869138511768,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.86514013066452,
+        "exit_metal_angle": -68.51052325609,
+        "zweifel": 0.8796324142287063
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "throat must be finite and positive, got -0.00013158779611786224",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.0801840133636742,
+          "te_diam": 0.0289865237336451,
+          "suction": {
+            "alpha": 21.944012418352113,
+            "epsilon": 0.47874831197995515,
+            "alpha_chord_ratio": 0.15509443304319603,
+            "epsilon_chord_ratio": 0.3801914178649542,
+            "line_start_chord_ratio": 0.747756803715641,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 9.113272490786644,
+            "epsilon": 4.475783890650737,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -38.2066587317308,
+        "exit_metal_angle": -65.48823111034122,
+        "zweifel": 0.9838604817188763
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07565413021334996,
+          "te_diam": 0.03564186359910924,
+          "suction": {
+            "alpha": 24.23779270803794,
+            "epsilon": 4.689659285869312,
+            "alpha_chord_ratio": 0.13369461998078094,
+            "epsilon_chord_ratio": 0.2766810969766601,
+            "line_start_chord_ratio": 0.8384330440458065,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 8.090393137867288,
+            "epsilon": 10.887536207801269,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -39.07428439343611,
+        "exit_metal_angle": -65.53047756673682,
+        "zweifel": 1.1461780474326393
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.06867116496064307,
+          "te_diam": 0.02276709379585893,
+          "suction": {
+            "alpha": 18.648091540807183,
+            "epsilon": 6.602891544200826,
+            "alpha_chord_ratio": 0.12058868778012506,
+            "epsilon_chord_ratio": 0.3353658000404267,
+            "line_start_chord_ratio": 0.5719937804339278,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 7.906606241467447,
+            "epsilon": 7.484363781212897,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -40.73144894656578,
+        "exit_metal_angle": -66.48326111514498,
+        "zweifel": 0.9539415751601616
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.08859660751828846,
+          "te_diam": 0.030037684450405017,
+          "suction": {
+            "alpha": 31.294173814328595,
+            "epsilon": 9.121571631138393,
+            "alpha_chord_ratio": 0.1747376645657341,
+            "epsilon_chord_ratio": 0.30792004441060716,
+            "line_start_chord_ratio": 0.6442151239269863,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 6.064030937781975,
+            "epsilon": 10.86154327320179,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.7088580607304,
+        "exit_metal_angle": -66.1997649544935,
+        "zweifel": 0.8194263795967766
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.09391511098672489,
+          "te_diam": 0.02827640085816576,
+          "suction": {
+            "alpha": 34.3073159369883,
+            "epsilon": 2.779861485187314,
+            "alpha_chord_ratio": 0.17979750658097138,
+            "epsilon_chord_ratio": 0.316817372427205,
+            "line_start_chord_ratio": 0.7686174110481809,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 6.507678196633352,
+            "epsilon": 3.296930394456777,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.802848872495815,
+        "exit_metal_angle": -65.97182723093125,
+        "zweifel": 1.113163624414744
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.08755128267091912,
+          "te_diam": 0.03990389708806023,
+          "suction": {
+            "alpha": 35.0,
+            "epsilon": 3.0,
+            "alpha_chord_ratio": 0.1260823508727258,
+            "epsilon_chord_ratio": 0.3576752366964599,
+            "line_start_chord_ratio": 0.7894926534018556,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 14.092242411107907,
+            "epsilon": 8.0,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -37.2332067363898,
+        "exit_metal_angle": -68.18622831458295,
+        "zweifel": 0.9604560648193708
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.0735426587446732,
+          "te_diam": 0.03085804550685055,
+          "suction": {
+            "alpha": 35.76216686281924,
+            "epsilon": 1.0415450244389994,
+            "alpha_chord_ratio": 0.16511496031253278,
+            "epsilon_chord_ratio": 0.36448095498502375,
+            "line_start_chord_ratio": 0.6001941765048486,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.014023719501276,
+            "epsilon": 11.875422330271597,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -32.69582519019255,
+        "exit_metal_angle": -70.81478584920893,
+        "zweifel": 1.0050245561867595
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05552060429144674,
+          "te_diam": 0.03755440104217629,
+          "suction": {
+            "alpha": 17.266717208014377,
+            "epsilon": 8.214331164395432,
+            "alpha_chord_ratio": 0.13789136417088027,
+            "epsilon_chord_ratio": 0.3221515814065554,
+            "line_start_chord_ratio": 0.5615708168110694,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.09034532672831,
+            "epsilon": 7.753362345581926,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -40.419323272496456,
+        "exit_metal_angle": -67.18822438582545,
+        "zweifel": 0.8750592618392858
+      }
+    },
+    {
+      "status": "failed",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0068",
+      "detail": "RuntimeError: Code Leo wrote no solution for S1RotorCoarse; see C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0068\\S1Rotor\\coarse\\leo.log",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04756122808948211,
+          "te_diam": 0.025022465341790145,
+          "suction": {
+            "alpha": 22.17947122312514,
+            "epsilon": 9.23969691339047,
+            "alpha_chord_ratio": 0.18296677078207035,
+            "epsilon_chord_ratio": 0.44608404887684,
+            "line_start_chord_ratio": 0.6433089485309698,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 14.875617847385627,
+            "epsilon": 4.982555890143548,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.64029722675954,
+        "exit_metal_angle": -69.93610795801547,
+        "zweifel": 0.8775438807730881
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.5818352206958243,
+      "loss_coefficient": 0.2300665171394742,
+      "suction_side_separated_fraction": 0.3208901532653035,
+      "peak_suction_isentropic_mach": 1.6443,
+      "exit_flow_angle_error_deg": -1.158299999999997,
+      "converged": true,
+      "blade_count": 48,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0069",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07418637177802127,
+          "te_diam": 0.024635913147714045,
+          "suction": {
+            "alpha": 25.759044485679603,
+            "epsilon": 4.038898446205462,
+            "alpha_chord_ratio": 0.13402254471009512,
+            "epsilon_chord_ratio": 0.36264036594231575,
+            "line_start_chord_ratio": 0.7372850076589598,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.187142700769606,
+            "epsilon": 11.383030545814062,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.65593396797825,
+        "exit_metal_angle": -70.57659217229404,
+        "zweifel": 1.0937284374624299
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.29117114030057945,
+      "loss_coefficient": 0.16207355198090148,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.4995,
+      "exit_flow_angle_error_deg": -6.430999999999997,
+      "converged": true,
+      "blade_count": 60,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0049",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05626684289714518,
+          "te_diam": 0.034825792503388034,
+          "suction": {
+            "alpha": 19.63596126735152,
+            "epsilon": 7.267586134289344,
+            "alpha_chord_ratio": 0.06285070595757902,
+            "epsilon_chord_ratio": 0.30128638338793534,
+            "line_start_chord_ratio": 0.6071066440390882,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 8.950230642981422,
+            "epsilon": 7.6964533619976185,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.086131543026344,
+        "exit_metal_angle": -68.515156684782,
+        "zweifel": 0.8777863238111538
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.969409968697074,
+      "loss_coefficient": 0.25384781446101157,
+      "suction_side_separated_fraction": 0.13861615566428098,
+      "peak_suction_isentropic_mach": 2.019,
+      "exit_flow_angle_error_deg": -2.5249999999999915,
+      "converged": false,
+      "blade_count": 48,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0060",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.06227475055292578,
+          "te_diam": 0.03243392859959994,
+          "suction": {
+            "alpha": 19.07746550227133,
+            "epsilon": 1.6455573186247943,
+            "alpha_chord_ratio": 0.18772940614433886,
+            "epsilon_chord_ratio": 0.2690785258581049,
+            "line_start_chord_ratio": 0.6486791277022476,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 8.186162965516445,
+            "epsilon": 10.718539346633527,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.797177487513355,
+        "exit_metal_angle": -67.71779573725289,
+        "zweifel": 1.0844222452943488
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.8960269727945602,
+      "loss_coefficient": 0.21462198573638694,
+      "suction_side_separated_fraction": 0.004872231574300507,
+      "peak_suction_isentropic_mach": 1.4633,
+      "exit_flow_angle_error_deg": -8.8934,
+      "converged": false,
+      "blade_count": 49,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0055",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04756122808948211,
+          "te_diam": 0.025022465341790145,
+          "suction": {
+            "alpha": 27.039874337068447,
+            "epsilon": 9.23969691339047,
+            "alpha_chord_ratio": 0.1599942747490907,
+            "epsilon_chord_ratio": 0.44608404887684,
+            "line_start_chord_ratio": 0.561296430884495,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 3.831873696185556,
+            "epsilon": 8.376280888758302,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.64029722675954,
+        "exit_metal_angle": -69.06776435463033,
+        "zweifel": 1.0704352850652263
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.3826377299188434,
+      "loss_coefficient": 0.23966799826334567,
+      "suction_side_separated_fraction": 0.05516693216185641,
+      "peak_suction_isentropic_mach": 1.6301,
+      "exit_flow_angle_error_deg": -4.039999999999992,
+      "converged": true,
+      "blade_count": 59,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0056",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.08705129407584211,
+          "te_diam": 0.02726841028770489,
+          "suction": {
+            "alpha": 30.84439194980784,
+            "epsilon": 5.537295507639371,
+            "alpha_chord_ratio": 0.09842533624411243,
+            "epsilon_chord_ratio": 0.25797948226651174,
+            "line_start_chord_ratio": 0.8018531564299881,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.405942031869653,
+            "epsilon": 10.195641779841175,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.45753808093756,
+        "exit_metal_angle": -67.04041769488896,
+        "zweifel": 0.8855649492439128
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.3090071282552538,
+      "loss_coefficient": 0.21993798915884372,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.4361,
+      "exit_flow_angle_error_deg": -4.58829999999999,
+      "converged": true,
+      "blade_count": 64,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0070",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.040528541149226764,
+          "te_diam": 0.020970829313565156,
+          "suction": {
+            "alpha": 23.08963418808349,
+            "epsilon": 9.036324530435193,
+            "alpha_chord_ratio": 0.09259217270145093,
+            "epsilon_chord_ratio": 0.4127452269041506,
+            "line_start_chord_ratio": 0.6522336209830322,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 14.669181074234412,
+            "epsilon": 5.8424086463429745,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.8834451350744,
+        "exit_metal_angle": -68.43802400260189,
+        "zweifel": 0.8212662568324988
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.32064254193428243,
+      "loss_coefficient": 0.15019803762714914,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.352,
+      "exit_flow_angle_error_deg": -8.86699999999999,
+      "converged": true,
+      "blade_count": 49,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0066",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07611434470250697,
+          "te_diam": 0.024817771347294765,
+          "suction": {
+            "alpha": 27.57764828353892,
+            "epsilon": 8.602496627318416,
+            "alpha_chord_ratio": 0.13931557640050213,
+            "epsilon_chord_ratio": 0.2549655404505007,
+            "line_start_chord_ratio": 0.643505715119309,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 0.6706966868824642,
+            "epsilon": 7.430113275844391,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.992303300261874,
+        "exit_metal_angle": -69.97816792949101,
+        "zweifel": 1.0735984317690745
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.9941755281209614,
+      "loss_coefficient": 0.3818851335458387,
+      "suction_side_separated_fraction": 0.5799890693316677,
+      "peak_suction_isentropic_mach": 1.7363,
+      "exit_flow_angle_error_deg": 0.29070000000000107,
+      "converged": true,
+      "blade_count": 52,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0062",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.09218535233647633,
+          "te_diam": 0.026340141953836178,
+          "suction": {
+            "alpha": 39.041653464194354,
+            "epsilon": 0.1572773524006319,
+            "alpha_chord_ratio": 0.07664297668829999,
+            "epsilon_chord_ratio": 0.412965484532479,
+            "line_start_chord_ratio": 0.670602775226672,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 4.073795798690344,
+            "epsilon": 6.616793315710536,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.64965399287837,
+        "exit_metal_angle": -66.09093276326136,
+        "zweifel": 1.0132647203657403
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.9049497120020824,
+      "loss_coefficient": 0.28346729542218774,
+      "suction_side_separated_fraction": 0.5778799422041248,
+      "peak_suction_isentropic_mach": 1.754,
+      "exit_flow_angle_error_deg": 1.5205000000000126,
+      "converged": true,
+      "blade_count": 48,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0053",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.12328839075672623,
+          "te_diam": 0.02673457419907597,
+          "suction": {
+            "alpha": 16.794497240385972,
+            "epsilon": 2.4728936672908914,
+            "alpha_chord_ratio": 0.11906028525679696,
+            "epsilon_chord_ratio": 0.42625080086093814,
+            "line_start_chord_ratio": 0.7797247506653572,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 4.819110548441277,
+            "epsilon": 7.42025718820529,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -31.32306955681988,
+        "exit_metal_angle": -67.94731500211348,
+        "zweifel": 1.08620567194269
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.712405054370781,
+      "loss_coefficient": 0.24171624730636826,
+      "suction_side_separated_fraction": 0.4491768157023023,
+      "peak_suction_isentropic_mach": 1.5203,
+      "exit_flow_angle_error_deg": 0.8589000000000055,
+      "converged": true,
+      "blade_count": 51,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0054",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.06685028480280167,
+          "te_diam": 0.026596904049656638,
+          "suction": {
+            "alpha": 20.6248683291995,
+            "epsilon": 1.6490947490586025,
+            "alpha_chord_ratio": 0.10639817679083667,
+            "epsilon_chord_ratio": 0.36054751751999325,
+            "line_start_chord_ratio": 0.5529492048145678,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 13.37753903234442,
+            "epsilon": 3.8157736409063703,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -31.71232441561032,
+        "exit_metal_angle": -68.96259689179591,
+        "zweifel": 1.0307988422644672
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 2.6207643023572413,
+      "loss_coefficient": 1.7147106314268719,
+      "suction_side_separated_fraction": 0.1924279229381079,
+      "peak_suction_isentropic_mach": 1.6129,
+      "exit_flow_angle_error_deg": -10.377299999999991,
+      "converged": false,
+      "blade_count": 48,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0048",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07385991091192771,
+          "te_diam": 0.032786753234170164,
+          "suction": {
+            "alpha": 33.13640562566949,
+            "epsilon": 9.372021787706439,
+            "alpha_chord_ratio": 0.1132749588318858,
+            "epsilon_chord_ratio": 0.320297755467482,
+            "line_start_chord_ratio": 0.6358140687658592,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 6.578078476929563,
+            "epsilon": 7.208889126176341,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -36.2745184464468,
+        "exit_metal_angle": -66.72170222203253,
+        "zweifel": 1.088797017456129
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.6603413085937189,
+      "loss_coefficient": 0.4201781075035774,
+      "suction_side_separated_fraction": 0.12004666627006944,
+      "peak_suction_isentropic_mach": 1.5325,
+      "exit_flow_angle_error_deg": -5.9003999999999905,
+      "converged": true,
+      "blade_count": 53,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0057",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05918569766104667,
+          "te_diam": 0.03822819088124796,
+          "suction": {
+            "alpha": 21.050507988676085,
+            "epsilon": 5.216314015872064,
+            "alpha_chord_ratio": 0.1464290963819919,
+            "epsilon_chord_ratio": 0.27501328883189935,
+            "line_start_chord_ratio": 0.6877790404663937,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.116537261320145,
+            "epsilon": 10.062532470292275,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.8834451350744,
+        "exit_metal_angle": -66.99051392858121,
+        "zweifel": 0.992613944513891
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.9708956108104259,
+      "loss_coefficient": 0.6940725690174644,
+      "suction_side_separated_fraction": 0.10670332547787371,
+      "peak_suction_isentropic_mach": 1.5452,
+      "exit_flow_angle_error_deg": -8.369499999999988,
+      "converged": true,
+      "blade_count": 65,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0058",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.13466328355953486,
+          "te_diam": 0.02798686863505564,
+          "suction": {
+            "alpha": 16.85608508208375,
+            "epsilon": 2.3933507193620267,
+            "alpha_chord_ratio": 0.1851213928836475,
+            "epsilon_chord_ratio": 0.2736410924539365,
+            "line_start_chord_ratio": 0.581665366209219,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.623449700868967,
+            "epsilon": 8.757780216319459,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -32.75103007135496,
+        "exit_metal_angle": -71.253962485308,
+        "zweifel": 0.8074431708491661
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.3671908067364057,
+      "loss_coefficient": 0.19908364281307112,
+      "suction_side_separated_fraction": 0.060294392999214845,
+      "peak_suction_isentropic_mach": 1.6042,
+      "exit_flow_angle_error_deg": -5.105099999999993,
+      "converged": true,
+      "blade_count": 49,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0050",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05886474281340565,
+          "te_diam": 0.039393678964232015,
+          "suction": {
+            "alpha": 32.77971551366761,
+            "epsilon": 4.167207132032819,
+            "alpha_chord_ratio": 0.1654431248908522,
+            "epsilon_chord_ratio": 0.31526721544348824,
+            "line_start_chord_ratio": 0.623131346457634,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.06319294574479,
+            "epsilon": 8.540412499339258,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.076439588611215,
+        "exit_metal_angle": -70.57106856989549,
+        "zweifel": 1.075342519372797
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07176479727507584,
+          "te_diam": 0.026340141953836178,
+          "suction": {
+            "alpha": 24.83090914478099,
+            "epsilon": 1.3478223603620827,
+            "alpha_chord_ratio": 0.15520160056483678,
+            "epsilon_chord_ratio": 0.28469061744619795,
+            "line_start_chord_ratio": 0.7001431790351149,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 9.798659252767628,
+            "epsilon": 7.4680204347144885,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -39.631799833641566,
+        "exit_metal_angle": -66.09093276326136,
+        "zweifel": 0.9951990297394228
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "An alpha line or straight TE line misses the camber normal at its chord ratio; reduce the angle, move the point or reduce te_diam",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05216877948963033,
+          "te_diam": 0.03,
+          "suction": {
+            "alpha": 35.0,
+            "epsilon": 4.951138281792308,
+            "alpha_chord_ratio": 0.18566578754173008,
+            "epsilon_chord_ratio": 0.2594786364233128,
+            "line_start_chord_ratio": 0.7035723651567233,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.123105684435163,
+            "epsilon": 10.348177505469453,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.69775049311276,
+        "exit_metal_angle": -67.34297111166484,
+        "zweifel": 0.9307606809582434
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.08788234011854719,
+          "te_diam": 0.030914437991874363,
+          "suction": {
+            "alpha": 30.17256577866521,
+            "epsilon": 3.71724331859805,
+            "alpha_chord_ratio": 0.15281086979387914,
+            "epsilon_chord_ratio": 0.30568813923701543,
+            "line_start_chord_ratio": 0.6736913419329967,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.208630629526152,
+            "epsilon": 5.252362335967945,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.65593396797825,
+        "exit_metal_angle": -65.88080051121676,
+        "zweifel": 0.9609863973470213
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.1389452130836253,
+          "te_diam": 0.02663030695956814,
+          "suction": {
+            "alpha": 30.45644088486221,
+            "epsilon": 3.71724331859805,
+            "alpha_chord_ratio": 0.15281086979387914,
+            "epsilon_chord_ratio": 0.3352696308472461,
+            "line_start_chord_ratio": 0.6736913419329967,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.208630629526152,
+            "epsilon": 11.056869138511768,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -35.54286503646444,
+        "exit_metal_angle": -69.18200631729346,
+        "zweifel": 0.9609863973470213
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04707800105121047,
+          "te_diam": 0.03755440104217629,
+          "suction": {
+            "alpha": 17.266717208014377,
+            "epsilon": 3.8405991222707536,
+            "alpha_chord_ratio": 0.14960548085689948,
+            "epsilon_chord_ratio": 0.3024152559803227,
+            "line_start_chord_ratio": 0.5615708168110694,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 9.891872789613169,
+            "epsilon": 9.004240100888653,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -40.419323272496456,
+        "exit_metal_angle": -67.18822438582545,
+        "zweifel": 0.8750592618392858
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.06472834808987266,
+          "te_diam": 0.030886194531460926,
+          "suction": {
+            "alpha": 17.390952879154405,
+            "epsilon": 3.8555744166873063,
+            "alpha_chord_ratio": 0.1840111824599188,
+            "epsilon_chord_ratio": 0.27850748473157716,
+            "line_start_chord_ratio": 0.6042832578116638,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.594482852327115,
+            "epsilon": 6.873983042774181,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -38.18177588957247,
+        "exit_metal_angle": -68.95960578641859,
+        "zweifel": 0.923002110227293
+      }
+    },
+    {
+      "status": "invalid_geometry",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": null,
+      "detail": "the candidate rotor midspan geometry failed validation",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04572670894671907,
+          "te_diam": 0.025489482256071415,
+          "suction": {
+            "alpha": 19.63596126735152,
+            "epsilon": 5.267158603586157,
+            "alpha_chord_ratio": 0.17936575151161654,
+            "epsilon_chord_ratio": 0.2579407132967666,
+            "line_start_chord_ratio": 0.6071066440390882,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.51093850580764,
+            "epsilon": 8.615664123199602,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -36.14740176900632,
+        "exit_metal_angle": -71.06202485929971,
+        "zweifel": 0.8777863238111538
+      }
+    },
+    {
+      "status": "failed",
+      "objective": 10.0,
+      "loss_coefficient": null,
+      "suction_side_separated_fraction": null,
+      "peak_suction_isentropic_mach": null,
+      "exit_flow_angle_error_deg": null,
+      "converged": false,
+      "blade_count": null,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0086",
+      "detail": "FileNotFoundError: [Errno 2] No such file or directory: 'C:\\\\Users\\\\Owner\\\\Documents\\\\GitHub\\\\HP-Turbine-Project\\\\runs\\\\ui\\\\1878d5e2-d401-4380-990e-766a35db2d91\\\\workflow\\\\efficiency-1-11\\\\versions\\\\fd2b0392ec0c4074834851da64a61dcb\\\\airfoil_search\\\\evaluation0086\\\\S1Rotor\\\\coarse\\\\S1RotorCoarse.LOAD'",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.13669883260634966,
+          "te_diam": 0.0356465061062259,
+          "suction": {
+            "alpha": 37.48327412256509,
+            "epsilon": 5.726882932924155,
+            "alpha_chord_ratio": 0.12022430862787742,
+            "epsilon_chord_ratio": 0.28153870971811534,
+            "line_start_chord_ratio": 0.6479767492119279,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 5.436979759500381,
+            "epsilon": 5.236524996308027,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.90392692897693,
+        "exit_metal_angle": -71.08136944133268,
+        "zweifel": 0.9553898497791458
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.3195021958103396,
+      "loss_coefficient": 0.14913406822683523,
+      "suction_side_separated_fraction": 0.14841161280634121,
+      "peak_suction_isentropic_mach": 1.4975,
+      "exit_flow_angle_error_deg": -1.0788999999999902,
+      "converged": true,
+      "blade_count": 54,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0083",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05756564616956804,
+          "te_diam": 0.035696522494880305,
+          "suction": {
+            "alpha": 17.854465529299755,
+            "epsilon": 3.5116734859642817,
+            "alpha_chord_ratio": 0.12205029052037236,
+            "epsilon_chord_ratio": 0.30482697616866594,
+            "line_start_chord_ratio": 0.7570380837330878,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.377852886025332,
+            "epsilon": 9.692478494090135,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.13569740921504,
+        "exit_metal_angle": -69.06776435463033,
+        "zweifel": 0.9741351211061348
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.2943902706999687,
+      "loss_coefficient": 0.20156146780795028,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.4665,
+      "exit_flow_angle_error_deg": -4.700199999999995,
+      "converged": true,
+      "blade_count": 57,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0078",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05886474281340565,
+          "te_diam": 0.029220066051116336,
+          "suction": {
+            "alpha": 29.677343563804264,
+            "epsilon": 5.375061074007612,
+            "alpha_chord_ratio": 0.15981591347583607,
+            "epsilon_chord_ratio": 0.31526721544348824,
+            "line_start_chord_ratio": 0.5714456534200023,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 7.0604514617969985,
+            "epsilon": 6.808393543581502,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.076439588611215,
+        "exit_metal_angle": -67.57577848182208,
+        "zweifel": 0.9179148798618215
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.17855827358505394,
+      "loss_coefficient": 0.1240949758513605,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.3113,
+      "exit_flow_angle_error_deg": -3.1695999999999884,
+      "converged": true,
+      "blade_count": 50,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0082",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04236347813864469,
+          "te_diam": 0.03564666723795133,
+          "suction": {
+            "alpha": 20.674151248165494,
+            "epsilon": 3.9358341429686194,
+            "alpha_chord_ratio": 0.17248654135483318,
+            "epsilon_chord_ratio": 0.3032335944125851,
+            "line_start_chord_ratio": 0.643505715119309,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.84202161352475,
+            "epsilon": 6.1904102805217205,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.03728825783312,
+        "exit_metal_angle": -69.83831793890083,
+        "zweifel": 1.0552502983009937
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.3399612249046614,
+      "loss_coefficient": 0.22535913615527725,
+      "suction_side_separated_fraction": 0.03207177781931602,
+      "peak_suction_isentropic_mach": 1.513,
+      "exit_flow_angle_error_deg": -4.069099999999992,
+      "converged": true,
+      "blade_count": 59,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0080",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.08869502464239572,
+          "te_diam": 0.030196051244039557,
+          "suction": {
+            "alpha": 30.84439194980784,
+            "epsilon": 5.944450696539512,
+            "alpha_chord_ratio": 0.07762666648413395,
+            "epsilon_chord_ratio": 0.3737923278768297,
+            "line_start_chord_ratio": 0.5956898919237544,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 6.161952623083676,
+            "epsilon": 7.975770479422731,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.13062077391834,
+        "exit_metal_angle": -70.2328591598789,
+        "zweifel": 0.8855649492439128
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.13737257261893002,
+      "loss_coefficient": 0.11302067908224596,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.2885,
+      "exit_flow_angle_error_deg": -1.7209999999999894,
+      "converged": true,
+      "blade_count": 53,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0085",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04292721214031126,
+          "te_diam": 0.033354677181333475,
+          "suction": {
+            "alpha": 16.90784867484812,
+            "epsilon": 3.067433648631595,
+            "alpha_chord_ratio": 0.18454372634621974,
+            "epsilon_chord_ratio": 0.37534673928496803,
+            "line_start_chord_ratio": 0.6771280777931177,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 9.67072553946102,
+            "epsilon": 6.11375451984418,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -31.408473779256823,
+        "exit_metal_angle": -68.79155536785237,
+        "zweifel": 0.9859921203389803
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.5594070143955027,
+      "loss_coefficient": 0.19419120292706177,
+      "suction_side_separated_fraction": 0.3441967435904138,
+      "peak_suction_isentropic_mach": 1.5104,
+      "exit_flow_angle_error_deg": -0.3815999999999917,
+      "converged": true,
+      "blade_count": 59,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0094",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05459127456989114,
+          "te_diam": 0.029515369642698783,
+          "suction": {
+            "alpha": 31.652602995665234,
+            "epsilon": 2.6514930829605774,
+            "alpha_chord_ratio": 0.09259217270145093,
+            "epsilon_chord_ratio": 0.2960291628134559,
+            "line_start_chord_ratio": 0.6421877297070687,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.855403555147353,
+            "epsilon": 6.5397363757189595,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -32.41212612637723,
+        "exit_metal_angle": -67.20982104680243,
+        "zweifel": 0.886934963364849
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.568705783685883,
+      "loss_coefficient": 0.3538626581021124,
+      "suction_side_separated_fraction": 0.19381038152939234,
+      "peak_suction_isentropic_mach": 1.5109,
+      "exit_flow_angle_error_deg": 0.10490000000000066,
+      "converged": true,
+      "blade_count": 50,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0073",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.06867116496064307,
+          "te_diam": 0.03276686660006775,
+          "suction": {
+            "alpha": 18.648091540807183,
+            "epsilon": 6.602891544200826,
+            "alpha_chord_ratio": 0.15674192742020185,
+            "epsilon_chord_ratio": 0.3573149638680866,
+            "line_start_chord_ratio": 0.625673880319197,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 9.845989779483832,
+            "epsilon": 8.996878420063853,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -29.83991959375968,
+        "exit_metal_angle": -68.65313240060485,
+        "zweifel": 1.0493534413965027
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.68755826554604,
+      "loss_coefficient": 0.26519357529523296,
+      "suction_side_separated_fraction": 0.3745616779424609,
+      "peak_suction_isentropic_mach": 1.7533,
+      "exit_flow_angle_error_deg": 1.732200000000006,
+      "converged": true,
+      "blade_count": 48,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0075",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.049523030938695284,
+          "te_diam": 0.030443525453069133,
+          "suction": {
+            "alpha": 19.07746550227133,
+            "epsilon": 2.6229319843313386,
+            "alpha_chord_ratio": 0.06965969728646276,
+            "epsilon_chord_ratio": 0.2635733426136768,
+            "line_start_chord_ratio": 0.7513291522906917,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 13.017944633927549,
+            "epsilon": 8.571433086427737,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -32.398405933139806,
+        "exit_metal_angle": -68.61403223672501,
+        "zweifel": 1.0844222452943488
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.6022036720404861,
+      "loss_coefficient": 0.2276746146695778,
+      "suction_side_separated_fraction": 0.3446416454203478,
+      "peak_suction_isentropic_mach": 1.6878,
+      "exit_flow_angle_error_deg": 0.1636000000000024,
+      "converged": true,
+      "blade_count": 52,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0087",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07929599026342032,
+          "te_diam": 0.033735679356834275,
+          "suction": {
+            "alpha": 22.021822961485242,
+            "epsilon": 3.2872771717873235,
+            "alpha_chord_ratio": 0.16281831462928392,
+            "epsilon_chord_ratio": 0.4007795184302563,
+            "line_start_chord_ratio": 0.6619581846366012,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 7.2868957966202945,
+            "epsilon": 5.8147428551045826,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -29.93405853034762,
+        "exit_metal_angle": -66.98703523502121,
+        "zweifel": 1.0008168427689206
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.2023905311772635,
+      "loss_coefficient": 0.1142157044413585,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.3983,
+      "exit_flow_angle_error_deg": -4.637599999999992,
+      "converged": true,
+      "blade_count": 50,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0076",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.06992473164285333,
+          "te_diam": 0.025912256671929583,
+          "suction": {
+            "alpha": 15.56043017989126,
+            "epsilon": 6.769006224394022,
+            "alpha_chord_ratio": 0.18553043515390133,
+            "epsilon_chord_ratio": 0.3926374431550005,
+            "line_start_chord_ratio": 0.7941685814175734,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 11.623449700868967,
+            "epsilon": 8.757780216319459,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -32.99106695943022,
+        "exit_metal_angle": -67.62070001463785,
+        "zweifel": 1.0383316067406663
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.514262920224939,
+      "loss_coefficient": 0.23716538253925606,
+      "suction_side_separated_fraction": 0.23667967013974597,
+      "peak_suction_isentropic_mach": 1.8984,
+      "exit_flow_angle_error_deg": -0.4884999999999877,
+      "converged": true,
+      "blade_count": 56,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0090",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.12328839075672623,
+          "te_diam": 0.03376148001369192,
+          "suction": {
+            "alpha": 15.875912268380368,
+            "epsilon": 2.4728936672908914,
+            "alpha_chord_ratio": 0.16796949464641975,
+            "epsilon_chord_ratio": 0.37792447189174916,
+            "line_start_chord_ratio": 0.662262382285668,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 8.771384758978275,
+            "epsilon": 8.403333127795008,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -31.37989515319658,
+        "exit_metal_angle": -65.90753632201702,
+        "zweifel": 0.9357253632106628
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 1.4008685294729895,
+      "loss_coefficient": 0.6633103358500391,
+      "suction_side_separated_fraction": 0.07114054246325799,
+      "peak_suction_isentropic_mach": 1.7431,
+      "exit_flow_angle_error_deg": -7.689699999999988,
+      "converged": false,
+      "blade_count": 56,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0084",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.08681320804087735,
+          "te_diam": 0.025022465341790145,
+          "suction": {
+            "alpha": 15.875912268380368,
+            "epsilon": 6.1657785435927215,
+            "alpha_chord_ratio": 0.18296677078207035,
+            "epsilon_chord_ratio": 0.44608404887684,
+            "line_start_chord_ratio": 0.662262382285668,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 8.771384758978275,
+            "epsilon": 8.403333127795008,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -33.64029722675954,
+        "exit_metal_angle": -65.90753632201702,
+        "zweifel": 0.9357253632106628
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.26969183059053126,
+      "loss_coefficient": 0.17893447557625372,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.4792,
+      "exit_flow_angle_error_deg": -4.564799999999991,
+      "converged": true,
+      "blade_count": 55,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0072",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.05756564616956804,
+          "te_diam": 0.03281930163565501,
+          "suction": {
+            "alpha": 17.854465529299755,
+            "epsilon": 3.5116734859642817,
+            "alpha_chord_ratio": 0.18759940851531526,
+            "epsilon_chord_ratio": 0.3555837595061462,
+            "line_start_chord_ratio": 0.6358140687658592,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 10.377852886025332,
+            "epsilon": 7.208889126176341,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -32.15292284202173,
+        "exit_metal_angle": -69.02609375149869,
+        "zweifel": 0.9499503774147438
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.16515324167668366,
+      "loss_coefficient": 0.11409520321907028,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.3559,
+      "exit_flow_angle_error_deg": -2.8877999999999986,
+      "converged": true,
+      "blade_count": 58,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0091",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.04027638849797165,
+          "te_diam": 0.029184428093176777,
+          "suction": {
+            "alpha": 15.898852575721456,
+            "epsilon": 4.969065269038601,
+            "alpha_chord_ratio": 0.1464290963819919,
+            "epsilon_chord_ratio": 0.320236553546385,
+            "line_start_chord_ratio": 0.6877790404663937,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.720070322487633,
+            "epsilon": 6.949757817638194,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -34.160593508961576,
+        "exit_metal_angle": -67.37027035731977,
+        "zweifel": 0.9047017250900647
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.5473462760377066,
+      "loss_coefficient": 0.3429172731619907,
+      "suction_side_separated_fraction": 0.11759667398022033,
+      "peak_suction_isentropic_mach": 1.7096,
+      "exit_flow_angle_error_deg": -3.793199999999999,
+      "converged": true,
+      "blade_count": 54,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0077",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.07682216101454696,
+          "te_diam": 0.026596904049656638,
+          "suction": {
+            "alpha": 20.6248683291995,
+            "epsilon": 2.5331319698962695,
+            "alpha_chord_ratio": 0.1821546053977764,
+            "epsilon_chord_ratio": 0.36054751751999325,
+            "line_start_chord_ratio": 0.7792915258777788,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 12.687015996863963,
+            "epsilon": 7.484517676106168,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -31.71232441561032,
+        "exit_metal_angle": -66.54674350081191,
+        "zweifel": 0.9744430550032416
+      }
+    },
+    {
+      "status": "evaluated",
+      "objective": 0.28892024905360486,
+      "loss_coefficient": 0.15843202139594972,
+      "suction_side_separated_fraction": 0.0,
+      "peak_suction_isentropic_mach": 1.5071,
+      "exit_flow_angle_error_deg": -6.481499999999997,
+      "converged": true,
+      "blade_count": 59,
+      "directory": "C:\\Users\\Owner\\Documents\\GitHub\\HP-Turbine-Project\\runs\\ui\\1878d5e2-d401-4380-990e-766a35db2d91\\workflow\\efficiency-1-11\\versions\\fd2b0392ec0c4074834851da64a61dcb\\airfoil_search\\evaluation0093",
+      "detail": "",
+      "candidate": {
+        "shape": {
+          "le_radius": 0.0735426587446732,
+          "te_diam": 0.034381862699329115,
+          "suction": {
+            "alpha": 35.24914814427316,
+            "epsilon": 7.817567944151732,
+            "alpha_chord_ratio": 0.12008687358898307,
+            "epsilon_chord_ratio": 0.3157747236803601,
+            "line_start_chord_ratio": 0.6195363529882527,
+            "interior_points": []
+          },
+          "pressure": {
+            "alpha": 13.05609433885364,
+            "epsilon": 10.831304632160311,
+            "alpha_chord_ratio": 0.1,
+            "epsilon_chord_ratio": 0.3,
+            "line_start_chord_ratio": 0.9,
+            "interior_points": []
+          }
+        },
+        "stagger": -30.98655125660826,
+        "exit_metal_angle": -67.76972928573102,
+        "zweifel": 0.8949035981873472
+      }
+    }
+  ]
+}

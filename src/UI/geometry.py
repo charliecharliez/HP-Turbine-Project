@@ -7,6 +7,7 @@ from typing import Any
 from Helpers.turbine_solver import TurbineDesign
 from Helpers.velocity_triangle import VelocityTriangle
 from Pipeline.Airfoil.airfoil import AirfoilSide, MidspanAirfoilDesign, OffsetPoint, ProfileShape
+from Pipeline.Airfoil.airfoil_space import RotorAirfoilCandidate
 
 ROW_KINDS = ("stator", "rotor")
 SIDE_KEYS = ("alpha", "epsilon", "alpha_chord_ratio", "epsilon_chord_ratio", "line_start_chord_ratio")
@@ -115,6 +116,25 @@ def profile_shape(row: dict[str, Any]) -> ProfileShape:
         le_radius=values["le_radius"], te_diam=values["te_diam"],
         suction=side("suction"), pressure=side("pressure"),
     )
+
+
+def rotor_candidate(row: dict[str, Any], zweifel: float) -> RotorAirfoilCandidate:
+    values = row["values"]
+    return RotorAirfoilCandidate(profile_shape(row), values["stagger"], values["exit_metal_angle"], zweifel)
+
+
+def candidate_row(row: dict[str, Any], candidate: RotorAirfoilCandidate) -> dict[str, Any]:
+    """The editor row with the candidate's stagger, exit metal angle and profile shape."""
+    values = dict(row["values"])
+    values.update(
+        stagger=candidate.stagger, exit_metal_angle=candidate.exit_metal_angle,
+        le_radius=candidate.shape.le_radius, te_diam=candidate.shape.te_diam,
+    )
+    for name in ("suction", "pressure"):
+        side = getattr(candidate.shape, name)
+        for key in SIDE_KEYS:
+            values[f"{name}-{key}"] = getattr(side, key)
+    return {**row, "values": values}
 
 
 def edited_design(design: TurbineDesign, rows: dict[str, dict[str, Any]]) -> TurbineDesign:

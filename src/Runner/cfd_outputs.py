@@ -14,7 +14,7 @@ from Pipeline.CFD.cfd_plots import write_row_plots
 from Pipeline.CFD.cfd_study import DEFAULT_MESHES, DEFAULT_WORKERS, CfdStudy, RowStudy, run_study
 from Pipeline.CFD.leo_files import STREAM_TUBE_SPAN_BAND, MeshResolution, SolverSettings, span_planes
 from Pipeline.CFD.leo_results import BladeToBladeResult
-
+from Pipeline.CFD.separation import result_suction_flow
 CFD_REPORT_SCHEMA_VERSION = 1
 CFD_REPORT_NAME = "cfd_report.json"
 CFD_DIRECTORY_NAME = "cfd"
@@ -84,7 +84,8 @@ def _mesh_record(mesh: MeshResolution) -> JsonObject:
     }
 
 
-def _grid_record(grid: BladeToBladeResult) -> JsonObject:
+def _grid_record(grid: BladeToBladeResult, axial_chord_m: float) -> JsonObject:
+    suction = result_suction_flow(grid, axial_chord_m)
     return {
         "mesh": _mesh_record(grid.run.mesh),
         "case_directory": str(grid.run.directory),
@@ -106,6 +107,10 @@ def _grid_record(grid: BladeToBladeResult) -> JsonObject:
         "exit_static_pressure_pa": grid.exit.static_pressure_pa,
         "maximum_y_plus": grid.maximum_y_plus,
         "mean_y_plus": grid.mean_y_plus,
+        "suction_side_separated_fraction": suction.separated_fraction,
+        "suction_side_separation_start_x_over_axial_chord": suction.separation_start,
+        "suction_side_peak_isentropic_mach": suction.peak_mach,
+        "suction_side_peak_mach_x_over_axial_chord": suction.peak_mach_position,
         "final_density_residual": float(grid.residuals.density[-1]),
         "final_energy_residual": float(grid.residuals.energy[-1]),
     }
@@ -128,7 +133,7 @@ def _row_record(row: RowStudy, plots: dict[str, Path]) -> JsonObject:
     return {
         "case": row.case.name,
         "inputs": _case_record(row.case),
-        "grids": [_grid_record(grid) for grid in row.grids],
+        "grids": [_grid_record(grid, row.case.axial_chord_m) for grid in row.grids],
         "converged": row.converged,
         "warnings": row_warnings(row),
         "mesh_sensitivity_coarsest_to_finest": {
@@ -149,7 +154,7 @@ def _row_record(row: RowStudy, plots: dict[str, Path]) -> JsonObject:
     }
 
 
-SURFACE_CSV_FIELDS = ("side", "x_over_axial_chord", "isentropic_mach", "static_pressure_pa", "y_plus")
+SURFACE_CSV_FIELDS = ("side", "x_over_axial_chord", "isentropic_mach", "static_pressure_pa", "y_plus", "skin_friction")
 
 
 def surface_csv_path(row: RowStudy, grid: BladeToBladeResult) -> Path:
@@ -164,7 +169,8 @@ def write_surface_csv(row: RowStudy, grid: BladeToBladeResult) -> Path:
         writer = csv.writer(stream)
         writer.writerow(SURFACE_CSV_FIELDS)
         for side in grid.surface.sides(row.case.axial_chord_m):
-            for values in zip(side.axial_fraction, side.isentropic_mach, side.static_pressure_pa, side.y_plus):
+            for values in zip(side.axial_fraction, side.isentropic_mach, side.static_pressure_pa, side.y_plus,
+                              side.skin_friction):
                 writer.writerow((side.name, *(f"{value:.6g}" for value in values)))
     return path
 

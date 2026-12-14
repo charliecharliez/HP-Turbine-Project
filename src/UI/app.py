@@ -28,13 +28,16 @@ from plotly.subplots import make_subplots
 from Constraints.boundary_conditions import boundary_conditions
 from Helpers.design_space import VariableBounds
 from Helpers.velocity_triangle import VelocityTriangle
+from Pipeline.Airfoil.airfoil_space import AirfoilSearchBounds
 from Pipeline.Airfoil.visualizer import _ALL_SLIDERS, editor_layout, register_callbacks
+from Pipeline.CFD.airfoil_optimizer import DEFAULT_GENERATIONS, DEFAULT_POPULATION
 from Pipeline.CFD.leo_files import SolverSettings
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
+from Pipeline.Empirical.SmithChart import contour_curves, iso_efficiency_line
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, CFD_REPORT_NAME
 from UI.jobs import (
-    ALL_CORES, candidate_design_values, cfd_request, design_configuration, list_runs, optimization_bounds, read_json,
-    run_directory, start_job,
+    ALL_CORES, airfoil_search_bounds, candidate_design_values, cfd_optimization_request, cfd_request,
+    design_configuration, list_runs, optimization_bounds, read_json, run_directory, start_job,
 )
 from UI import jobs, workflow
 from UI.geometry import editor_rows, linked_alpha, linked_beta, require_current_interface, row_id
@@ -79,6 +82,21 @@ SWEEP_FIELDS = (
     ("rotor_exit_angles", "Rotor-exit angles (deg)", ""),
 )
 
+AIRFOIL_BOUND_FIELDS = (
+    ("stagger_offset", "Stagger offset from the loaded airfoil (deg)"),
+    ("exit_metal_angle_offset", "Exit metal angle offset from the loaded airfoil (deg)"),
+    ("zweifel", "Rotor target Zweifel"),
+    ("le_radius", "Leading-edge radius (axial chords)"),
+    ("te_diam", "Trailing-edge diameter (axial chords)"),
+    ("suction_alpha", "Suction side alpha (deg)"),
+    ("suction_epsilon", "Suction side epsilon (deg)"),
+    ("suction_alpha_chord_ratio", "Suction side alpha point chord ratio"),
+    ("suction_epsilon_chord_ratio", "Suction side epsilon point chord ratio"),
+    ("suction_line_start_chord_ratio", "Suction side TE line start chord ratio"),
+    ("pressure_alpha", "Pressure side alpha (deg)"),
+    ("pressure_epsilon", "Pressure side epsilon (deg)"),
+)
+
 OPTIMIZER_BOUND_FIELDS = (
     ("shaft_speed", "Shaft speed (rpm)"),
     ("blade_speed", "Blade speed (m/s)"),
@@ -104,6 +122,20 @@ def optimizer_range_fields() -> html.Details:
             number_field(f"optimizer-{key}-{end}", f"{label} {end}", value,
                          0.01 if key.endswith(("aspect_ratio", "zweifel")) else "any")
             for key, label in OPTIMIZER_BOUND_FIELDS
+            for end, value in zip(("minimum", "maximum"), getattr(bounds, key))
+        ], className="field-grid"),
+    ])
+
+
+def airfoil_range_fields() -> html.Details:
+    bounds = AirfoilSearchBounds()
+    return html.Details([
+        html.Summary("Airfoil search ranges"),
+        html.P("Searched for the stage 1 rotor at midspan. Offsets are added to the loaded airfoil. "
+               "Zweifel bounds must stay within 0.8–1.2; the rest of the loaded profile is kept."),
+        html.Div([
+            number_field(f"airfoil-{key}-{end}", f"{label} {end}", value, 0.01 if key == "zweifel" else "any")
+            for key, label in AIRFOIL_BOUND_FIELDS
             for end, value in zip(("minimum", "maximum"), getattr(bounds, key))
         ], className="field-grid"),
     ])
@@ -222,6 +254,27 @@ def cfd_panel() -> html.Div:
         html.P(note),
         html.Button("Run CFD", id="run-workflow-cfd", n_clicks=0, disabled=not available),
         html.Div(id="workflow-cfd-results"),
+        html.H3("Airfoil optimization with CFD"),
+        html.P(
+            "Searches the stage 1 rotor's profile shape, stagger, exit metal angle and Zweifel (its blade count) "
+            "on the coarse mesh for low loss without suction-side separation, starting from the loaded airfoil "
+            "and solving it as Run CFD does. It then loads the best geometry into the editor and verifies it on "
+            "both meshes. Run it on a verified feasible design or candidate. The search solves "
+            f"{DEFAULT_POPULATION} airfoils for the first population and again for each generation, at about a "
+            "minute per solve; parallel solves shorten it."
+        ),
+        html.Div([
+            number_field("cfd-optimizer-generations", "Search generations", DEFAULT_GENERATIONS, 1),
+        ], className="field-grid"),
+        dcc.Checklist(
+            id="cfd-optimizer-all-cores",
+            options=[{"label": f" Evaluate airfoils on all CPU cores ({os.cpu_count()} available)", "value": "all"}],
+            value=["all"],
+        ),
+        airfoil_range_fields(),
+        html.Button("Optimize airfoil with CFD", id="run-cfd-optimization", n_clicks=0, disabled=not available),
+        html.Div(id="cfd-optimization-message", role="status"),
+        html.Div(id="cfd-optimization-status", role="status"),
     ], className="notice")
 
 
@@ -823,37 +876,91 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
     return content
 
 
-def eligible_candidate(candidate: dict[str, Any]) -> bool:
+SMITH_CHART_KEYS = ("flow_coefficient", "loading_coefficient", "total_to_total_efficiency")
+SMITH_CONTOUR_COLOR = "#c8c8c8"
+ISO_LINE_COLOR = "#d1495b"
+
+
+def verified_candidate(candidate: dict[str, Any]) -> bool:
     return (
         candidate.get("status") == "feasible"
         and candidate.get("verification") == "verified"
         and candidate.get("converged") is True
-        and all(
-            isinstance(candidate.get(key), (int, float))
-            and not isinstance(candidate.get(key), bool)
-            and math.isfinite(candidate[key])
-            for key in ("efficiency", "power_w")
-        )
     )
 
 
-def optimization_results(run_id: str, data: dict[str, Any]) -> list[Any]:
-    candidates = [item for item in data["candidates"] if eligible_candidate(item)]
+def eligible_candidate(candidate: dict[str, Any]) -> bool:
+    return verified_candidate(candidate) and all(
+        isinstance(candidate.get(key), (int, float))
+        and not isinstance(candidate.get(key), bool)
+        and math.isfinite(candidate[key])
+        for key in SMITH_CHART_KEYS
+    )
+
+
+def chart_position(candidate: dict[str, Any]) -> tuple[float, float]:
+    return candidate["flow_coefficient"], candidate["loading_coefficient"]
+
+
+def smith_chart_figure(run_id: str, candidates: list[dict[str, Any]]) -> go.Figure:
+    figure = go.Figure()
+    for efficiency, curve in contour_curves().items():
+        figure.add_trace(go.Scatter(
+            x=curve[:, 0], y=curve[:, 1], mode="lines", line={"color": SMITH_CONTOUR_COLOR, "width": 1},
+            hoverinfo="skip", showlegend=False,
+        ))
+        figure.add_annotation(
+            x=curve[-1, 0], y=curve[-1, 1], text=f"{efficiency:.2f}", showarrow=False,
+            font={"size": 10, "color": "#888888"}, xanchor="left",
+        )
+
+    iso_levels = sorted({round(item["total_to_total_efficiency"], 4) for item in candidates})
+    for index, efficiency in enumerate(iso_levels):
+        line = iso_efficiency_line(efficiency)
+        if line is None:
+            continue
+        figure.add_trace(go.Scatter(
+            x=line[:, 0], y=line[:, 1], mode="lines", line={"color": ISO_LINE_COLOR, "width": 1.5, "dash": "dash"},
+            name="Candidate iso-efficiency lines", legendgroup="iso", showlegend=index == 0,
+            hoverinfo="skip",
+        ))
+        figure.add_annotation(
+            x=line[0, 0], y=line[0, 1], text=f"{efficiency:.3f}", showarrow=False,
+            font={"size": 10, "color": ISO_LINE_COLOR}, xanchor="right",
+        )
+
     positions: dict[tuple[float, float], list[dict[str, Any]]] = {}
     for candidate in candidates:
-        positions.setdefault((candidate["power_w"], candidate["efficiency"]), []).append(candidate)
+        positions.setdefault(chart_position(candidate), []).append(candidate)
     groups = list(positions.values())
-    figure = go.Figure(go.Scatter(
-        x=[group[0]["power_w"] for group in groups],
-        y=[group[0]["efficiency"] for group in groups],
+    figure.add_trace(go.Scatter(
+        x=[group[0]["flow_coefficient"] for group in groups],
+        y=[group[0]["loading_coefficient"] for group in groups],
         text=[", ".join(item.get("point_id", item["candidate_id"]) for item in group) for group in groups],
         customdata=[[run_id, group[0].get("point_id")] for group in groups],
         mode="markers+text",
         textposition="top center",
-        hovertemplate="%{text}<br>Power: %{x:.4g} W<br>Efficiency: %{y:.4g}<extra></extra>",
+        name="Feasible candidates",
+        marker={"color": "#1f4e79", "size": 9},
+        hovertext=[
+            f"{', '.join(item.get('point_id', item['candidate_id']) for item in group)}"
+            f"<br>Flow coefficient: {group[0]['flow_coefficient']:.3f}"
+            f"<br>Loading coefficient: {group[0]['loading_coefficient']:.3f}"
+            f"<br>Total-to-total efficiency: {group[0]['total_to_total_efficiency']:.4f}"
+            for group in groups
+        ],
+        hovertemplate="%{hovertext}<extra></extra>",
     ))
-    figure.update_layout(title="Verified feasible candidates (original optimization results)",
-                         xaxis_title="Power (W)", yaxis_title="Total-to-static efficiency")
+    figure.update_layout(
+        title="Verified feasible candidates on the Smith chart (total-to-total efficiency)",
+        xaxis_title="Flow coefficient φ = Vₐ/U", yaxis_title="Loading coefficient ψ = ΔH/U²",
+    )
+    return figure
+
+
+def optimization_results(run_id: str, data: dict[str, Any]) -> list[Any]:
+    candidates = [item for item in data["candidates"] if eligible_candidate(item)]
+    figure = smith_chart_figure(run_id, candidates)
     searches = data.get("searches", [])
     counts = [item.get("population_size") for item in searches]
     population = sum(counts) if counts and all(isinstance(count, int) for count in counts) else len(data["candidates"])
@@ -866,7 +973,11 @@ def optimization_results(run_id: str, data: dict[str, Any]) -> list[Any]:
             f"{search['mode'].title()}: {count}" for search, count in zip(searches, counts)
         )))
     if not candidates:
-        content.append(html.P("No feasible, verified, converged candidates are available."))
+        legacy = any(verified_candidate(item) for item in data["candidates"])
+        content.append(html.P(
+            "These verified candidates were saved without Smith chart coordinates. Run the optimization again."
+            if legacy else "No feasible, verified, converged candidates are available."
+        ))
     else:
         content.append(html.P("Select a point to view its design report and blade geometry."))
     content.extend([
@@ -916,7 +1027,7 @@ def exploration_results(run_id: str, directory: Path) -> list[Any]:
 def candidate_report_directory(directory: Path, data: dict[str, Any], report_id: str) -> Path:
     if not re.fullmatch(r"(efficiency|power)-[12]-[1-9][0-9]*", report_id):
         raise ValueError("Invalid candidate report identifier")
-    if not any(item.get("report_id") == report_id and eligible_candidate(item) for item in data["candidates"]):
+    if not any(item.get("report_id") == report_id and verified_candidate(item) for item in data["candidates"]):
         raise ValueError("Candidate report is not available in this optimization run")
     root = (directory / "candidates").resolve()
     report_directory = (root / report_id).resolve()
@@ -946,8 +1057,7 @@ def selected_candidate_results(run_id: str | None, click_data: Any) -> list[Any]
             raise ValueError("The selected candidate is not available")
         matching = [
             item for item in data["candidates"]
-            if eligible_candidate(item)
-            and item["power_w"] == selected["power_w"] and item["efficiency"] == selected["efficiency"]
+            if eligible_candidate(item) and chart_position(item) == chart_position(selected)
         ]
         content: list[Any] = []
         for item in matching:
@@ -991,7 +1101,7 @@ def candidate_form_values(run_id: str, point_id: str) -> list[Any]:
 def selected_point_options(run_id: str | None, click_data: Any) -> tuple[list[dict[str, str]], str | None]:
     if not run_id or not isinstance(click_data, dict):
         return [], None
-    customdata = click_data["points"][0]["customdata"]
+    customdata = click_data["points"][0].get("customdata")
     if not isinstance(customdata, list) or len(customdata) != 2 or customdata[0] != run_id:
         return [], None
     data = read_json(run_directory(run_id) / "exploration.json")
@@ -1001,8 +1111,7 @@ def selected_point_options(run_id: str | None, click_data: Any) -> tuple[list[di
         raise ValueError("The selected candidate is unavailable")
     matching = [
         item for item in data["candidates"]
-        if eligible_candidate(item) and item["power_w"] == selected["power_w"]
-        and item["efficiency"] == selected["efficiency"]
+        if eligible_candidate(item) and chart_position(item) == chart_position(selected)
     ]
     options = [{"label": item["point_id"], "value": item["point_id"]} for item in matching]
     return options, options[0]["value"] if len(options) == 1 else None
@@ -1337,29 +1446,35 @@ def create_app() -> Dash:
                 point_id = None
             directory = workflow.design_directory(run_id, point_id)
             revision = workflow.report_revision(run_id, point_id)
-            if previous and (previous["run_id"], previous["point_id"], previous["revision"]) == (
-                    run_id, point_id, revision):
+            proposal = workflow.read_proposal(run_id, point_id)
+            proposal_token = proposal["token"] if proposal else None
+            if previous and (previous["run_id"], previous["point_id"], previous["revision"],
+                             previous.get("proposal")) == (run_id, point_id, revision, proposal_token):
                 return no_update, no_update, no_update
             report = read_json(directory / "turbine_report.json")
             if report["converged"] is not True:
                 raise ValueError("The selected design did not converge")
-            rows = editor_rows(report)
+            rows = proposal["rows"] if proposal else editor_rows(report)
             editors: list[Any] = []
             identifiers = {}
             for name, row in rows.items():
-                identifier = f"{name}|{run_id}|{point_id or 'design'}|{revision}"
+                identifier = f"{name}|{run_id}|{point_id or 'design'}|{revision}|{proposal_token or ''}"
                 identifiers[identifier] = name
                 title = name.replace("-", " ").replace("s1", "Stage 1").replace("s2", "Stage 2").title()
                 editors.append(html.Section([
                     html.H3(title),
                     editor_layout(True, identifier, row["values"], row["interior_points"]),
                 ]))
-            selection = {"run_id": run_id, "point_id": point_id, "revision": revision,
+            selection = {"run_id": run_id, "point_id": point_id, "revision": revision, "proposal": proposal_token,
                          "rows": rows, "editor_ids": identifiers}
             note = ("Stator exit metal angles were set to the exit flow angles. "
                     "This changes the generated geometry and may fail throat closure."
                     if any(row["zero_deviation_adjusted"] for row in rows.values()) else
                     "Geometry loaded from the selected design.")
+            if proposal:
+                note = (f"Geometry loaded from the airfoil optimization: rotor Zweifel {proposal['rotor_zweifel']:.3f}, "
+                        f"{proposal['blade_count']} blades. Run CFD applies that Zweifel while the geometry is "
+                        "unchanged; set it as a design input and rerun to adopt it.")
             return editors, selection, note
         except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
             return [], None, html.Span(f"Cannot load geometry: {error}", className="error")
@@ -1460,6 +1575,61 @@ def create_app() -> Dash:
         except (OSError, ValueError, TypeError, KeyError) as error:
             return html.Span(str(error), className="error")
 
+    airfoil_range_states = [State(f"airfoil-{key}-{end}", "value")
+                            for key, _ in AIRFOIL_BOUND_FIELDS for end in ("minimum", "maximum")]
+
+    @app.callback(
+        Output("cfd-optimization-message", "children"),
+        Input("run-cfd-optimization", "n_clicks"),
+        State("workflow-selection", "data"),
+        State("cfd-iterations", "value"), State("cfd-workers", "value"), State("cfd-model", "value"),
+        State("cfd-optimizer-generations", "value"), State("cfd-optimizer-all-cores", "value"),
+        *airfoil_range_states,
+        *slider_states,
+        State({"type": "airfoil-interior-points", "row": ALL}, "data"),
+        State({"type": "airfoil-interior-points", "row": ALL}, "id"),
+        prevent_initial_call=True,
+    )
+    def submit_cfd_optimization(clicks: int, selection: dict[str, Any] | None, iterations: Any, workers: Any,
+                                model: str, generations: Any, all_cores_choice: list[str] | None,
+                                *state: Any) -> Any:
+        if not selection:
+            return html.Span("Select a design and load its geometry first.", className="error")
+        try:
+            range_count = 2 * len(AIRFOIL_BOUND_FIELDS)
+            range_values, geometry_state = state[:range_count], state[range_count:]
+            rows = collect_geometry(selection, geometry_state[:-2], geometry_state[-2], geometry_state[-1])
+            require_current_interface(rows)
+            bounds = {key: (range_values[2 * index], range_values[2 * index + 1])
+                      for index, (key, _) in enumerate(AIRFOIL_BOUND_FIELDS)}
+            options = cfd_optimization_request(iterations, workers, "all" in (all_cores_choice or []), model,
+                                               generations, bounds)
+            workflow.start_workflow(selection["run_id"], selection["point_id"], "cfd_optimize",
+                                    selection["revision"], rows, options)
+            return html.Span("Started airfoil optimization.", className="success")
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            return html.Span(str(error), className="error")
+
+    @app.callback(
+        Output("cfd-optimization-status", "children"),
+        Input("refresh", "n_intervals"), Input("workflow-selection", "data"),
+    )
+    def cfd_optimization_status(tick: int, selection: dict[str, Any] | None) -> Any:
+        if not selection:
+            return ""
+        try:
+            status_path = workflow.target_directory(selection["run_id"], selection["point_id"]) / "status.json"
+            status = read_json(status_path) if status_path.is_file() else {}
+            if status.get("kind") != "cfd_optimize":
+                return ""
+            if status["status"] in ("queued", "running"):
+                counts = status.get("progress", {})
+                return progress_view({"phase": status.get("phase", "Preparing airfoil optimization"),
+                                      "completed": counts.get("completed"), "total": counts.get("total")})
+            return html.Span(status.get("message", ""), className="error" if status["status"] == "failed" else "")
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            return html.Span(f"Cannot read airfoil optimization status: {error}", className="error")
+
     @app.callback(
         Output("workflow-status", "children"), Output("workflow-cfd-results", "children"),
         Output("workflow-candidate-result", "children"),
@@ -1476,7 +1646,9 @@ def create_app() -> Dash:
             status = read_json(status_path) if status_path.is_file() else {}
             message = status.get("message", status.get("status", ""))
             status_view: Any = html.Span(message, className="error" if status.get("status") == "failed" else "")
-            if status.get("status") in ("queued", "running"):
+            if status.get("kind") == "cfd_optimize":
+                status_view = ""
+            elif status.get("status") in ("queued", "running"):
                 if status["kind"] == "rerun":
                     status_view = ""
                 else:

@@ -16,7 +16,7 @@ class VariableBounds:
     rotor_exit_angle: tuple[float, float] = (-78.0, -52.0)  # deg
     expansion_share: tuple[float, float] = (0.3, 0.7)
     stator_aspect_ratio: tuple[float, float] = (0.6, 1.6)
-    rotor_aspect_ratio: tuple[float, float] = (0.6, 1.6)
+    rotor_aspect_ratio: tuple[float, float] = (1.0, 1.6)
     stator_zweifel: tuple[float, float] = (0.8, 1.2)
     rotor_zweifel: tuple[float, float] = (0.8, 1.2)
 

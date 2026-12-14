@@ -9,6 +9,9 @@ The format is: **Added** (new features), **Changed** (modifications), **Fixed** 
 ## [Unreleased]
 
 ### Added
+- Smith chart for optimization results: feasible candidates are plotted on flow coefficient against loading coefficient (stage-averaged) over Smith's (1965) total-to-total efficiency contours, with a dashed iso-efficiency line at each candidate's total-to-total efficiency (`Pipeline/Empirical/SmithChart/`). This replaces the efficiency-against-power plot; candidate records in `exploration.json` gain `flow_coefficient`, `loading_coefficient` and `total_to_total_efficiency`, so earlier optimization runs must be run again to be plotted.
+- CFD airfoil optimization for suction-side separation (roadmap P02): an "Optimize airfoil with CFD" button in the UI's CFD section searches the stage 1 rotor's profile shape, stagger, exit metal angle and Zweifel on the coarse mesh for a converged, feasible design, with its own progress bar, an all-CPU-cores option and an "Airfoil search ranges" dropdown (`Pipeline/Airfoil/airfoil_space.py`, `Pipeline/CFD/airfoil_optimizer.py`). The best geometry is loaded into the editor and verified on both meshes.
+- Skin friction is read from the Code Leo surface file; the CFD report and surface CSV give the suction-side separated share, separation start and peak Mach (`Pipeline/CFD/separation.py`).
 - Row cooling for the single-stage design (roadmap C02–C06), in `Pipeline/Cooling/cooling_demand.py`:
   - **Demand:** the m* method with film cooling sizes each row's coolant for a 1250 K bulk metal temperature. The vane uses OTDF 0.4 over the middle two-thirds of the span; the rotor uses its rotor-relative temperature plus RTDF 0.2. Gas-side heat transfer is a flat plate on the Bezier wetted area.
   - **Meanline:** vane coolant mixes at vane exit and rotor coolant at rotor exit, with blade heat pickup drawn from the mainstream and rotor pre-swirl and pumping work included.
