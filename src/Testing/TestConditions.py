@@ -77,7 +77,7 @@ ROTOR_INLET_RELATIVE_TOTAL_STATE = AirState.stagnation_state(
 # ------------------------Non-dimensional Turbine Rotor Parameters---------------
 # Determine non-dimensional parameters of the engine turbine
 
-#   Corrected mass flow, using rotor tip diameter and rotor inlet relative total conditions
+#   Corrected mass flow diagnostic, using rotor tip diameter and rotor inlet relative total conditions
 
 CORRECTED_MASS_FLOW = corrected_mass_flow(
     mass_flow=boundary_conditions.m_dot,
@@ -92,13 +92,20 @@ CORRECTED_MASS_FLOW = corrected_mass_flow(
 ROTOR_INLET_RELATIVE_MACH = relative_mach_across_span(ROTOR_INLET)
 ROTOR_EXIT_RELATIVE_MACH = relative_mach_across_span(ROTOR_EXIT)
 
-#   Reynolds number, using the rotor airfoil chord as the characteristic length
+#   Exit Reynolds number, using rotor-relative exit speed and true midspan chord
 
-ROTOR_INLET_REYNOLDS = reynolds_number(
-    density=ROTOR_INLET_STATIC_STATE.density_kg_m3,
-    velocity=ROTOR_INLET_RELATIVE_SPEED,
+ROTOR_EXIT_RELATIVE_SPEED = float(ROTOR_EXIT["relative_speed_m_s"])  # m/s
+
+ROTOR_EXIT_STATIC_STATE = AirState.from_temperature_pressure(
+    temperature_k=float(ROTOR_EXIT["static_temperature_k"]),
+    pressure_pa=float(ROTOR_EXIT["static_pressure_pa"]),
+)
+
+ROTOR_EXIT_REYNOLDS = reynolds_number(
+    density=ROTOR_EXIT_STATIC_STATE.density_kg_m3,
+    velocity=ROTOR_EXIT_RELATIVE_SPEED,
     length=rotor_midspan_chord(DESIGN_REPORT_DETAILS),
-    viscosity=ROTOR_INLET_STATIC_STATE.viscosity_pa_s,
+    viscosity=ROTOR_EXIT_STATIC_STATE.viscosity_pa_s,
 )
 
 # ---------------------- Test Setup Parameters -------------------------------

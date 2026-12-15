@@ -1,0 +1,67 @@
+{
+  "run_id": "a155ca77-9488-4981-bd11-e5b4abb32af1",
+  "point_id": "efficiency_total_to_total-1-73",
+  "kind": "cfd",
+  "revision": "3c1661a6a2baa6beb2a0a57e95802f9588843e8b72bec7b278839241cf94835f",
+  "rows": {
+    "s1-stator": {
+      "values": {
+        "inlet_metal_angle": 0,
+        "exit_metal_angle": 65.99999999999997,
+        "stagger": 46.76089708881274,
+        "le_radius": 0.1,
+        "te_diam": 0.03,
+        "suction-alpha": 35,
+        "suction-epsilon": 3,
+        "suction-alpha_chord_ratio": 0.1,
+        "suction-epsilon_chord_ratio": 0.3,
+        "suction-line_start_chord_ratio": 0.7,
+        "pressure-alpha": 5,
+        "pressure-epsilon": 8,
+        "pressure-alpha_chord_ratio": 0.1,
+        "pressure-epsilon_chord_ratio": 0.3,
+        "pressure-line_start_chord_ratio": 0.9
+      },
+      "interior_points": {
+        "suction": [],
+        "pressure": []
+      },
+      "absolute_speed": 823.8906296498209,
+      "blade_speed": 487.861483647633,
+      "interface_flow_angle": 65.99999999999997,
+      "zero_deviation_adjusted": true
+    },
+    "s1-rotor": {
+      "values": {
+        "inlet_metal_angle": 38.31567429953497,
+        "exit_metal_angle": -64.70608504766767,
+        "stagger": -31.56717558289727,
+        "le_radius": 0.1,
+        "te_diam": 0.03,
+        "suction-alpha": 35,
+        "suction-epsilon": 3,
+        "suction-alpha_chord_ratio": 0.1,
+        "suction-epsilon_chord_ratio": 0.3,
+        "suction-line_start_chord_ratio": 0.7,
+        "pressure-alpha": 5,
+        "pressure-epsilon": 8,
+        "pressure-alpha_chord_ratio": 0.1,
+        "pressure-epsilon_chord_ratio": 0.3,
+        "pressure-line_start_chord_ratio": 0.9
+      },
+      "interior_points": {
+        "suction": [],
+        "pressure": []
+      },
+      "absolute_speed": 823.8906296498209,
+      "blade_speed": 487.861483647633,
+      "interface_flow_angle": 38.31567429953497,
+      "zero_deviation_adjusted": false
+    }
+  },
+  "options": {
+    "iterations": 12000,
+    "workers": 8,
+    "model": "2d"
+  }
+}

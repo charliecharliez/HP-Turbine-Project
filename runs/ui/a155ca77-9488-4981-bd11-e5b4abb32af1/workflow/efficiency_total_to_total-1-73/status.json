@@ -1,0 +1,10 @@
+{
+  "status": "completed",
+  "kind": "cfd",
+  "token": "cfd4e4ce91f44069b602c228b8caa4ae",
+  "progress": {
+    "completed": 4,
+    "total": 4
+  },
+  "message": "CFD completed."
+}

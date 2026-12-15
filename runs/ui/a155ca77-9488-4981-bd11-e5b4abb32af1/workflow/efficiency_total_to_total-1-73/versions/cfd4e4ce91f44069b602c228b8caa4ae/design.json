@@ -1,0 +1,24 @@
+{
+  "stage_count": 1,
+  "stages": [
+    {
+      "rotor_exit_metal_angle_deg": -64.6,
+      "stator_midspan_aspect_ratio": 0.7999344115065704,
+      "radius_3_m": 0.2733,
+      "rotor_zweifel": 1.0335892827663737,
+      "rotor_kinetic_loss_fraction": 0.1,
+      "cooled": true,
+      "rotor_midspan_aspect_ratio": 1.271468228916791,
+      "stator_kinetic_loss_fraction": 0.08,
+      "stator_zweifel": 0.8465792427749821,
+      "vortex_law": "free_vortex",
+      "stator_exit_angle_deg": 66.0,
+      "radius_2_m": 0.2726,
+      "degree_of_reaction": 0.42,
+      "shaft_speed_rpm": 17090.0
+    }
+  ],
+  "expansion_shares": [
+    1.0
+  ]
+}

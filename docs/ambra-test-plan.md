@@ -1,6 +1,6 @@
 # AMBRA rotor test plan
 
-AMBRA tests the stage 1 rotor as a stationary annular cascade. A flow-conditioning gauze upstream of the cascade reproduces the inflow the rotor sees in its own rotating frame. The rig cannot supply the engine's 30 kg/s or 1595 K, so it runs air at a different state and a different mass flow. It must still hold the engine's non-dimensional parameters. In this plan, "rig absolute" equals "engine relative" for every flow quantity.
+Each blade row is tested separately in the AMBRA/BRASTA annular cascade. BRASTA reproduces three-dimensional flow through the annular row; the gauze sets the row-inlet profiles. The rig cannot supply the engine's 30 kg/s or 1595 K, so it runs air at a different state and mass flow. For a stator, rig absolute flow corresponds to engine absolute flow; for a rotor, rig absolute flow corresponds to engine rotor-relative flow. A two-stage turbine therefore requires four separate row test campaigns.
 
 Engine values come from design run `264398d3` through [TestConditions.py](../src/Testing/TestConditions.py). Facility limits come from Ruan et al., Measurement 272 (2026) 121017, as encoded in [ambra_facility.py](../src/Constraints/ambra_facility.py).
 
@@ -17,81 +17,77 @@ Every length is multiplied by one factor $s = L_{rig}/L_{eng}$. Hub/tip ratio, a
 
 The inlet hub/tip of 0.938 sits just inside AMBRA's 0.94 limit.
 
-## 2. Which parameters are independent
+## 2. Which parameters are matched
 
-For a geometrically similar blade row, the loss depends only on:
-
-$$
-Y = f\left(M_{2,r},\ \frac{P_{02,r}}{p_3},\ Re_c,\ \gamma,\ \text{inlet profiles},\ Tu\right)
-$$
-
-The corrected flow is not in this list, because it is already a function of Mach number and $\gamma$:
+The primary aerodynamic targets are the converged meanline exit Mach number in the row frame and the exit chord Reynolds number. For the rotor these are the relative exit Mach number and relative exit Reynolds number:
 
 $$
-\Phi \equiv \frac{\dot m\sqrt{R\,T_{02,r}}}{P_{02,r}\,D_{tip}^2}
-= \frac{A\cos\beta_2}{D_{tip}^2}\;\sqrt{\gamma}\,M_{2,r}\left(1+\frac{\gamma-1}{2}M_{2,r}^2\right)^{-\frac{\gamma+1}{2(\gamma-1)}}
+Y = f\left(M_{3,r},\ Re_{3,r,c},\ \gamma,\ \text{inlet profiles},\ Tu,\ \text{geometry ratios}\right)
 $$
 
-Since every length scales with $s$, $A\cos\beta_2/D_{tip}^2$ is fixed by the shape, and so $\Phi = \Phi(M_{2,r},\gamma)$. Scaling changes only the dimensional mass flow:
+The exit Reynolds number is evaluated using the row-frame exit velocity, exit density and viscosity, and the true chord:
 
 $$
-\dot m = \Phi\,\frac{P_{02,r}\,(s\,D_{tip})^2}{\sqrt{R\,T_{02,r}}}
+Re_{3,r,c} = \frac{\rho_3 W_{3,r} c}{\mu_3}
 $$
 
-The blade row also sets $M_{2,r}$ itself. At $M_{3,is} = 1.056$ the passage throats are choked, so the inlet corrected flow is fixed by the throat area:
+The engine meanline inlet relative Mach is also reported, but is not a matching target. Since the rig and engine $\gamma$ differ, matching the exit Mach and exit Reynolds number does not in general also match inlet Mach. The pressure ratio is adjusted to match exit Mach; the absolute pressure level, temperature and scale factor are adjusted to match exit Reynolds number and fit the facility. Corrected mass flow is reported as a diagnostic only.
 
-$$
-\Phi = \frac{A^*}{D_{tip}^2}\,\sqrt{\gamma}\left(\frac{2}{\gamma+1}\right)^{\frac{\gamma+1}{2(\gamma-1)}}\frac{P_0^*}{P_{02,r}}
-$$
+| Parameter | Disposition | Method or reason |
+|---|---|---|
+| Exit Mach in row frame | Match | Rotor-relative for a rotor and absolute for a stator; set by row pressure ratio. |
+| Exit chord Reynolds number | Match | $Re_{exit,c}=\rho_{exit}V_{exit}c/\mu_{exit}$ using exit-frame velocity, density, viscosity and true chord. |
+| Geometry ratios and spanwise shape | Match | One scale factor preserves annulus, aspect ratio, pitch/chord, stagger, throat/pitch and blade count. |
+| Inlet flow-angle and total-pressure profiles | Reproduce | Set with a row-specific gauze. |
+| Inlet Mach number | Report only | Not generally matchable simultaneously with exit Mach when $\gamma$ differs. |
+| $\gamma$ | Not matched | Set by rig gas and temperature. |
+| Corrected mass flow | Diagnostic | Follows from the selected state, geometry and Mach. |
+| Rotation, upstream-row wakes, coolant injection | Not reproduced | Rows are tested separately in a stationary facility. |
 
-That leaves two quantities to set on the rig: the **pressure ratio**, which sets the Mach numbers (and through them $\Phi$), and the **pressure level**, which sets the Reynolds number. Temperature and $s$ are free choices, used to fit the facility limits.
+The station priority is deliberate: match the exit Mach and Reynolds number where the boundary-layer state and loss are assessed, then report the inlet Mach shift caused by the different $\gamma$.
 
 ## 3. Engine targets (rotor frame)
 
 | Target | Hub | Midspan | Tip | `TestConditions.py` |
 |---|---|---|---|---|
-| Inlet relative Mach $M_{2,r}$ | 0.712 | 0.660 | 0.613 | `ROTOR_INLET_RELATIVE_MACH` |
-| Exit relative Mach $M_{3,r}$ | 0.964 | 0.987 | 1.011 | `ROTOR_EXIT_RELATIVE_MACH` |
-| Inlet relative flow angle $\beta_2$ | 53.5° | 50.4° | 47.0° | report column `span_*_relative_flow_angle_deg` |
-| $T_{02,r}$, $P_{02,r}$ | | 1595 K, 9.58 bar | | `ROTOR_INLET_RELATIVE_TOTAL_STATE` |
-| $P_{02,r}/p_3$, giving $M_{3,is}$ | | 1.964, giving 1.056 | | |
-| $Re_c$ (inlet, true chord) | | $5.26\times10^5$ | | `ROTOR_INLET_REYNOLDS` |
-| $\Phi$ (tip diameter) | | 0.0355 | | `CORRECTED_MASS_FLOW` |
-| $\gamma$ | | 1.31 | | not matchable |
+| Exit relative Mach $M_{3,r}$ | $\tbd$ | $\tbd$ | $\tbd$ | `ROTOR_EXIT_RELATIVE_MACH` |
+| Exit Reynolds $Re_{3,r,c}$ | $\tbd$ | $\tbd$ | $\tbd$ | `ROTOR_EXIT_REYNOLDS` |
+| Inlet relative Mach $M_{2,r}$ (report only) | $\tbd$ | $\tbd$ | $\tbd$ | `ROTOR_INLET_RELATIVE_MACH` |
+| Inlet relative flow angle $\beta_2$ | $\tbd$ | $\tbd$ | $\tbd$ | report column `span_*_relative_flow_angle_deg` |
+| Exit relative speed, density, viscosity | $\tbd$ | $\tbd$ | $\tbd$ | `turbine_report.csv` rotor-exit row |
+| True chord $c$ | | $\tbd$ | | `rotor_midspan_chord()` |
+| Corrected mass flow $\Phi$ (diagnostic) | | $\tbd$ | | `CORRECTED_MASS_FLOW` |
+| Engine $\gamma$ | | $\tbd$ | | not matchable |
 
 ## 4. Rig knobs
 
 | Knob | Sets | Hardware |
 |---|---|---|
-| $P_{02}/p_3$ | $M_3$, then $M_2$ and $\Phi$ through the choked throat | Sonic valve or vacuum tank on the exhaust |
-| Gauze | Spanwise $\beta_2(r)$, $P_{02,r}(r)$, $M_{2,r}(r)$ | Designed once for this rotor |
-| $P_{02}$ | $Re_c$ | Storage tank or heated-line pressure |
-| $T_0$ | $\gamma$, and the mass flow that a given $Re_c$ costs | Hot/cold line mixing, 300–1090 K |
+| Row pressure ratio | Exit Mach in the row frame | Sonic valve or vacuum tank on the exhaust |
+| Gauze | Row-inlet flow-angle and total-pressure profiles | Designed for each row |
+| Absolute pressure level | Exit Reynolds number | Storage tank or heated-line pressure |
+| $T_0$ | $\gamma$, mass-flow cost of exit Reynolds target | Hot/cold line mixing, 300–1090 K |
 | $s$ | $\dot m$, the $P_0$ required, and blade size for probes | Fixed at manufacture |
 
 ## 5. Sizing equations
 
-At the inlet static state, with $\rho = p/RT$ and $W = M\sqrt{\gamma RT}$:
+At the rotor exit, with $\rho_3$ and $\mu_3$ evaluated at the exit static state and $W_{3,r}$ the relative exit velocity:
 
 $$
-Re_c = \frac{\rho W c}{\mu} = \frac{p_2\,M_2\sqrt{\gamma}\;s\,c_{eng}}{\mu(T_2)\sqrt{R\,T_2}}
+Re_{3,r,c} = \frac{\rho_3 W_{3,r} c}{\mu_3}, \qquad c_{rig}=s\,c_{eng}
 $$
 
 $$
-\dot m = \rho_2 W_2 \cos\beta_2\,A = Re_c\;\mu(T_2)\cos\beta_2\,\frac{A_{eng}}{c_{eng}}\;s
+\dot m = \rho_3 W_{3,r}\cos\beta_3\,A_3
 $$
 
-So with $M$ and $Re_c$ matched:
+With exit Mach and exit Reynolds number matched, pressure level and scale set the required dimensional flow. The exit static-to-total pressure ratio provides an initial estimate using rig $\gamma$:
 
 $$
-\dot m \propto Re_c\,\mu(T)\,s \qquad\qquad P_{02} \propto \frac{Re_c\,\mu(T)\sqrt{T_0}}{s}
+\frac{P_{03,r}}{p_3} \simeq \left(1+\frac{\gamma_{rig}-1}{2}M_{3,r}^2\right)^{\frac{\gamma_{rig}}{\gamma_{rig}-1}}
 $$
 
-The exit static pressure comes from the engine's isentropic exit Mach, using the rig's own $\gamma$:
-
-$$
-\frac{P_{02}}{p_3} = \left(1+\frac{\gamma_{rig}-1}{2}M_{3,is}^2\right)^{\frac{\gamma_{rig}}{\gamma_{rig}-1}}
-$$
+where $P_{03,r}$ is the rotor-relative exit total pressure. Row losses must be included in the actual inlet-to-exit pressure-ratio setting, and the operating point is trimmed against measured exit values. Inlet relative Mach is measured and reported, but a difference from the engine value is expected because $\gamma$ differs.
 
 The hot-line share of the flow follows from an enthalpy balance between the 300 K and 1090 K lines:
 
@@ -101,16 +97,13 @@ $$
 
 ## 6. Operating point
 
-All rows match $Re_c = 5.26\times10^5$ and the Mach targets. The $\Phi$ error column comes only from the $\gamma$ mismatch.
+The operating-point candidates are evaluated against the exit Mach and exit Reynolds targets. The inlet relative Mach and corrected-flow offsets are reported as consequences of the different $\gamma$, not used as rejection criteria.
 
-| $T_0$ [K] | $\gamma$ | $s$ | Span [mm] | $P_{02}$ [bar] | $p_3$ [kPa] | $\dot m$ [kg/s] | Hot line [kg/s] | $\Phi$ error | Verdict |
+| $T_0$ [K] | $\gamma$ | $s$ | Span [mm] | $P_{02}$ [bar] | $p_3$ [kPa] | $\dot m$ [kg/s] | Hot line [kg/s] | $M_{2,r}$ offset | Verdict |
 |---|---|---|---|---|---|---|---|---|---|
-| 300 | 1.41 | 0.50 | 12.0 | 2.48 | 122 | 4.63 | 0 | +2.9 % | Exhaust valve unchoked |
-| 300 | 1.41 | 0.75 | 17.9 | 1.66 | 82 | 6.94 | 0 | +2.9 % | Vacuum tank, ~15 s run |
-| 450 | 1.40 | 0.50 | 12.0 | 4.18 | 206 | 6.32 | 1.17 | +2.6 % | Feasible |
-| **600** | **1.38** | **0.50** | **12.0** | **5.97** | **297** | **7.77** | **2.86** | **+2.1 %** | **Baseline** |
-| 600 | 1.38 | 0.60 | 14.3 | 4.97 | 247 | 9.33 | 3.43 | +2.1 % | Larger blade, above commissioned flow |
-| 600 | 1.38 | 0.75 | 17.9 | 3.97 | 197 | 11.66 | 4.29 | +2.1 % | Hot line exceeded |
+| $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ |
+| $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ |
+| $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ | $\tbd$ |
 
 Use these hard limits to choose a point:
 
@@ -118,32 +111,45 @@ Use these hard limits to choose a point:
 2. $p_3 \gtrsim 1.9$ bar, so the exhaust sonic valve chokes against atmosphere (critical ratio 0.528). This decouples the test section from downstream conditions and avoids short vacuum-tank runs.
 3. Total $\dot m$ within the supply. The demonstrated range is 6.7–8.2 kg/s.
 
-**Baseline: $T_0 = 600$ K, $s = 0.5$.** It meets all three limits and gives the smallest $\gamma$ error available. Move to $s = 0.6$ only if a 12 mm span is too short for the five-hole probes; that point still meets the hard limits but runs above the demonstrated flow.
+Select the baseline only after calculating the candidate exit Reynolds numbers from the converged design and checking the stated facility limits. If the engine exit Reynolds number is too low for the intended blade scale, explain the scale choice and estimate the resulting loss change. Very low engine Reynolds number generally indicates very small true chords and correspondingly high blade counts.
 
 ## 7. Implementation in `TestConditions.py` (Test Setup Parameters)
 
 1. Inputs: $T_0$ and $s$.
-2. Rig $\gamma$ at the inlet static temperature $T_2 = T_0/(1+\frac{\gamma-1}{2}M_{2,r}^2)$, iterated with CoolProp.
-3. $P_{02}$ by solving $Re_c(P_{02}) = $ `ROTOR_INLET_REYNOLDS` at midspan, with chord $s\,c_{eng}$.
-4. $p_3$ from $M_{3,is}$ and $\gamma_{rig}$.
-5. $\dot m$ from $\rho_2 W_2\cos\beta_2\,s^2 A_{eng}$, then $x_{hot}\dot m$.
-6. Rig $\Phi$ compared against `CORRECTED_MASS_FLOW`, as a check only.
-7. Gauze target profiles from hub to tip, normalised by midspan: $\beta_2(r)$, $M_{2,r}(r)$ and $P_{02,r}(r)/P_{02,r,mid}$.
+2. Estimate rig $\gamma$ at the exit state with CoolProp, iterating the state as needed.
+3. Set row pressure ratio and adjust until measured exit Mach matches the meanline exit Mach.
+4. Set $P_{02}$ and scale $s$ to match $Re_{3,r,c}=\rho_3W_{3,r}c/\mu_3$ at the row exit, with $c=s\,c_{eng}$.
+5. Record the resulting inlet relative Mach, corrected mass flow, $\gamma$, and hot-line demand; inlet Mach is not forced to match.
+6. Compute $\dot m$ from the continuity equation using the exit annulus and then $x_{hot}\dot m$.
+7. Gauze target profiles from hub to tip, normalised by midspan: inlet flow angle and total pressure. Record the inlet Mach profile as a non-matched diagnostic.
 8. Supply pressure at the gauze inlet (plane P1) equal to $P_{02}$ plus the gauze loss $Y_g$.
 
 ## 8. Verification on the rig
 
 | Measured | Plane | Check |
 |---|---|---|
-| $\dot m$ (critical venturi), $P_0$, $T_0$ | Supply, P1 | $\Phi_{rig}$ within the $\gamma$ offset (+2.1 %) of 0.0355 |
-| Kiel and five-hole traverses | P2 (20 mm upstream of the leading edge) | $M_{2,r}(r)$, $\beta_2(r)$, $P_{02}(r)$ against the gauze targets |
-| Hub and shroud static taps | P3 (0.5 axial chord downstream) | $P_{02}/p_3$ gives $M_{3,is} = 1.056$ |
-| Five-hole traverse | P3 | Loss $Y = (P_{02}-P_{03})/(P_{03}-p_3)$, mixed out |
+| $\dot m$ (critical venturi), $P_0$, $T_0$ | Supply, P1 | Facility-flow bookkeeping; corrected flow is diagnostic |
+| Kiel and five-hole traverses | P2 (20 mm upstream of the leading edge) | Record inlet Mach; check gauze-set flow angle and total-pressure profiles |
+| Five-hole traverse and static taps | P3 (0.5 axial chord downstream) | Match exit Mach and calculate exit $\rho_3$, $\mu_3$, $W_{3,r}$ and $Re_{3,r,c}$ |
+| Five-hole traverse | P3 | Mixed-out loss $Y = (P_{02}-P_{03})/(P_{03}-p_3)$ at matched exit Mach and Reynolds number |
 
-A $\Phi$ error well beyond the $\gamma$ offset points to incidence or throat area (manufacturing or stagger), not to the operating point.
+An inlet relative Mach difference is expected from the $\gamma$ mismatch. A mismatch in exit Mach or exit Reynolds number instead requires adjusting the pressure ratio or pressure level and checking throat and chord.
 
 ## 9. Not reproduced
 
-- $\gamma$: 1.38 in the rig against 1.31 in the engine. Mach is matched because it controls the shock system and loss, so $\Phi$ reads about 2 % high.
-- Rotation: no Coriolis or centrifugal terms in radial equilibrium, and no rothalpy change through the row.
-- Tip-clearance flow, coolant ejection, unsteady vane wakes, and the engine wall-to-gas temperature ratio, so heat transfer is not representative.
+- $\gamma$: the rig value differs from the engine. Exit Mach and exit Reynolds number are the matched targets; the inlet relative Mach difference is recorded and explained.
+- Rotation: the stationary cascade does not reproduce rotational effects, including Coriolis and centrifugal forces or rotor rothalpy change.
+- Upstream-row wakes: each row is tested separately, so periodic wakes and shocks from the preceding row are absent.
+- Coolant injection: film and trailing-edge coolant flows and their wake mixing are absent.
+- Tip-clearance leakage and the engine wall-to-gas temperature ratio are not represented, so heat transfer is not representative.
+
+If facility limits require reducing exit Reynolds number below the engine target, report $Re_{rig}/Re_{engine}$ and the predicted effect on loss. The KO Reynolds correction is
+$$
+K_{Re} =
+\begin{cases}
+(Re/(2\times10^5))^{-0.4}, & Re \le 2\times10^5,\\
+1, & 2\times10^5 < Re < 10^6,\\
+(Re/10^6)^{-0.2}, & Re \ge 10^6.
+\end{cases}
+$$
+Use the change in this factor as a first estimate of the profile-loss cost, then compare with the measured cascade result. A very low engine exit Reynolds number generally indicates very small true chords and therefore high blade counts.
