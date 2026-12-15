@@ -408,6 +408,8 @@ def candidate_summary(candidate: Any) -> dict[str, Any]:
 
     data = optimizer_candidate_record(candidate)
     data["efficiency"] = finite_value(candidate.efficiency)
+    if candidate.total_to_total_efficiency is not None:
+        data["total_to_total_efficiency"] = finite_value(candidate.total_to_total_efficiency)
     data["power_w"] = finite_value(candidate.power_w)
     if candidate.converged is None:
         verification = "screened"
@@ -456,7 +458,7 @@ def execute_optimization(
 
     design = validate_design(directory, request["design"])
     mode = request["mode"]
-    if mode not in ("efficiency", "power", "pareto"):
+    if mode not in ("efficiency", "efficiency_total_to_total", "power", "pareto"):
         raise ValueError("Unknown optimization mode")
     generations = request["generations"]
     if isinstance(generations, bool) or not isinstance(generations, int) or generations < 1:

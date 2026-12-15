@@ -46,7 +46,7 @@ MAX_GENERATIONS = 300
 CONVERGENCE_TOLERANCE = 1e-4
 CANDIDATES_TO_VERIFY = 6
 FIRST_GUESS = Inputs(loss_kinetic_stator=0.08, loss_kinetic_rotor=0.10)
-OptimizationMode = Literal["efficiency", "power", "pareto"]
+OptimizationMode = Literal["efficiency", "efficiency_total_to_total", "power", "pareto"]
 T = TypeVar("T")
 R = TypeVar("R")
 
@@ -72,6 +72,7 @@ class OptimizerCandidate:
     error: str = ""
     cfd_status: str = "not_requested"
     coolant_percentage: float = math.nan  # % of the main flow
+    total_to_total_efficiency: float | None = None
 
 
 @dataclass(frozen=True)
@@ -363,6 +364,8 @@ def screened_objective(screened: ScreenedTurbine, mode: OptimizationMode) -> flo
         raise ValueError("screened performance is unavailable")
     if mode == "efficiency":
         return screened.performance.total_to_static
+    if mode == "efficiency_total_to_total":
+        return screened.performance.total_to_total
     if mode == "power":
         return screened.performance.power_w
     raise ValueError(f"unsupported differential-evolution mode: {mode}")
@@ -395,14 +398,16 @@ class OptimizationResult:
     message: str
     verified: tuple[TurbineSolution, ...]  # full-loop solutions of the best distinct screened-feasible designs
     verification_errors: tuple[tuple[TurbineDesign, str], ...]
-    screened_efficiency: dict[tuple[float, ...], float]  # screened eta_ts of each verified design, by design key
+    screened_efficiency: dict[tuple[float, ...], float]  # screened objective of each verified design, by design key
     mode: OptimizationMode = "efficiency"
     candidates: tuple[OptimizerCandidate, ...] = ()
 
     @property
     def selected(self) -> TurbineSolution | None:
-        """Most efficient design the full loop confirms converged and within every constraint."""
+        """Most efficient verified feasible design, using the selected efficiency definition."""
         feasible = [solution for solution in self.verified if solution.feasible]
+        if self.mode == "efficiency_total_to_total":
+            return max(feasible, key=lambda solution: solution.performance.total_to_total, default=None)
         return max(feasible, key=lambda solution: solution.performance.total_to_static, default=None)
 
 
@@ -445,6 +450,7 @@ def screen_population_member(member: tuple[DesignSpace, int, tuple[float, ...]])
             error=f"{type(error).__name__}: {error}",
         )
     coolant = math.nan
+    total_to_total_efficiency = None
     if screened.error or screened.performance is None:
         status = CandidateStatus.FAILED
         efficiency = math.nan
@@ -452,12 +458,13 @@ def screen_population_member(member: tuple[DesignSpace, int, tuple[float, ...]])
     else:
         status = CandidateStatus.FEASIBLE if screened.feasible else CandidateStatus.INFEASIBLE
         efficiency = screened.performance.total_to_static
+        total_to_total_efficiency = screened.performance.total_to_total
         power_w = screened.performance.power_w
         coolant = screened.coolant_percentage
     return OptimizerCandidate(
         candidate_id=candidate_id, stage_count=space.stage_count, status=status, efficiency=efficiency,
         power_w=power_w, design=design, variables=variables, constraints=screened.constraints,
-        error=screened.error, coolant_percentage=coolant,
+        error=screened.error, coolant_percentage=coolant, total_to_total_efficiency=total_to_total_efficiency,
     )
 
 
@@ -478,8 +485,8 @@ def optimize_turbine(
     progress: ProgressCallback | None = None,
 ) -> OptimizationResult:
     """Optimize one objective by differential evolution, then verify the best distinct designs."""
-    if mode not in ("efficiency", "power"):
-        raise ValueError("differential-evolution mode must be 'efficiency' or 'power'")
+    if mode not in ("efficiency", "efficiency_total_to_total", "power"):
+        raise ValueError("unsupported differential-evolution mode")
     generation = 0
 
     def report_generation(variables: np.ndarray, convergence: float) -> bool:
@@ -539,6 +546,7 @@ def optimize_turbine(
                 candidate,
                 status=status,
                 efficiency=solution.performance.total_to_static,
+                total_to_total_efficiency=solution.performance.total_to_total,
                 power_w=solution.performance.power_w,
                 constraints=solution.constraints,
                 converged=solution.converged,
@@ -654,9 +662,9 @@ def select_final_candidate(
     objective_mode: OptimizationMode,
     stage_count: int | None = None,
 ) -> FinalSelection:
-    if objective_mode not in ("efficiency", "power", "pareto"):
+    if objective_mode not in ("efficiency", "efficiency_total_to_total", "power", "pareto"):
         raise ValueError(
-            f"objective_mode must be efficiency, power, or pareto, got {objective_mode}"
+            f"unsupported objective_mode: {objective_mode}"
         )
     selectable = _selectable_candidates(candidates, stage_count)
     if not selectable:
@@ -664,6 +672,14 @@ def select_final_candidate(
 
     if objective_mode == "efficiency":
         selected = max(selectable, key=lambda candidate: candidate.efficiency)
+    elif objective_mode == "efficiency_total_to_total":
+        def total_efficiency(candidate: OptimizerCandidate) -> float:
+            value = candidate.total_to_total_efficiency
+            if value is None or not math.isfinite(value):
+                raise ValueError("total-to-total efficiency is unavailable for a selectable candidate")
+            return value
+
+        selected = max(selectable, key=total_efficiency)
     elif objective_mode == "power":
         selected = max(selectable, key=lambda candidate: candidate.power_w)
     else:
@@ -760,6 +776,7 @@ def optimizer_candidate_record(candidate: OptimizerCandidate) -> dict[str, objec
         "stage_count": candidate.stage_count,
         "status": candidate.status.value,
         "efficiency": candidate.efficiency,
+        "total_to_total_efficiency": candidate.total_to_total_efficiency,
         "power_w": candidate.power_w,
         "coolant_main_flow_percentage": (
             candidate.coolant_percentage if math.isfinite(candidate.coolant_percentage) else None
@@ -856,7 +873,9 @@ def print_optimization_summary(result: OptimizationResult) -> None:
     stage_count = result.space.stage_count
     print(f"{stage_count}-stage optimization: {result.evaluations} screened designs over {result.generations} "
           f"generations ({result.message})")
-    print(f"{'N [rpm]':>9}{'screened':>10}{'eta_ts':>9}{'eta_tt':>9}{'coolant %':>11}  status")
+    screened_label = {"efficiency": "screen ts", "efficiency_total_to_total": "screen tt",
+                      "power": "screen W"}[result.mode]
+    print(f"{'N [rpm]':>9}{screened_label:>12}{'eta_ts':>9}{'eta_tt':>9}{'coolant %':>11}  status")
     for solution in result.verified:
         problems = [constraint.name for constraint in solution.constraints if not constraint.satisfied]
         if not solution.converged:
@@ -864,7 +883,7 @@ def print_optimization_summary(result: OptimizationResult) -> None:
         status = "feasible" if solution.feasible else "; ".join(problems)
         screened = result.screened_efficiency[design_key(solution.design)]
         coolant = coolant_percentage(stage.final.meanline for stage in solution.stages)
-        print(f"{solution.design.stages[0].inputs.N_shaft:>9.0f}{screened:>10.4f}"
+        print(f"{solution.design.stages[0].inputs.N_shaft:>9.0f}{screened:>12.4f}"
               f"{solution.performance.total_to_static:>9.4f}{solution.performance.total_to_total:>9.4f}"
               f"{coolant:>11.2f}  {status}")
     for design, message in result.verification_errors:

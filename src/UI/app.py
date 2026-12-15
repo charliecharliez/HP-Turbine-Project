@@ -22,6 +22,7 @@ from dash.exceptions import PreventUpdate
 from flask import abort, send_from_directory
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
+import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
@@ -33,6 +34,7 @@ from Pipeline.Airfoil.visualizer import _ALL_SLIDERS, editor_layout, register_ca
 from Pipeline.CFD.airfoil_optimizer import DEFAULT_GENERATIONS, DEFAULT_POPULATION
 from Pipeline.CFD.leo_files import SolverSettings
 from Pipeline.CFD.leo_runner import ADS_BIN_ENVIRONMENT_VARIABLE, ads_cfd_available
+from Pipeline.CFD.row_geometry_3d import AXIAL_GAP_RATIO, FlowPath
 from Pipeline.Empirical.SmithChart import contour_curves, iso_efficiency_line
 from Runner.cfd_outputs import CFD_DIRECTORY_NAME, CFD_REPORT_NAME
 from UI.jobs import (
@@ -333,9 +335,10 @@ def make_layout() -> html.Div:
                         html.Span("Objective"),
                         dcc.Dropdown(
                             id="optimization-mode",
-                            options=[{"label": "Efficiency", "value": "efficiency"},
+                            options=[{"label": "Total-to-static efficiency", "value": "efficiency"},
+                                     {"label": "Total-to-total efficiency", "value": "efficiency_total_to_total"},
                                      {"label": "Power", "value": "power"},
-                                     {"label": "Efficiency–power Pareto", "value": "pareto"}],
+                                     {"label": "Total-to-static efficiency–power Pareto", "value": "pareto"}],
                             value="efficiency", clearable=False,
                         ),
                     ], className="field"),
@@ -568,6 +571,65 @@ def airfoil_overlay_figure(stage: dict[str, Any]) -> go.Figure | None:
     return figure
 
 
+def annulus_channel_figure(stage: dict[str, Any]) -> go.Figure | None:
+    rows = [stage.get(f"{kind}_row", {}) for kind in ROW_KINDS]
+    extents = []
+    chords = []
+    for row in rows:
+        section = row.get("sections", {}).get("midspan", {})
+        chord = section.get("axial_chord_m")
+        coordinates = section.get("profile", {}).get("coordinates_axial_chords", [])
+        if not isinstance(chord, (int, float)) or not math.isfinite(chord) or chord <= 0 or not coordinates:
+            return None
+        x_values = [point[0] for point in coordinates if isinstance(point, (list, tuple)) and len(point) == 2]
+        if len(x_values) != len(coordinates) or not all(
+            isinstance(value, (int, float)) and math.isfinite(value) for value in x_values
+        ):
+            return None
+        extent = (max(x_values) - min(x_values)) * chord
+        if extent <= 0:
+            return None
+        extents.append(extent)
+        chords.append(chord)
+    positions = stage.get("spanwise_profile", {}).get("positions", {})
+    radii = [
+        positions.get(location, {}).get(station, {}).get("radius_m")
+        for station in ("stator_exit", "rotor_exit") for location in ("hub", "tip")
+    ]
+    if not all(isinstance(value, (int, float)) and math.isfinite(value) and value > 0 for value in radii):
+        return None
+    hub_vane, tip_vane, hub_exit, tip_exit = radii
+    if hub_vane >= tip_vane or hub_exit >= tip_exit:
+        return None
+    vane_end = extents[0]
+    rotor_start = vane_end + AXIAL_GAP_RATIO * chords[0]
+    path = FlowPath(0.0, vane_end, rotor_start, rotor_start + extents[1],
+                    hub_vane, tip_vane, hub_exit, tip_exit)
+    x = np.concatenate((np.linspace(0.0, vane_end, 50),
+                        np.linspace(vane_end, rotor_start, 15)[1:],
+                        np.linspace(rotor_start, path.rotor_trailing_edge, 50)[1:]))
+    hub = np.asarray(path.hub_radius(x))
+    tip = np.asarray(path.tip_radius(x))
+    mean = np.asarray(path.mean_radius(x))
+    figure = go.Figure()
+    figure.add_trace(go.Scatter(x=x, y=hub, mode="lines", name="Hub", line={"color": SECTION_COLORS["hub"]}))
+    figure.add_trace(go.Scatter(x=x, y=tip, mode="lines", name="Tip", line={"color": SECTION_COLORS["tip"]},
+                                fill="tonexty", fillcolor="rgba(27,175,122,0.2)"))
+    figure.add_trace(go.Scatter(x=x, y=mean, mode="lines", name="Mean",
+                                line={"color": SECTION_COLORS["midspan"], "dash": "dash"}))
+    for label, position in (("Stator LE", path.vane_leading_edge), ("Stator TE", path.vane_trailing_edge),
+                            ("Rotor LE", path.rotor_leading_edge), ("Rotor TE", path.rotor_trailing_edge)):
+        lower = float(path.hub_radius(position))
+        upper = float(path.tip_radius(position))
+        figure.add_shape(type="line", x0=position, x1=position, y0=lower, y1=upper,
+                         line={"color": "black", "width": 1})
+        figure.add_annotation(x=position, y=upper, text=label, showarrow=False, yshift=10)
+    figure.update_layout(title=f"Stage {stage['stage_index']} annulus channel", height=560,
+                         xaxis_title="Axial position (m)", yaxis_title="Radius (m)",
+                         yaxis={"scaleanchor": "x", "scaleratio": 1})
+    return figure
+
+
 def plot_card(source: str, caption: str, alt: str) -> html.Figure:
     """A captioned plot thumbnail that opens the full-size image in a new tab."""
     image = html.A(html.Img(src=source, alt=alt), href=source, target="_blank", title="Open full size")
@@ -795,6 +857,11 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
                 ["Total-to-total efficiency", stage["total_to_total_efficiency"]],
                 ["Loss iterations", stage["iteration_count"]],
             ]),
+            html.H4("Rotor degree of reaction"),
+            table(["Span", "Degree of reaction"], [
+                [location.title(), stage["spanwise_profile"]["positions"][location].get("degree_of_reaction")]
+                for location in SPAN_LOCATIONS
+            ]),
             html.H4("Spanwise flow"),
             table(["Span", "Station", "Radius (m)", "Static temperature (K)", "C (m/s)", "W (m/s)",
                    "Absolute Mach", "Relative Mach"], span_rows),
@@ -864,8 +931,15 @@ def design_results(run_id: str, directory: Path, candidate_report_id: str | None
                     f"Stage {index} {kind} meridional annulus channel",
                 ))
         content.append(html.Div(geometry_cards, className="plot-grid"))
-        if channel_cards:
-            content.extend([html.H4("Annulus channel geometry"), html.Div(channel_cards, className="plot-grid")])
+        channel = annulus_channel_figure(stage)
+        content.append(html.H4("Annulus channel geometry"))
+        if channel is not None:
+            export = {**AIRFOIL_EXPORT, "filename": f"stage_{index}_annulus_channel"}
+            content.append(dcc.Graph(figure=channel, config={"displaylogo": False, "toImageButtonOptions": export}))
+        else:
+            content.append(html.P("Combined annulus channel geometry is unavailable for this saved report."))
+            if channel_cards:
+                content.append(html.Div(channel_cards, className="plot-grid"))
         if candidate_report_id is None:
             content.append(html.Details([
                 html.Summary("Full stage results and loss breakdown"),
@@ -1025,7 +1099,7 @@ def exploration_results(run_id: str, directory: Path) -> list[Any]:
 
 
 def candidate_report_directory(directory: Path, data: dict[str, Any], report_id: str) -> Path:
-    if not re.fullmatch(r"(efficiency|power)-[12]-[1-9][0-9]*", report_id):
+    if not re.fullmatch(r"(efficiency|efficiency_total_to_total|power)-[12]-[1-9][0-9]*", report_id):
         raise ValueError("Invalid candidate report identifier")
     if not any(item.get("report_id") == report_id and verified_candidate(item) for item in data["candidates"]):
         raise ValueError("Candidate report is not available in this optimization run")

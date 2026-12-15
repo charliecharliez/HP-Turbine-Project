@@ -66,8 +66,9 @@ python src/Runner/main.py --config config/two-stage.json
 ```
 
 Optimization objective mode is an explicit run-start choice. Use
-`efficiency` for maximum total-to-static efficiency, `power` for maximum
-power output, or `pareto` for the efficiency-power Pareto frontier. The
+`efficiency` for maximum total-to-static efficiency, `efficiency_total_to_total`
+for maximum total-to-total efficiency, `power` for maximum power output, or
+`pareto` for the total-to-static efficiency–power Pareto frontier. The
 selected mode and stage count are retained in the optimizer run record.
 
 The default output directories are `runs/one-stage/` and `runs/two-stage/`, so the two designs can be inspected together without overwriting each other's files. Rerunning the same stage count replaces that folder's current reports. Pass `--output-directory` to choose another folder.
@@ -158,7 +159,7 @@ Install the project dependencies, then start the Dash interface from the reposit
 python src\UI\app.py
 ```
 
-Open `http://127.0.0.1:8051` in a browser. In **Design Inputs**, enter the inputs and select **Run design** or **Run optimization**. Select a saved design, or click an optimization graph point and select its candidate. Results include checked constraints, warnings, numerical values, spanwise velocity triangles, airfoil plots and links to available output files. The vortex law is selected explicitly for each stage; the angle labelled as the rotor-exit relative flow angle is the runner's `rotor_exit_metal_angle_deg` field.
+Open `http://127.0.0.1:8051` in a browser. In **Design Inputs**, enter the inputs and select **Run design** or **Run optimization**. Select a saved design, or click an optimization graph point and select its candidate. Results include checked constraints, warnings, numerical values, each rotor's hub, midspan and tip degrees of reaction, spanwise velocity triangles, airfoil plots and links to available output files. Each stage's combined annulus channel graph shows both rows and their modeled gap on a shared scale; older reports without the required geometry retain their separate channel plots. The vortex law is selected explicitly for each stage; the angle labelled as the rotor-exit relative flow angle is the runner's `rotor_exit_metal_angle_deg` field.
 
 In **Airfoil Geometry**, each blade row has a midspan editor. Hub and tip sections are regenerated on a design rerun. Stator-exit and rotor-inlet angles are linked through the velocity triangle; the stator exit initially uses zero deviation from the flow angle. This initialization or later edits can fail meanline throat closure or geometry validation, which is reported rather than silently corrected. After changing interface angles, select **Rerun design with edited geometry** before CFD. A failed rerun retains the prior active results.
 
@@ -170,7 +171,7 @@ The cooling box above the CFD option has two ticks, both on by default:
 
 Clearing **Cool every row** runs the design uncooled, and the results then report cooling as not checked. The run comparison includes total coolant.
 
-Optimization is directly below **Run design**. Open **Optimizer search ranges** to edit the inclusive minimum and maximum for each search variable. The single-stage search has ten variables: shaft speed, blade speed, radius ratio, reaction, the two exit angles, and separate stator and rotor midspan aspect ratios and Zweifel targets. Aspect ratio is blade height divided by true chord, with a default range of 0.6–1.6 for each row. Both Zweifel ranges default to 0.8–1.2 and can be narrowed within those model limits. The aspect-ratio bounds are exploratory, not validated structural or manufacturing limits.
+Optimization is directly below **Run design**. Choose total-to-static efficiency (the default), total-to-total efficiency, power, or the total-to-static efficiency–power Pareto objective. Candidate search data retains `efficiency` as total-to-static and records total-to-total separately as `total_to_total_efficiency`. Open **Optimizer search ranges** to edit the inclusive minimum and maximum for each search variable. The single-stage search has ten variables: shaft speed, blade speed, radius ratio, reaction, the two exit angles, and separate stator and rotor midspan aspect ratios and Zweifel targets. Aspect ratio is blade height divided by true chord, with a default range of 0.6–1.6 for each row. Both Zweifel ranges default to 0.8–1.2 and can be narrowed within those model limits. The aspect-ratio bounds are exploratory, not validated structural or manufacturing limits.
 
 For two stages, the existing eleven-variable search remains unchanged: the stage 1 row geometry and vortex law are the baseline for both stages, and row aspect ratios and Zweifel targets are not varied. The expansion-share range applies only to two stages. The new row-geometry ranges apply only to one stage. Search ranges must be finite and ordered; invalid ranges are reported when starting optimization. Existing practical rounding of shaft speed, reaction, flow angles and expansion share is retained within the configured ranges. Each new optimization run saves its effective bounds in the search information.
 

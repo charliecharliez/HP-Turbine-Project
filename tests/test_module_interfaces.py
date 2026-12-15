@@ -6,6 +6,8 @@ import unittest
 from dataclasses import replace
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 import numpy as np
@@ -969,6 +971,58 @@ class OptimizerTests(unittest.TestCase):
         frontier = pareto_frontier(candidates)
 
         self.assertEqual(tuple(candidate.candidate_id for candidate in frontier), ("a", "b", "c"))
+
+    def test_efficiency_modes_screen_and_select_opposite_rankings(self) -> None:
+        from Helpers.design_optimizer import optimize_turbine
+
+        space = DesignSpace(1)
+        lower, upper = np.array(space.scipy_bounds()).T
+        first = (lower + upper) / 2
+        second = first.copy()
+        second[0] = lower[0] + (upper[0] - lower[0]) * 0.3
+        population = np.array([first, second])
+        designs = [space.decode(variables) for variables in population]
+        performances = {
+            design_key(designs[0]): SimpleNamespace(total_to_static=0.9, total_to_total=0.91, power_w=100.0),
+            design_key(designs[1]): SimpleNamespace(total_to_static=0.8, total_to_total=0.96, power_w=110.0),
+        }
+        verified_performances = {
+            design_key(designs[0]): SimpleNamespace(total_to_static=0.82, total_to_total=0.99, power_w=100.0),
+            design_key(designs[1]): SimpleNamespace(total_to_static=0.95, total_to_total=0.96, power_w=110.0),
+        }
+
+        def screen(design: TurbineDesign) -> SimpleNamespace:
+            return SimpleNamespace(error="", performance=performances[design_key(design)], feasible=True,
+                                   constraints=(), coolant_percentage=0.0)
+
+        def solve(design: TurbineDesign) -> SimpleNamespace:
+            return SimpleNamespace(design=design, converged=True, feasible=True,
+                                   performance=verified_performances[design_key(design)], constraints=(), stages=())
+
+        def search(objective: Any, _bounds: object, **kwargs: Any) -> SimpleNamespace:
+            energies = np.array([objective(variables, *kwargs["args"]) for variables in population])
+            return SimpleNamespace(population=population, population_energies=energies,
+                                   nfev=2, nit=1, message="test")
+
+        with patch("Helpers.design_optimizer.screen_turbine", side_effect=screen), \
+                patch("Helpers.design_optimizer.solve_turbine", side_effect=solve), \
+                patch("Helpers.design_optimizer.differential_evolution", side_effect=search):
+            static = optimize_turbine(space, "efficiency")
+            total = optimize_turbine(space, "efficiency_total_to_total")
+        self.assertEqual(design_key(static.verified[0].design), design_key(designs[0]))
+        self.assertEqual(design_key(total.verified[0].design), design_key(designs[1]))
+        self.assertEqual(static.screened_efficiency[design_key(designs[0])], 0.9)
+        self.assertEqual(total.screened_efficiency[design_key(designs[1])], 0.96)
+        self.assertEqual(design_key(static.selected.design), design_key(designs[1]))
+        self.assertEqual(design_key(total.selected.design), design_key(designs[0]))
+        self.assertEqual(select_final_candidate(total.candidates, "efficiency").candidate.candidate_id, "1-2")
+        self.assertEqual(select_final_candidate(total.candidates, "efficiency_total_to_total").candidate.candidate_id,
+                         "1-1")
+        self.assertEqual(total.candidates[0].efficiency, 0.82)
+        self.assertEqual(total.candidates[0].total_to_total_efficiency, 0.99)
+        with self.assertRaisesRegex(ValueError, "total-to-total efficiency is unavailable"):
+            select_final_candidate((replace(total.candidates[0], total_to_total_efficiency=None),),
+                                   "efficiency_total_to_total")
 
     def test_optimizer_candidate_status_and_cfd_status_are_explicit(self) -> None:
         candidate = OptimizerCandidate(

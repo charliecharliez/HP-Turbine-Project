@@ -79,6 +79,10 @@ class DesignInputTests(unittest.TestCase):
         app = create_app()
         client = app.server.test_client()
         layout = client.get("/_dash-layout").get_json()
+        objective = find_component(layout, "id", "optimization-mode")["props"]
+        self.assertEqual(objective["value"], "efficiency")
+        self.assertIn({"label": "Total-to-total efficiency", "value": "efficiency_total_to_total"},
+                      objective["options"])
         key = next(key for key in app.callback_map if key.startswith("..run-selector.options"))
         callback = app.callback_map[key]
         outputs = [{"id": name, "property": prop} for name, prop in (
@@ -97,6 +101,7 @@ class DesignInputTests(unittest.TestCase):
             self.assertIn(f"optimizer-{name}-maximum", state_by_id)
         state_by_id["optimizer-stator_aspect_ratio-minimum"]["value"] = 0.75
         state_by_id["optimizer-stator_zweifel-maximum"]["value"] = 1.1
+        state_by_id["optimization-mode"]["value"] = "efficiency_total_to_total"
         payload = {"output": key, "outputs": outputs, "inputs": inputs, "state": state,
                    "changedPropIds": ["run-optimization.n_clicks"]}
         with patch("UI.app.start_job", return_value="0123456789") as start, \
@@ -104,6 +109,7 @@ class DesignInputTests(unittest.TestCase):
             response = client.post("/_dash-update-component", json=payload)
             self.assertEqual(response.status_code, 200)
             request = start.call_args.args[0]
+            self.assertEqual(request["mode"], "efficiency_total_to_total")
             self.assertEqual(request["bounds"]["stator_aspect_ratio"], (0.75, 1.6))
             self.assertEqual(request["bounds"]["stator_zweifel"], (0.8, 1.1))
             start.reset_mock()
@@ -393,6 +399,101 @@ class JobTests(unittest.TestCase):
 
 
 class ResultTests(unittest.TestCase):
+    def test_combined_annulus_channel_uses_shared_flow_path(self) -> None:
+        import numpy as np
+        from UI.app import annulus_channel_figure
+
+        def row(chord: float, left: float, right: float) -> dict:
+            return {"sections": {"midspan": {"axial_chord_m": chord, "profile": {
+                "coordinates_axial_chords": [[left, 0.0], [right, 0.1]],
+            }}}}
+
+        stage = {"stage_index": 2, "stator_row": row(0.1, -0.1, 0.9), "rotor_row": row(0.2, 0.0, 0.5),
+                 "spanwise_profile": {"positions": {
+                     "hub": {"stator_exit": {"radius_m": 0.3}, "rotor_exit": {"radius_m": 0.29}},
+                     "tip": {"stator_exit": {"radius_m": 0.4}, "rotor_exit": {"radius_m": 0.43}},
+                 }}}
+        figure = annulus_channel_figure(stage)
+        self.assertIsNotNone(figure)
+        self.assertEqual([trace.name for trace in figure.data], ["Hub", "Tip", "Mean"])
+        np.testing.assert_allclose([shape.x0 for shape in figure.layout.shapes], [0.0, 0.1, 0.13, 0.23])
+        hub, tip, mean = figure.data
+        self.assertAlmostEqual(hub.y[0], 0.3)
+        self.assertAlmostEqual(tip.y[0], 0.4)
+        self.assertAlmostEqual(hub.y[-1], 0.29)
+        self.assertAlmostEqual(tip.y[-1], 0.43)
+        np.testing.assert_allclose(mean.y, (np.asarray(hub.y) + np.asarray(tip.y)) / 2)
+        gap = (np.asarray(hub.x) >= 0.1) & (np.asarray(hub.x) <= 0.13)
+        np.testing.assert_allclose(np.asarray(hub.y)[gap], 0.3)
+        self.assertEqual(figure.layout.yaxis.scaleanchor, "x")
+        self.assertEqual([annotation.text for annotation in figure.layout.annotations],
+                         ["Stator LE", "Stator TE", "Rotor LE", "Rotor TE"])
+        del stage["rotor_row"]["sections"]["midspan"]["profile"]
+        self.assertIsNone(annulus_channel_figure(stage))
+
+    def test_design_and_candidate_results_show_each_stage_rotor_reaction_by_span(self) -> None:
+        row_keys = (
+            "blade_count", "height_m", "midspan_chord_m", "midspan_axial_chord_m",
+            "target_midspan_aspect_ratio", "target_zweifel", "actual_midspan_pitch_m",
+            "actual_midspan_pitch_chord",
+        )
+        section_keys = (
+            "radius_m", "axial_chord_m", "pitch_m", "inlet_flow_angle_deg", "inlet_metal_angle_deg",
+            "exit_flow_angle_deg", "exit_metal_angle_deg", "stagger_deg", "throat_m",
+            "trailing_edge_thickness_m",
+        )
+        section = {**{key: 1 for key in section_keys}, "geometry_validation": {"passed": True}}
+        row = {**{key: 1 for key in row_keys},
+               "sections": {location: section for location in ("hub", "midspan", "tip")}}
+        state = {"radius_m": 1, "static_temperature_k": 1000, "absolute_mach": 0.5, "relative_mach": 0.6,
+                 "velocity_triangle": {"absolute_speed_m_s": 200, "relative_speed_m_s": 300}}
+
+        def stage(index: int, reactions: tuple[float, float, float]) -> dict:
+            return {
+                "stage_index": index, "degree_of_reaction": 0.25, "flow_coefficient": 0.5,
+                "loading_coefficient": 1.2, "specific_work_j_kg": 100,
+                "total_to_static_efficiency": 0.8, "total_to_total_efficiency": 0.9, "iteration_count": 1,
+                "stator_loss": {"pressure_loss_components": {}}, "rotor_loss": {"pressure_loss_components": {}},
+                "stator_row": row, "rotor_row": row,
+                "spanwise_profile": {"positions": {
+                    location: {"degree_of_reaction": reaction, "stator_exit": state, "rotor_exit": state}
+                    for location, reaction in zip(("hub", "midspan", "tip"), reactions)
+                }},
+            }
+
+        report = {"performance": {"total_to_static_efficiency": 0.8, "total_to_total_efficiency": 0.9,
+                                  "power_w": 1000, "specific_work_j_kg": 100},
+                  "converged": True, "feasible": True, "constraints": [],
+                  "stages": [stage(1, (0.11, 0.22, 0.33)), stage(2, (0.44, 0.55, 0.66))]}
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            jobs.write_json(directory / "turbine_report.json", report)
+            with patch("UI.app.velocity_triangle_figures", return_value=[]), \
+                    patch("UI.app.airfoil_overlay_figure", return_value=None), \
+                    patch("UI.app.artifact_links"):
+                for candidate_id in (None, "efficiency-1-1"):
+                    content = design_results("run", directory, candidate_id)
+                    tables = [content[index + 1] for index, item in enumerate(content)
+                              if getattr(item, "children", None) == "Rotor degree of reaction"]
+                    self.assertEqual(len(tables), 2)
+                    rows = [[[cell.children for cell in row.children]
+                             for row in item.children.children[1].children] for item in tables]
+                    self.assertEqual(rows, [[["Hub", "0.11"], ["Midspan", "0.22"], ["Tip", "0.33"]],
+                                            [["Hub", "0.44"], ["Midspan", "0.55"], ["Tip", "0.66"]]])
+                del report["stages"][1]["spanwise_profile"]["positions"]["tip"]["degree_of_reaction"]
+                jobs.write_json(directory / "turbine_report.json", report)
+                content = design_results("run", directory)
+                tables = [content[index + 1] for index, item in enumerate(content)
+                          if getattr(item, "children", None) == "Rotor degree of reaction"]
+                tip = tables[1].children.children[1].children[2]
+                self.assertEqual([cell.children for cell in tip.children], ["Tip", "Unavailable"])
+                for kind in ("stator", "rotor"):
+                    (directory / f"stage_1_{kind}_channel.png").touch()
+                rendered = str(design_results("run", directory))
+                self.assertIn("Combined annulus channel geometry is unavailable", rendered)
+                self.assertIn("/ui-artifact/run/stage_1_stator_channel.png", rendered)
+                self.assertIn("/ui-artifact/run/stage_1_rotor_channel.png", rendered)
+
     def test_rerun_progress_appears_in_selected_results_not_cfd(self) -> None:
         with tempfile.TemporaryDirectory() as temporary, patch.object(jobs, "RUNS", Path(temporary)):
             run_id = str(uuid4())
@@ -686,6 +787,7 @@ class ResultTests(unittest.TestCase):
                 efficiency=solution.performance.total_to_static, power_w=solution.performance.power_w,
                 design=design, variables=(1.0,),
                 constraints=(Constraint("speed", 400, 500),), converged=True,
+                total_to_total_efficiency=solution.performance.total_to_total,
             )
 
             updates = []
@@ -728,18 +830,25 @@ class ResultTests(unittest.TestCase):
             self.assertIn("Spanwise flow", rendered)
             self.assertIn("Airfoil geometry", rendered)
             self.assertIn("Stator geometry values", rendered)
-            self.assertIn("plot-card", rendered)
-            self.assertIn(
-                f"/ui-candidate-geometry/{run_id}/efficiency-1-1/stage_1_stator_channel.png",
-                rendered,
-            )
+            self.assertIn("Stage 1 annulus channel", rendered)
+            self.assertNotIn(f"/ui-candidate-geometry/{run_id}/efficiency-1-1/stage_1_stator_channel.png", rendered)
             self.assertNotIn("Full stage results and loss breakdown", rendered)
             self.assertNotIn("Run files", rendered)
             self.assertEqual(selected_candidate_results(str(uuid4()), click), [])
             report_directory = directory / "candidates" / result["candidates"][0]["report_id"]
             regular_rendered = str(design_results(run_id, report_directory))
-            self.assertIn("plot-card", regular_rendered)
-            self.assertIn(f"/ui-artifact/{run_id}/stage_1_stator_channel.png", regular_rendered)
+            self.assertIn("Stage 1 annulus channel", regular_rendered)
+            from Pipeline.CFD.row_geometry_3d import stage_flow_path
+            from UI.app import annulus_channel_figure
+            figure = annulus_channel_figure(jobs.read_json(report_directory / "turbine_report.json")["stages"][0])
+            path = stage_flow_path(solution.stages[0])
+            for shape, expected in zip(figure.layout.shapes, (path.vane_leading_edge, path.vane_trailing_edge,
+                                                                path.rotor_leading_edge, path.rotor_trailing_edge)):
+                self.assertAlmostEqual(shape.x0, expected)
+            import numpy as np
+            x = np.asarray(figure.data[0].x)
+            np.testing.assert_allclose(figure.data[0].y, path.hub_radius(x))
+            np.testing.assert_allclose(figure.data[1].y, path.tip_radius(x))
             self.assertIn("Full stage results and loss breakdown", regular_rendered)
             self.assertIn("Supply P_c/P_0", regular_rendered)
             client = create_app().server.test_client()
@@ -761,6 +870,26 @@ class ResultTests(unittest.TestCase):
             })
             self.assertEqual(callback.status_code, 200)
             self.assertIn("Candidate efficiency-1-1", callback.get_data(as_text=True))
+            request["mode"] = "efficiency_total_to_total"
+            with patch("Helpers.design_optimizer.optimize_turbine", side_effect=search) as optimize:
+                jobs.execute_optimization(directory, request, progress=lambda *update: None)
+            self.assertEqual(optimize.call_args.args[1], "efficiency_total_to_total")
+            result = jobs.read_json(directory / "exploration.json")
+            point_id = "efficiency_total_to_total-1-1"
+            self.assertEqual(result["mode"], "efficiency_total_to_total")
+            self.assertEqual(result["candidates"][0]["point_id"], point_id)
+            self.assertEqual(result["candidates"][0]["efficiency"], solution.performance.total_to_static)
+            self.assertEqual(result["candidates"][0]["total_to_total_efficiency"],
+                             solution.performance.total_to_total)
+            click = {"points": [{"customdata": [run_id, point_id]}]}
+            self.assertIn(f"Candidate {point_id}", str(selected_candidate_results(run_id, click)))
+            from UI import workflow
+            self.assertEqual(workflow.design_directory(run_id, point_id), directory / "candidates" / point_id)
+            response = client.get(f"/ui-candidate-geometry/{run_id}/{point_id}/stage_1_stator_geometry.png")
+            self.assertEqual(response.status_code, 200)
+            response.close()
+            with self.assertRaises(ValueError):
+                workflow.target_directory(run_id, "efficiency_total_to_total-1-1/../power-1-1")
 
 
 class ComputationProgressTests(unittest.TestCase):
@@ -771,7 +900,7 @@ class ComputationProgressTests(unittest.TestCase):
         space = DesignSpace(stage_count=1)
         variables = np.array([(low + high) / 2 for low, high in space.scipy_bounds()])
         design = space.decode(variables)
-        performance = SimpleNamespace(total_to_static=0.8, power_w=1000.0)
+        performance = SimpleNamespace(total_to_static=0.8, total_to_total=0.9, power_w=1000.0)
         screened = SimpleNamespace(error="", performance=performance, feasible=True, constraints=(),
                                    coolant_percentage=7.0)
         solution = SimpleNamespace(design=design, converged=True, feasible=True,

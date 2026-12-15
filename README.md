@@ -79,7 +79,7 @@ Open `http://127.0.0.1:8051` in a browser. The UI provides:
 - One- or two-stage design inputs with a separate vortex law for each stage.
 - Background design runs with statuses, progress, warnings, checked constraints, and downloadable JSON/CSV/PNG artifacts.
 - Saved-run selection and side-by-side comparison of design reports.
-- Optional single-stage parameter sweeps and efficiency, power, or efficiency–power Pareto optimization.
+- Optional single-stage parameter sweeps and total-to-static efficiency, total-to-total efficiency, power, or total-to-static efficiency–power Pareto optimization.
 - Linked midspan airfoil editors for the selected design or optimization candidate, followed by an edited-design rerun and CFD.
 
 The UI stores each run under `runs/ui/<run-id>/`. For input fields and result behavior, see [Running and recording the prototype](./docs/running.md).

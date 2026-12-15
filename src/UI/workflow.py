@@ -43,7 +43,7 @@ def target_directory(run_id: str, point_id: str | None) -> Path:
             raise ValueError("Select a design run or an optimization candidate")
         target = "design"
     else:
-        if not re.fullmatch(r"(efficiency|power)-[12]-[1-9][0-9]*", point_id):
+        if not re.fullmatch(r"(efficiency|efficiency_total_to_total|power)-[12]-[1-9][0-9]*", point_id):
             raise ValueError("Invalid candidate identifier")
         data = jobs.read_json(root / "exploration.json")
         candidate = next((item for item in data["candidates"] if item.get("point_id") == point_id), None)
@@ -60,7 +60,9 @@ def candidate_source(run_id: str, point_id: str) -> Path:
     data = jobs.read_json(root / "exploration.json")
     candidate = next(item for item in data["candidates"] if item.get("point_id") == point_id)
     report_id = candidate.get("report_id")
-    if not isinstance(report_id, str) or not re.fullmatch(r"(efficiency|power)-[12]-[1-9][0-9]*", report_id):
+    if not isinstance(report_id, str) or not re.fullmatch(
+        r"(efficiency|efficiency_total_to_total|power)-[12]-[1-9][0-9]*", report_id
+    ):
         raise ValueError("The selected candidate has no saved report")
     candidates = (root / "candidates").resolve()
     directory = (candidates / report_id).resolve()
